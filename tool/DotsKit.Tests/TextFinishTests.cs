@@ -6,14 +6,14 @@ namespace DotsKit.Tests;
 /// <summary>The template's style the merges bring a file to, and how git is given the driver that does it.</summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-internal sealed class TemplateStyleTests
+internal sealed class TextFinishTests
 {
     [Test]
     public void AText_LosesItsByteOrderMarkAndTheSpacesAtTheEndsOfLines_AndEndsWithALineEnd_KeepingItsLineEnds()
     {
-        TemplateStyle.Of("a.cs", new FileText("a  \nb", Bom: true)).ShouldBe(new FileText("a\nb\n", false));
-        TemplateStyle.Of("a.cs", new FileText("a\t\r\nb\r\n\r\n", Bom: false)).ShouldBe(new FileText("a\r\nb\r\n\r\n", false));
-        TemplateStyle.Of("a.cs", new FileText("", Bom: true)).ShouldBe(new FileText("", false));
+        TextFinish.Of("a.cs", new FileText("a  \nb", Bom: true)).ShouldBe(new FileText("a\nb\n", false));
+        TextFinish.Of("a.cs", new FileText("a\t\r\nb\r\n\r\n", Bom: false)).ShouldBe(new FileText("a\r\nb\r\n\r\n", false));
+        TextFinish.Of("a.cs", new FileText("", Bom: true)).ShouldBe(new FileText("", false));
     }
 
     [Test]
@@ -22,8 +22,8 @@ internal sealed class TemplateStyleTests
         var solution = new FileText("Project  \n", Bom: true);
         var binary = new FileText(string.Empty, false, [0, 1, 32, 32]);
 
-        TemplateStyle.Of("src/services/ST.Demo.All.sln", solution).ShouldBeSameAs(solution);
-        TemplateStyle.Of("a.png", binary).ShouldBeSameAs(binary);
+        TextFinish.Of("src/services/ST.Demo.All.sln", solution).ShouldBeSameAs(solution);
+        TextFinish.Of("a.png", binary).ShouldBeSameAs(binary);
     }
 
     [Test]

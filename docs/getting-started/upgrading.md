@@ -11,10 +11,9 @@ The template is versioned with git tags, by semantic versioning.
 From 2.9 `dotskit upgrade` brings a solution of a 2.x release to the current one, and git keeps the team's
 changes where they merge with the template's; the rest are conflicts to resolve. First `dotskit init
 --template-version` with the release the solution was made by (`dotskit init` alone names the closest one), then
-`dotskit upgrade`, a part at a time, the run stopping at conflicts. Inside one major version that goes from the first release of the major to any
-later one; `--to` stops at a release between, for a team that wants to build and test the solution there first
-([above](#the-course-of-an-upgrade)). A solution
-of v1 is brought to `v2.0.0` by hand first, [below](#a-solution-of-v1). The sections below are the same changes
+`dotskit upgrade`, a part at a time, the run stopping at conflicts. Inside one major version that goes from the
+first release of the major to any later one; `--to` stops at a release between, for a team that wants to build
+and test the solution there first ([above](#the-course-of-an-upgrade)). The sections below are the same changes
 by hand.
 
 What each version brings, from `v2.1.0` on, is in [version.json](../../version.json) and on the
@@ -36,19 +35,20 @@ What an upgrade does, from the plain to what a team would otherwise do by hand:
 | | What an upgrade does |
 |---|---|
 | One command | `dotskit upgrade`, from where the solution stands to the tool's version of the template |
-| A part at a time | the shared files, then each project of `Common`, then a service at a time, each part committed before the next: the conflicts of one layer at a time, not of the whole distance |
+| A part at a time | the shared files, then every project in the order of the reference graph, then a service at a time, each part committed before the next: the conflicts of one layer at a time, not of the whole distance |
 | Any distance inside a major | from the first release of the major to any later one; `--to 2.x.y` stops at a release between, for a team that wants to build and test there first |
 | An ordinary git merge | the template's output is a branch, `dotskit/template`, and the merge is `git merge`: the IDE, `git mergetool` and `git merge --abort` work as always, and the merge is the team's to commit - except an upgrade a part at a time, whose run commits each part before the next |
-| Undone by git | a run that fails is taken back by `git reset --hard` to the commit it started from, and the branch goes back where it was |
+| Undone by git | a run that fails is taken back by `git reset --hard` to the commit it started from, and `git clean -fd` removes the files the merge created: a hard reset leaves them, since they are untracked. The branch goes back where it was |
 | **The usings and the namespaces of moved types** | a type the template moved to another project or namespace is followed into the team's own code: its `using` is replaced, its full name gets the new namespace, and the project gets the reference - 419 such edits on one real solution, none of them by hand |
 | **The references and the versions** | the references between the template's projects, the package versions of central package management and the projects of `All.sln` are brought to what the new version has |
 
-What is checked. A solution nobody has changed - the template's own output - goes from any release of a major
-version to any later one with no conflicts and no errors: on a clean solution of `2.0` taken to the current
-version, straight in 12 runs and with a stop at `2.7.0` in 23, every part merged clean, the solution builds and
-its tests pass. On a solution a team has been changing for months the template's side merges the same way, and
-what the team changed in the same lines is a conflict for the team - the tool never guesses there: whoever
-resolves a conflict answers for the file. The IDE shows the team's
+What is guaranteed. A solution nobody has changed - the template's own output - goes from any release of a
+major version to any later one, including the first release of the next one, with no conflicts and no errors:
+on a clean solution of `2.0` taken to the current version, straight in 12 runs and with a stop at `2.7.0` in 23,
+every part merged clean, the solution builds and its tests pass. And a solution the team has changed merges
+without regression in what the team never touched: every file the team did not edit comes out exactly the
+template's new version; a file both sides changed is a conflict for the team - the tool never guesses there:
+whoever resolves a conflict answers for the file. The IDE shows the team's
 lines, the template's and the base from the index, and taking both changes is one click; `--conflict-style
 zdiff3` marks each conflict with its base in the file, as zdiff3 writes it.
 
@@ -122,17 +122,16 @@ Supported upgrades:
 
 | From | To | Supported |
 |---|---|---|
-| any release of a major | any later release of that major | yes, in one `dotskit upgrade` |
-| the last release of a major | the first release of the next major | yes: 2.9 to 3.0, 3.x to 4.0 |
-| a release in the middle of a major | the next major | through the last release of its own major first: 2.3 to 2.9, then to 3.0 |
-| a major | the one after the next | no: 2.9 reaches 3.x, not 4.x - go major by major |
+| any release of a major | any later release of that major | yes, in one `dotskit upgrade` - guaranteed |
+| an older major, not the last minor of it | the tool's version | taken: a part at a time, but no clean-run guarantee - releases between may have moved types across projects, and the classes of those moves are the team's to finish |
+| the last release of a major | the first release of the next major | yes, in one `dotskit upgrade` - guaranteed |
+| a major | the one after the next | no: 3.x reaches 4.x, not 5.x - go major by major |
 
-dotskit X.y upgrades a solution of every minor of X and of the last minor of X-1. From an older major the tool names the steps: the tool of the solution's
-own major, `dotskit upgrade`, then the next major, and so on. A solution newer than the tool is refused with
-the command that updates the tool. Where a version comes from does not change any of this: the tool takes it
-from the package on nuget.org, which carries the template from 2.6.1, and anything earlier from the archive of
-its tag on GitHub, so a solution of any 2.x release is upgraded the same way. The tools of 2.x also take 1.0.0,
-the only release of 1.x, which differs from 2.0.0 in most files ([a solution of v1](#a-solution-of-v1)).
+`dotskit` takes a solution of any earlier release and leads it to its own version a part at a time. A
+solution newer than the tool is refused with the command that updates the tool. Where a version comes from
+does not change any of this: the tool takes it from the package on nuget.org, which carries the template
+from 2.6.1, and anything earlier from the archive of its tag on GitHub. 1.0.0, the only release of 1.x,
+differs from 2.0.0 in most files ([a solution of v1](#a-solution-of-v1)).
 
 Inside one major version the template takes a solution of its first release to any later one, so the usual way
 is one `dotskit upgrade` from where the solution stands. `--to 2.x.y` stops at a release between instead, a
@@ -147,10 +146,13 @@ dotskit upgrade              # then the parts of the tool's version in one run e
 
 An upgrade takes the parts one after another in a single run, so the team resolves the conflicts of one part
 before the next: first the
-shared parts - the root with `deploy` and the scripts, then the files of `src/common` and each of its projects, a
-project before those that reference it, then `src/capabilities` - then a service folder at a time, in order. A
-project the template adds to `src/common` is a part of its own, after those it references; the first run takes
-the parts and the manifest keeps them. A package the template drops keeps its version while a project of the
+shared part - the root with `deploy` and the scripts - then every part that is not a service's, in the order of the
+reference graph: a project before the projects that reference it, whatever folder it sits in, so a type the template
+moves down arrives before it leaves its source. A folder of the template's own - `src/common`, `src/framework`,
+`src/capabilities` - is no part by its name: each project inside it is a part, and a folder the template adds later is
+read the same way with nothing changed. Then a service folder at a time, in order; the first run derives the
+parts and writes them, with the state of the run, to `.dotskit/plans/<branch>.<hash4>.json` beside the manifest - a
+file per branch of the solution, kept out of the team's git by the run - and every later run reads them from there: a file that appears, a registry that changes or a tree a person edits between parts moves nothing. A package the template drops keeps its version while a project of the
 parts left, or of the team's own, references it. A folder of the team's own is a part too, which merges nothing. Each step is the same merge, of the template's new files
 for the parts merged so far and this one over its files for the parts before. After the merge the run repairs the
 usings and project references of the types the template moved between the parts merged so far, in every project
@@ -167,6 +169,8 @@ they are resolved and committed, `dotskit upgrade --continue` changes no file of
 of the whole upgrade, builds and moves the manifest.
 `--all-at-once` merges every part in one run and leaves the merge for the team to commit. The template's output for a version is generated once and kept
 in the tool's folder under the user's local application data (`dotskit/outputs`) for two days, so a part after the first skips the generation.
+The kept outputs are capped at 1 GB: over the cap the oldest go first, so repeated runs cannot fill the disk. Temporary folders of runs
+(`dotskit/runs`) are removed when their run ends; a run killed before that leaves its folder, and the next run of the tool removes it.
 
 ### Speed
 
@@ -294,9 +298,8 @@ One straight run was made on two SaaS telecom platforms built on this template a
 months, each of them generated by `v1`: the solution was described as `1.0.0` and taken to the current version,
 one straight through `2.0.0`, the other with a stop at `2.7.0`. The whole distance went through, the team's code
 came along, the tool made 419 edits of usings, namespaces and references, and the tests of the services passed
-at the end. This is a record of what the tool did once, not a supported path: `v1` is not supported, and the
-upgrade a team can rely on starts at the first release of a major and at the last minor of the previous one.
-What the run did not do: the architecture `v2` changed is still the team's to change. On one solution the code
+at the end. The tool takes a `v1` solution the same way today. What the run did not do: the architecture `v2`
+changed is still the team's to change. On one solution the code
 of `Common` used `Common.Contracts`, which `v2` reversed, and 42 compiler errors were left for a person - a
 reference back would be a cycle, so the tool refuses to add it and says so.
 
@@ -333,8 +336,9 @@ reference back would be a cycle, so the tool refuses to add it and says so.
   wrote it. `dotskit` itself takes either case (`--Storage` and `--storage` are one parameter) and passes
   the template of a version the names that version knows, so an upgrade needs no edit of the manifest.
 - The package of the template is `SawKing.DotsKit.Templates`: `dotnet tool` and `dotnet new install`
-  take the new name. `SawKing.DotNetSolutionKit` stays on nuget.org for 2.x, and its last version points
-  at the new one.
+  take the new name. The whole 3.x line publishes to both ids, so a tool that still asks for
+  `SawKing.DotNetSolutionKit` gets 3.x too; from 4.0 only the new id publishes, and the old one is
+  deprecated with a pointer to the new.
 
 ## The changes of v2
 

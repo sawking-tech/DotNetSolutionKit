@@ -43,6 +43,9 @@ internal interface IGit
 
     /// <summary>Whether a merge is open: its undo keeps uncommitted changes committed, and they are not put back.</summary>
     Task<bool> MergeInProgressAsync(string root, CancellationToken ct);
+
+    /// <summary>The files git still lists as unmerged, relative to the root with forward slashes: what a resolution has not settled yet.</summary>
+    Task<IReadOnlySet<string>> ConflictsAsync(string root, CancellationToken ct);
 }
 
 /// <summary>
@@ -156,6 +159,17 @@ internal sealed class Git(IProcessRunner runner) : IGit
         var mergeHead = await runner.RunAsync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], root, ct);
         await runner.RunCheckedAsync("git", ["add", "-A", "--", "."], root, ct);
         var tree = (await runner.RunCheckedAsync("git", ["write-tree"], root, ct)).Trim();
+        // A node whose repair already committed its rounds reaches here with nothing left to say: the tree is HEAD's
+        // own, and a commit of it would be an empty one in the team's history. A merge is the exception - its commit
+        // joins two parents whatever the tree holds.
+        if (mergeHead.Code != 0)
+        {
+            var headTree = (await runner.RunAsync("git", ["rev-parse", "-q", "--verify", "HEAD^{tree}"], root, ct)).Output.Trim();
+            if (headTree.Length > 0 && string.Equals(headTree, tree, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
         var identity = await IdentityArgsAsync(runner, root, ct);
         string[] parents = mergeHead.Code == 0 ? ["-p", previous, "-p", mergeHead.Output.Trim()] : ["-p", previous];
         var commit = (await runner.RunCheckedAsync("git", [.. identity, "commit-tree", tree, .. parents, "-m", message], root, ct)).Trim();
@@ -175,4 +189,9 @@ internal sealed class Git(IProcessRunner runner) : IGit
 
     public async Task<bool> MergeInProgressAsync(string root, CancellationToken ct) =>
         (await runner.RunAsync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], root, ct)).Code == 0;
+
+    public async Task<IReadOnlySet<string>> ConflictsAsync(string root, CancellationToken ct) =>
+        (await runner.RunCheckedAsync("git", ["diff", "--name-only", "-z", "--diff-filter=U"], root, ct))
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.Ordinal);
 }

@@ -7,10 +7,25 @@ internal interface IGitMerge
 {
     /// <summary>
     /// Brings the <paramref name="next"/> output into the working branch over the <paramref name="base"/> one, and
-    /// returns the files left in conflict. <paramref name="markBase"/> marks a conflict with its base, as zdiff3
-    /// writes it (--conflict-style zdiff3); plain is the default.
+    /// returns the files left in conflict.
     /// </summary>
-    Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct);
+    /// <param name="root">The solution's root.</param>
+    /// <param name="base">The template's output the solution came from.</param>
+    /// <param name="next">The template's output the solution goes to.</param>
+    /// <param name="preferTemplate">--force: a conflict takes the template's side, apart from a file the registry keeps out of it.</param>
+    /// <param name="markBase">--conflict-style zdiff3: a conflict is marked with its base, as zdiff3 writes it; plain is the default.</param>
+    /// <param name="ct">Cancels the merge.</param>
+    /// <param name="protectedFromForce">
+    /// The files whose registry entry forbids <c>--force</c> (ADR-010), relative to the root: they keep their conflict
+    /// however the flag was passed. Null for a command that has no registry to read, as <c>dotskit new</c>.
+    /// </param>
+    /// <param name="writtenByTheTool">
+    /// The files the registry makes the tool's to write (ADR-010), relative to the root: a structural-aggregator states
+    /// a build graph, which <c>dotnet sln</c> writes from the projects it lists, so the merge never carries it into the
+    /// template's tree. Null for a command that has no registry to read, as <c>dotskit new</c>.
+    /// </param>
+    Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null);
 
     /// <summary>Adds the files the tool wrote beside the merge to it, so <c>git merge --abort</c> puts them back too.</summary>
     Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false);
@@ -85,6 +100,9 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     private const string GlobalAttributes = "git/attributes";
     private const string IndexLock = "index.lock";
 
+    /// <summary>The files of the plan the tool writes itself (ADR-010): never in the template's tree, never merged.</summary>
+    private IReadOnlySet<string> _writtenByTheTool = new HashSet<string>();
+
     /// <summary>--force: a line both sides changed takes the template's.</summary>
     private static readonly string[] TheirsOption = ["-X", "theirs"];
 
@@ -103,8 +121,12 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
 
     public IReadOnlyList<string> Taken { get; private set; } = [];
 
-    public async Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null)
     {
+        // The registry's word on the file being the tool's to write (ADR-010): a structural-aggregator states a build
+        // graph, which dotnet sln writes from the projects it lists - no merge of its GUID lines can keep two apart.
+        _writtenByTheTool = writtenByTheTool ?? new HashSet<string>();
         await RefuseAMergeInProgressAsync(root, ct);
         await RefuseAChangedTreeAsync(root, ct);
         _before = new((await runner.RunCheckedAsync("git", ["rev-parse", "HEAD"], root, ct)).Trim(), await TipAsync(root, ct));
@@ -112,7 +134,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         Taken = [];
         try
         {
-            return await MergeOverAsync(root, _before.Head, _before.Tip, @base, next, preferTemplate, markBase, ct);
+            return await MergeOverAsync(root, _before.Head, _before.Tip, @base, next, preferTemplate, markBase, protectedFromForce ?? new HashSet<string>(), ct);
         }
         catch (Exception failure)
         {
@@ -121,7 +143,13 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         }
     }
 
-    private async Task<IReadOnlyList<string>> MergeOverAsync(string root, string head, string? tip, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct)
+    /// <summary>
+    /// The merge of the two outputs into the solution. <paramref name="protectedFromForce"/> names the files whose
+    /// registry entry forbids <c>--force</c> (ADR-010): they keep their conflict whatever the flag, since taking a file
+    /// whose merge reaches the whole solution whole settles nothing.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> MergeOverAsync(string root, string head, string? tip, TemplateCommit @base, TemplateCommit next, bool preferTemplate,
+        bool markBase, IReadOnlySet<string> protectedFromForce, CancellationToken ct)
     {
         var baseCommit = await KnownBaseAsync(root, head, tip, @base, ct);
         var nextCommit = await CommitAsync(root, next.Tree, baseCommit, $"dotskit: the template {next.Version}", ct);
@@ -133,7 +161,8 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         // identity the team's git has, the tool's own where there is none.
         var identity = await Git.IdentityArgsAsync(runner, root, ct);
         var merge = await runner.RunAsync("git",
-            [.. identity, .. await DriverConfigAsync(root, preferTemplate, markBase, ct), "merge", "--no-ff", "--no-commit", .. preferTemplate ? TheirsOption : [], Branch], root, ct,
+            [.. identity, .. await DriverConfigAsync(root, preferTemplate, markBase, protectedFromForce, ct), "merge", "--no-ff", "--no-commit",
+                .. preferTemplate ? TheirsOption : [], Branch], root, ct,
             environment: takenReport is null ? null : new Dictionary<string, string> { [TakenReportVariable] = takenReport });
         var conflicts = await PathsAsync(root, ["diff", "--name-only", "-z", "--diff-filter=U"], null, ct);
         if (merge.Code != 0 && conflicts.Count == 0)
@@ -157,14 +186,19 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         // Only a file with both sides has the template's version to take: one the template removed has none.
         var theirs = stages.Where(s => s.Value.Contains("3")).Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
         var restyled = conflicts.Where(p => !ours.Contains(p) && OnlyRestyled(p, @base.Tree, next.Tree)).ToList();
-        // --force: a delete/modify conflict follows the template too; -X theirs does not touch it.
-        var resolvedByForce = preferTemplate ? await ResolveDeletedAsync(root, [.. conflicts.Except(restyled, StringComparer.Ordinal)], ct) : [];
+        // --force: a delete/modify conflict follows the template too; -X theirs does not touch it. A file the registry
+        // keeps out of --force's reach keeps its conflict here as well: no side is taken for a file whose merge reaches
+        // the whole solution. -X theirs reaches no protected file either, since the driver above runs in its place.
+        IReadOnlyList<string> forced = preferTemplate ? [.. conflicts.Except(restyled, StringComparer.Ordinal).Except(protectedFromForce, StringComparer.Ordinal)] : [];
+        var resolvedByForce = forced.Count > 0 ? await ResolveDeletedAsync(root, forced, ct) : [];
         await _git.RemoveAsync(root, restyled, ct);
         // A conflict the repair alone made on the solution's side - the file differs from its base only by added
         // using lines - takes the template's version: the build after the merge names what the file still misses,
-        // and a using the team added by hand comes back with the same name.
+        // and a using the team added by hand comes back with the same name. A protected file is no such file: its
+        // conflict stays for a person, as --force and the repair both stop at it.
         var repairAlone = new List<string>();
-        foreach (var path in conflicts.Except(restyled).Except(resolvedByForce, StringComparer.Ordinal).Where(p => ours.Contains(p) && theirs.Contains(p)))
+        foreach (var path in conflicts.Except(restyled).Except(resolvedByForce, StringComparer.Ordinal)
+            .Where(p => ours.Contains(p) && theirs.Contains(p) && !protectedFromForce.Contains(p)))
         {
             if (await OnlyAddedUsingsAsync(root, path, ct))
             {
@@ -287,7 +321,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
             return false;
         }
 
-        return TemplateStyle.Of(path, before).SameTextAs(TemplateStyle.Of(path, after));
+        return TextFinish.Of(path, before).SameTextAs(TextFinish.Of(path, after));
     }
 
     public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => _git.StageAsync(root, paths, ct, force);
@@ -332,19 +366,50 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     /// reach a driver, so the driver is told in its own words. git quotes %O, %A, %B and %P for the shell itself, so
     /// a path with a space comes whole and a quote around one would become part of it.
     /// </summary>
-    private async Task<string[]> DriverConfigAsync(string root, bool preferTemplate, bool markBase, CancellationToken ct)
+    private async Task<string[]> DriverConfigAsync(string root, bool preferTemplate, bool markBase, IReadOnlySet<string> protectedFromForce, CancellationToken ct)
     {
         var attributes = Path.Combine(Folders.NewTemp("attributes"), "attributes");
         var global = await GlobalAttributesAsync(root, ct);
-        await File.WriteAllTextAsync(attributes, (global is null ? "" : await File.ReadAllTextAsync(global, ct) + "\n") + $"* merge={Driver}\n", ct);
+        var head = (global is null ? "" : await File.ReadAllTextAsync(global, ct) + "\n") + $"* merge={Driver}\n";
+        // A file the registry protects has its own merge rule, written under the catch-all: git takes the last rule that
+        // matches a path, so the driver for a protected file is started without --theirs, and a conflict in it stays
+        // however --force was passed. A team's own .gitattributes wins over this file, as for any rule here.
+        var protectedPaths = preferTemplate ? protectedFromForce.Order(StringComparer.Ordinal).ToList() : [];
+        var kept = string.Concat(protectedPaths.Select(p => $"{AttributePath(p)} merge={KeptDriver}\n"));
+        await File.WriteAllTextAsync(attributes, head + kept, ct);
         var command = $"{self} {StyleMergeDriver.Command} %O %A %B %P{(preferTemplate ? " " + StyleMergeDriver.TheirsFlag : "")}{(markBase ? " " + StyleMergeDriver.Zdiff3Flag : "")}";
+        var keptCommand = $"{self} {StyleMergeDriver.Command} %O %A %B %P{(markBase ? " " + StyleMergeDriver.Zdiff3Flag : "")}";
         return ["-c",
             $"core.attributesFile={attributes.Replace('\\', '/')}",
             "-c",
             $"merge.{Driver}.name=dotskit, the three sides in the template's style",
             "-c",
             $"merge.{Driver}.driver={command}",
+            "-c",
+            $"merge.{KeptDriver}.name=dotskit, the three sides in the template's style, a conflict kept whatever --force says",
+            "-c",
+            $"merge.{KeptDriver}.driver={keptCommand}",
             .. markBase ? new[] { "-c", ConflictStyle } : []];
+    }
+
+    /// <summary>The driver of a file the registry keeps out of <c>--force</c>'s reach: the same merge, with no side preferred.</summary>
+    private const string KeptDriver = Driver + "-kept";
+
+    /// <summary>
+    /// A path as a pattern of <c>.gitattributes</c>: a slash at the start, and C-style quotes when it holds a space or a
+    /// quote, since the file is read word by word and a pattern there is no path with a space in it unless quoted. The
+    /// glob characters are escaped whatever the quoting: a path is a path, and a pattern that matches more than it is
+    /// would give a file the driver of no entry of its own.
+    /// </summary>
+    private static string AttributePath(string path)
+    {
+        var escaped = path.Replace('\\', '/');
+        foreach (var (from, to) in new[] { ("*", "\\*"), ("?", "\\?"), ("[", "\\["), ("]", "\\]") })
+        {
+            escaped = escaped.Replace(from, to);
+        }
+
+        return escaped.Any(c => c is ' ' or '\t' or '"' or '#') ? "\"/" + escaped.Replace("\"", "\\\"") + "\"" : "/" + escaped;
     }
 
     /// <summary>The user's global attributes file, as git finds it: core.attributesFile, else git/attributes of the XDG config.</summary>
@@ -459,9 +524,14 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     private async Task<bool> IsInHistoryAsync(string root, string commit, CancellationToken ct) =>
         (await runner.RunAsync("git", ["merge-base", "--is-ancestor", commit, "HEAD"], root, ct)).Code == 0;
 
-    /// <summary>All.sln, and what the tool never counts as the template's files: build output, the manifest.</summary>
-    private static bool IsNotTheTemplates(string path) =>
-        (path.StartsWith(Layout.ServicesFolder + "/", StringComparison.Ordinal) && path.EndsWith(Layout.SolutionSuffix, StringComparison.Ordinal))
+    /// <summary>
+    /// All.sln, every file the plan hands to the tool to write, and what the tool never counts as the template's files:
+    /// build output, the manifest. A file named by the plan's registry as structural-aggregator is the tool's, whatever
+    /// its folder - the class is the word, not the path (ADR-010).
+    /// </summary>
+    private bool IsNotTheTemplates(string path) =>
+        Layout.IsMainSolutionFile(path)
+        || _writtenByTheTool.Contains(path)
         || path.Split('/').Any(Layout.Ignored.Contains);
 
     private async Task<IReadOnlyList<string>> PathsAsync(string root, IReadOnlyList<string> args, IReadOnlyDictionary<string, string>? environment,

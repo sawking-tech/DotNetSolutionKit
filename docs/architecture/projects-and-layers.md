@@ -1,6 +1,7 @@
 # Projects and layers
 
-A generated solution has three parts: the shared `Common` projects under `src/common`, generated once; a
+A generated solution has four parts: the shared `Common` projects under `src/common`, generated once; the template's
+own modules under `src/framework`, which Common's outer layers use and which the template maintains as its own; a
 project per capability a flag brings under `src/capabilities`; and one folder per service under `src/services`.
 
 Who references whom; an arrow points at the project referenced:
@@ -18,6 +19,16 @@ flowchart BT
         CW --> CC
         CW --> CA
         CW --> CI
+    end
+    subgraph framework [src/framework]
+        FDE[Framework.DomainEvents] --> C
+        FOB[Framework.Observability]
+        FAU["Framework.Audit, with --audit"] --> C
+        FAU --> CI
+        FAU --> FOB
+        FTE[Framework.Testing] --> C
+        FTE --> CI
+        FTE --> FDE
     end
     subgraph capabilities [src/capabilities]
         CN["Capabilities.Messaging.Notifications, with --notify email"]

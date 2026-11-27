@@ -75,6 +75,7 @@ mindmap
 - [Domain events](architecture/domain-events.md)
 - [Testing](architecture/testing.md)
 - [Code style](architecture/code-style.md): the rules of every file and how CI holds them
+- [The upgrade engine](architecture/upgrade-engine.md): the plan, the run of states, the parts of an upgrade
 
 ## Features
 
@@ -89,6 +90,7 @@ modules and names them that way.
 - [Feature flags](features/feature-flags.md): `--feature-flags`
 - [API diff](features/api-diff.md): `--diff-api`
 - [CI on GitHub Actions](features/ci.md): `--github-cicd`
+- [Code style of the generated solution](features/code-style.md): the extended style a solution opts into with `--CodeStyle`
 - [Access rules over a tenant tree](features/hierarchy-rules.md): `--hierarchy-rules`
 - [Object storage](features/object-storage.md): S3-compatible, `--storage`
 - [ClickHouse](features/clickhouse.md): `--clickhouse`
@@ -118,6 +120,9 @@ Where the template departs from a common practice, and why.
 - [ADR-006: JSON metadata keys](adr/006-json-metadata-key-convention.md)
 - [ADR-007: One code style, owned by the formatters](adr/007-code-style.md)
 - [ADR-008: No AI attribution in a commit — anywhere, ever](adr/008-no-ai-attribution-in-history.md)
+- [ADR-009: Where a capability lives](adr/009-the-structure-of-the-template.md)
+- [ADR-010: Files with a wide blast radius](adr/010-high-blast-radius-files.md)
+- [ADR-011: The supply chain](adr/011-supply-chain-security.md)
 
 ## [Roadmap](roadmap.md)
 

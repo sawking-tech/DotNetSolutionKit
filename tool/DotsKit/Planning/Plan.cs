@@ -37,11 +37,41 @@ namespace DotsKit.Planning;
 /// </param>
 /// <param name="Formatted">The files the style pass laid out, for the report of the upgrade.</param>
 /// <param name="From">The version of the template the solution came from; null for a new solution.</param>
+/// <param name="NodeGated">
+/// Whether the node this plan merges ends with a check (ADR-010): a node holding a file the registry gives a gate is
+/// checked and must pass before the next node; a node with no such file is merged, committed and the next one starts.
+/// The whole-upgrade plan and a new solution are gated: nothing there says which node a change belongs to.
+/// </param>
+/// <param name="Stored">
+/// The plan of the upgrade as the run derived it, written beside the manifest in the same transaction: the nodes of
+/// every part and the state the run is in, read back by every later run of the same upgrade (ADR-010). Null for a plan
+/// that is no upgrade a part at a time, whose journal is the manifest alone.
+/// </param>
+/// <param name="NodeCompensation">
+/// What may be done when this node's registry files are left broken (ADR-010, the strategy of their class): the
+/// strictest answer of the entries the node holds. Null when the node holds no registry file - an ordinary node,
+/// where the build decides and the inference by the types' index still runs. None or Never is a stub by design: the
+/// run goes to the advice rather than inventing a repair the class does not have.
+/// </param>
+/// <param name="Protected">
+/// The entries of the registry (ADR-010) that answer a file this plan touches, each path to its entry: what the report
+/// says about a file with a wide blast radius, and what <c>--force</c> stops at.
+/// </param>
 internal sealed record Plan(string Root, Manifest Next, IReadOnlyList<Change> Changes, MembershipChange Membership, IReadOnlyList<string>? Packages = null,
     TypeMap? Types = null, (TemplateCommit Base, TemplateCommit Next)? ByGit = null, bool PreferTemplate = false, bool MarkBase = false,
     Manifest? OnConflicts = null, IReadOnlyList<string>? Parts = null, IReadOnlySet<string>? Waiting = null, string? BaseTree = null,
-    string? NextTree = null, IgnoreDecision? Ignore = null, int Formatted = 0, string? From = null)
+    string? NextTree = null, IgnoreDecision? Ignore = null, int Formatted = 0, string? From = null,
+    IReadOnlyDictionary<string, ProtectedFile>? Protected = null, bool NodeGated = true, StoredPlan? Stored = null,
+    Compensation? NodeCompensation = null)
 {
     /// <summary>The manifest the solution has once the plan is written, by whether the merge left conflicts.</summary>
     public Manifest Written(bool conflicts) => conflicts && OnConflicts is { } open ? open : Next;
+
+    /// <summary>
+    /// Whether the node at <paramref name="at"/> is checked before the next one starts (ADR-010): a node closes with
+    /// one adaptation, one build and one commit, and the node that finishes the upgrade is checked whatever its files
+    /// say - a break is named while the upgrade is still in the person's hands. The others follow their files' gates.
+    /// </summary>
+    public static bool GatedOfNodeAt(int at, IReadOnlyList<bool> gates) =>
+        at >= 0 && (at == gates.Count - 1 || gates[at]);
 }

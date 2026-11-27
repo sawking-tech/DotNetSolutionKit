@@ -91,6 +91,8 @@ internal sealed class InitCommandTests
 
             public void Error(string line) => fakes.Lines.Add(line);
 
+            public bool CanAsk => true;
+
             public bool Confirm(string question) => fakes.Answer;
         }
 
@@ -292,9 +294,10 @@ internal sealed class InitCommandTests
     }
 
     [Test]
-    public async Task ASolutionOfAnEarlierMajor_IsNotDescribed()
+    public async Task ASolutionOfAnEarlierMajor_IsDescribed()
     {
-        (await Should.ThrowAsync<InvalidOperationException>(() => new Fakes().RunAsync(Solution("1.4.0")))).Message.ShouldContain("upgrading.md");
+        // Any earlier release is taken: 1.4.0 is described, not refused - the tool leads it from there.
+        (await new Fakes().RunAsync(Solution("1.4.0"))).ShouldNotBe(ExitCode.Failed);
     }
 
     [Test]

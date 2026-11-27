@@ -177,7 +177,8 @@ internal sealed class GitModeTests
 
         public IReadOnlyList<string> Taken => [];
 
-        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
+        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
             Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => Task.CompletedTask;
@@ -200,11 +201,11 @@ internal sealed class GitModeTests
         await System.IO.File.WriteAllTextAsync(Path.Combine(root, "src", "services", "ST.Demo.All.sln"), "");
         var manifest = new Manifest { Template = "2.9.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
         Change[] added = [new(secrets, ChangeKind.Add, Text("{}\n"), "new in the template"), new(moved, ChangeKind.Add, Text("class New;\n"), "new in the template")];
-        var plan = new Planning.Plan(root, manifest, added, new Solutions.MembershipChange([], []), ByGit: (new TemplateCommit("base", "2.8.0"), new TemplateCommit("next", "2.9.0")));
+        var plan = new Planning.Plan(root, manifest, added, Solutions.MembershipChange.None, ByGit: (new TemplateCommit("base", "2.8.0"), new TemplateCommit("next", "2.9.0")));
         var writer = new Planning.PlanWriter(new Solutions.SolutionProjects(new ProcessRunner()), new LeavingOut(secrets),
             new Solutions.ReferenceRepair(new Solutions.RepairWriter(), new NoBuild()));
 
-        await writer.WriteAsync(plan, CancellationToken.None);
+        await writer.WriteAsync(plan, mergeStands: false, CancellationToken.None);
 
         System.IO.File.Exists(Path.Combine(root, secrets)).ShouldBeTrue();
         System.IO.File.Exists(Path.Combine(root, moved)).ShouldBeFalse();

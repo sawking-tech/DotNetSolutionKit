@@ -19,9 +19,10 @@ internal sealed class RepairReportTests
     [Test]
     public void AMoveBetweenTwoParts_IsFollowedOnceItsTargetIsMerged_AndItsNamespaceIsKeptTill()
     {
-        var applicationOnly = Moved.Within(project => UpgradeParts.Of(project) == "common/ST.Demo.Common.Application");
-        var domainOnly = Moved.Within(project => UpgradeParts.Of(project) == "common/ST.Demo.Common.Domain");
-        var both = Moved.Within(project => UpgradeParts.Of(project).StartsWith("common/", StringComparison.Ordinal));
+        var map = PartMap.Of([Domain, Application]);
+        var applicationOnly = Moved.Within(project => map.PartOf(project) == "common/ST.Demo.Common.Application");
+        var domainOnly = Moved.Within(project => map.PartOf(project) == "common/ST.Demo.Common.Domain");
+        var both = Moved.Within(project => map.PartOf(project).StartsWith("common/", StringComparison.Ordinal));
 
         Moved.OutOf("ST.Demo.Common.Application.Events").ShouldHaveSingleItem();
         applicationOnly.Moves.ShouldBeEmpty();

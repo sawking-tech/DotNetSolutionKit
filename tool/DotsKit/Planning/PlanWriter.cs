@@ -12,7 +12,14 @@ namespace DotsKit.Planning;
 internal interface IPlanWriter
 {
     /// <summary>Writes the plan, repairs what the text shows of the types the template moved, and says what is left.</summary>
-    Task<WriteResult> WriteAsync(Plan plan, CancellationToken ct);
+    /// <param name="plan">The plan to write.</param>
+    /// <param name="mergeStands">
+    /// The node's merge is in the tree already - a run back through <c>--continue</c> after a conflict the person
+    /// resolved, or after a pause: the merge does not run again, and what the write does is the repair, the manifest
+    /// and the membership. A merge run over its own resolution would conflict with the person's lines anew.
+    /// </param>
+    /// <param name="ct">Cancels the write.</param>
+    Task<WriteResult> WriteAsync(Plan plan, bool mergeStands, CancellationToken ct);
 }
 
 /// <summary>The files left in conflict, the files --force took the template's side in, the repairs before the build that changed a file, and what the review of .dotskitignore says.</summary>
@@ -28,16 +35,22 @@ internal sealed record WriteResult(IReadOnlyList<string> Conflicts, IReadOnlyLis
 
 internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, ReferenceRepair repair) : IPlanWriter
 {
-    public async Task<WriteResult> WriteAsync(Plan plan, CancellationToken ct)
+    public async Task<WriteResult> WriteAsync(Plan plan, bool mergeStands, CancellationToken ct)
     {
         var transaction = new FileTransaction(plan.Root);
         IReadOnlyList<string> conflicts;
-        if (plan.ByGit is var (@base, next))
+        if (plan.ByGit is var (@base, next) && !mergeStands)
         {
-            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct);
+            // The registry's word on --force (ADR-010): a file whose entry forbids it keeps its conflict whatever the flag.
+            var protectedFromForce = (plan.Protected ?? new Dictionary<string, ProtectedFile>())
+                .Where(f => !f.Value.AllowForce).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+            // The registry's word on who writes the file (ADR-010): a structural-aggregator is written by dotnet sln
+            // from the projects it lists, so the merge leaves it out of the template's tree altogether.
+            var writtenByTheTool = plan.Membership.Solutions.Select(s => s.SolutionFile).ToHashSet(StringComparer.Ordinal);
+            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct, protectedFromForce, writtenByTheTool);
             AddWhatTheBranchLeftOut(plan, transaction);
         }
-        else
+        else if (plan.ByGit is null)
         {
             foreach (var change in plan.Changes)
             {
@@ -47,7 +60,16 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
             // The tool's own write never merges: nothing it writes can stay in conflict.
             conflicts = [];
         }
-        transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(plan.Written(conflicts.Count > 0).Serialize()));
+        else
+        {
+            // The node's merge stands in the tree: a person's resolution of its conflicts is committed, or the pause
+            // held the written part. Merging again would read the resolution as the team's side and conflict with it.
+            conflicts = [];
+        }
+        // The manifest names the files the merge left in conflict, so the run after the resolution says what is left of
+        // them rather than starting the count over (ADR-010).
+        transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(
+            plan.Written(conflicts.Count > 0).WithConflicts(conflicts).Serialize()));
         // A pin the upgrade spends is written back beside the merge, with the lines the team wrote around it: the
         // team sees the change in the review, git commits it with the part, and git merge --abort puts it back too.
         // Every file of the rules takes its own share of the spent pins, wherever in the tree it sits.
@@ -217,13 +239,17 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
 
     private async Task ApplyMembershipAsync(Plan plan, CancellationToken ct)
     {
-        if (plan.Membership.IsEmpty)
+        // Every solution file the plan touches, each by dotnet sln in its own folder (ADR-010): the projects it lists
+        // change in parts of their own, and a merge of its GUID lines settles nothing.
+        foreach (var (solutionFile, change) in plan.Membership.Solutions.Select(s => (Path.Combine(plan.Root, s.SolutionFile), s.Change)))
         {
-            return;
-        }
+            if (change.IsEmpty)
+            {
+                continue;
+            }
 
-        var solutionFile = Layout.SolutionFileOf(plan.Root);
-        await projects.AddAsync(solutionFile, plan.Membership.Add, ct);
-        await projects.RemoveAsync(solutionFile, plan.Membership.Remove, ct);
+            await projects.AddAsync(solutionFile, change.Add, ct);
+            await projects.RemoveAsync(solutionFile, change.Remove, ct);
+        }
     }
 }

@@ -168,7 +168,7 @@ internal sealed class ManifestTests
     {
         HashSet<string> solution = ["a", "b", "mine"], @base = ["a", "b"], next = ["a", "c"];
 
-        var change = MembershipChange.Of(solution, @base, next);
+        var change = ProjectChange.Of(solution, @base, next);
 
         change.Add.ShouldBe(["c"]);
         change.Remove.ShouldBe(["b"]);
@@ -179,7 +179,7 @@ internal sealed class ManifestTests
     {
         HashSet<string> solution = ["a"], @base = ["a", "testing"], next = ["a", "testing", "c"], unchanged = ["a", "testing"];
 
-        MembershipChange.Of(solution, @base, next).Add.ShouldBe(["c"]);
-        MembershipChange.Of(solution, @base, unchanged).IsEmpty.ShouldBeTrue();
+        ProjectChange.Of(solution, @base, next).Add.ShouldBe(["c"]);
+        ProjectChange.Of(solution, @base, unchanged).IsEmpty.ShouldBeTrue();
     }
 }

@@ -280,3 +280,6 @@ deploy/compose/.bluegreen/
 
 # The report dotskit writes about each upgrade: a record of the run, not a part of the solution
 .dotskit/reports/
+
+# The plan of an upgrade in progress, beside the manifest: it belongs to that run and goes when the run finishes
+.dotskit/plans/

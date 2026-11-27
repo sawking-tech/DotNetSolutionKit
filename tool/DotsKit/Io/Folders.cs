@@ -1,9 +1,19 @@
+using System.Diagnostics;
+
 namespace DotsKit.Io;
 
 internal static class Folders
 {
     /// <summary>The folder of this run: every temporary folder is inside it, and it goes when the run ends.</summary>
     private static readonly string Run = Path.Combine(OwnFolder("runs"), Guid.NewGuid().ToString("N")[..8]);
+
+    /// <summary>Names the process a run folder belongs to, so a sweep tells a live run from an abandoned one.</summary>
+    private const string PidFile = "pid";
+
+    /// <summary>How long a run folder without a pid file is left alone: its process may be a moment from writing one.</summary>
+    private static readonly TimeSpan UnmarkedGrace = TimeSpan.FromMinutes(10);
+
+    private static int marked;
 
     /// <summary>
     /// A folder of the tool's own under the user's local data, made for the user alone on Linux and macOS. Not the
@@ -92,6 +102,19 @@ internal static class Folders
     {
         var path = Path.Combine(Run, purpose + "-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(path);
+        // The pid marks the run for the sweep; parallel first calls race here, and a lost write is safe - the sweep
+        // leaves a fresh unmarked run alone.
+        if (Interlocked.Exchange(ref marked, 1) == 0)
+        {
+            try
+            {
+                File.WriteAllText(Path.Combine(Run, PidFile), Environment.ProcessId.ToString());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
         return path;
     }
 
@@ -107,6 +130,93 @@ internal static class Folders
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// Removes the run folders of dotskit processes that are gone: a killed run never reaches its own cleanup, and
+    /// its folder would sit on the disk for good. A live process's run, this one included, stays.
+    /// </summary>
+    public static void RemoveStaleRunFolders() => RemoveStaleRunFolders(OwnFolder("runs"));
+
+    internal static void RemoveStaleRunFolders(string runs)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        // A concurrent run may delete its own folder, or a dead one's pid, between the look and the read: that is a
+        // folder the sweep can no longer judge, not a reason to stop the command with a stack trace.
+        List<DirectoryInfo> folders;
+        try
+        {
+            folders = [.. new DirectoryInfo(runs).EnumerateDirectories()];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            return;
+        }
+
+        foreach (var run in folders)
+        {
+            if (string.Equals(run.FullName, Run, comparison) || Alive(run) || DateTime.UtcNow - run.CreationTimeUtc < UnmarkedGrace)
+            {
+                continue;
+            }
+
+            try
+            {
+                Directory.Delete(run.FullName, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+            {
+            }
+        }
+    }
+
+    /// <summary>A run is alive while the process its pid file names runs; no file yet means too fresh to judge.</summary>
+    private static bool Alive(DirectoryInfo run)
+    {
+        var pidFile = Path.Combine(run.FullName, PidFile);
+        string text;
+        try
+        {
+            text = File.Exists(pidFile) ? File.ReadAllText(pidFile) : "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            // The run cannot be asked: it stays rather than lose a live one, and the next sweep looks again.
+            return true;
+        }
+
+        if (!int.TryParse(text, out var pid))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // The process is there but cannot be asked: the run stays rather than lose a live one.
+            return true;
+        }
+    }
+
+    /// <summary>The bytes of every file under a folder; a folder that cannot be read counts as empty.</summary>
+    public static long SizeOf(string folder)
+    {
+        try
+        {
+            return new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 0;
         }
     }
 

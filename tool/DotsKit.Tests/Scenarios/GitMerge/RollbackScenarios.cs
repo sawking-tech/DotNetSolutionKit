@@ -123,8 +123,9 @@ internal sealed class RollbackScenarios
 
         public IReadOnlyList<string> Taken => git.Taken;
 
-        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
-            git.MergeAsync(root, @base, next, preferTemplate, markBase, ct);
+        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
+            git.MergeAsync(root, @base, next, preferTemplate, markBase, ct, protectedFromForce);
 
         public async Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false)
         {
@@ -150,12 +151,12 @@ internal sealed class RollbackScenarios
         await Git(root, "commit", "-q", "-m", "described by dotskit init");
         var head = await HeadAsync(root);
         var manifest = new Manifest { Template = "2.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
-        var plan = new Planning.Plan(root, manifest, [], new Solutions.MembershipChange([], []),
+        var plan = new Planning.Plan(root, manifest, [], Solutions.MembershipChange.None,
             ByGit: (new TemplateCommit(Base(), "1.0.0"), new TemplateCommit(Tree((ProgramFile, NextProgram)), "2.0.0")));
         var writer = new Planning.PlanWriter(new Solutions.SolutionProjects(Runner), new FailingAfterStage(new GitTemplateMerge(Runner, Sandbox.Self)),
             new Solutions.ReferenceRepair(new Solutions.RepairWriter(), new NoBuild()));
 
-        await Should.ThrowAsync<IOException>(() => writer.WriteAsync(plan, CancellationToken.None));
+        await Should.ThrowAsync<IOException>(() => writer.WriteAsync(plan, mergeStands: false, CancellationToken.None));
 
         (await HeadAsync(root)).ShouldBe(head);
         (await Runner.RunAsync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], root, CancellationToken.None)).Code.ShouldNotBe(0);

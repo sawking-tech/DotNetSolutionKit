@@ -150,12 +150,39 @@ internal sealed record Manifest
             : this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. (Upgrade?.Done ?? []).Append(part).Distinct(StringComparer.Ordinal)] } };
 
     /// <summary>
+    /// The manifest with the files the merge of the current part left in conflict: the stopping run writes the set, and
+    /// the run after the resolution reads it back to say what is left of it (ADR-010).
+    /// </summary>
+    /// <param name="conflicts">The paths the merge left unmerged, relative to the root.</param>
+    public Manifest WithConflicts(IReadOnlyList<string> conflicts) =>
+        Upgrade is { } upgrade
+            ? this with { Upgrade = upgrade with { InConflict = conflicts.Count > 0 ? [.. conflicts] : null } }
+            : this;
+
+    /// <summary>
     /// The upgrade kept open while its current part waits on conflicts: <paramref name="parts"/> are kept, and Done
     /// names only the parts whose merge is committed. Written when a part's merge stops at conflicts; the run after
     /// the resolution takes the part again, and Done takes it once its merge is committed.
     /// </summary>
-    public Manifest WithPartInConflict(string to, IReadOnlyList<string> parts) =>
-        this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. Upgrade?.Done ?? []] } };
+    public Manifest WithPartInConflict(string to, IReadOnlyList<string> parts, IReadOnlyList<string>? inConflict = null) =>
+        this with
+        {
+            Upgrade = new UpgradeInProgress
+            {
+                To = to,
+                Parts = [.. parts],
+                Done = [.. Upgrade?.Done ?? []],
+                InConflict = inConflict is { Count: > 0 } ? [.. inConflict] : null,
+            },
+        };
+
+    /// <summary>
+    /// The upgrade kept open while its current part waits on a red build: the part is written in the tree and named here,
+    /// the parts merged before stay in Done, and the version does not move. A person fixes the build and runs
+    /// <c>dotskit upgrade --continue</c>, which takes the same part again.
+    /// </summary>
+    public Manifest WithPausedOnGate(string to, string part, IReadOnlyList<string> parts) =>
+        this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. Upgrade?.Done ?? []], PausedOnGate = part } };
 
     /// <summary>
     /// The parameters of the whole solution a command names with another value than the solution has, the
@@ -187,6 +214,28 @@ internal sealed record UpgradeInProgress
 
     public List<string>? Parts { get; init; }
 
+    [JsonPropertyName("_comment_pausedOnGate")]
+    [SuppressMessage(Suppressions.Performance, "CA1822", Justification = Suppressions.JsonMetadataKey)]
+    public string? PausedOnGateComment => PausedOnGate is null ? null
+        : "The part whose build failed after it was written (ADR-010): the tree keeps what was written, and dotskit upgrade --continue checks no merge is open and the build passes, then takes the part again";
+
+    /// <summary>
+    /// The part the run stopped on for a red build: written in the tree, not committed, and no part of Done. A person
+    /// fixes the build, commits if the fix needs it, and <c>--continue</c> takes the same part again once it builds.
+    /// </summary>
+    public string? PausedOnGate { get; init; }
+
+    [JsonPropertyName("_comment_inConflict")]
+    [SuppressMessage(Suppressions.Performance, "CA1822", Justification = Suppressions.JsonMetadataKey)]
+    public string? InConflictComment => InConflict is null ? null
+        : "The files the merge of the part left in conflict, as the run that stopped wrote them: the run after the resolution names each one that is still in conflict, so a person sees what is left of the set";
+
+    /// <summary>
+    /// The files the merge of the current part left in conflict, as the stopping run saw them: the run after the
+    /// resolution compares them with the files still unmerged, so a person is told what of the set is left.
+    /// </summary>
+    public List<string>? InConflict { get; init; }
+
     /// <summary>Why the next part could not be taken from this upgrade as it is written; null when it can.</summary>
     [JsonIgnore]
     public string? Problem => this switch
@@ -196,6 +245,10 @@ internal sealed record UpgradeInProgress
         _ when Done.Distinct(StringComparer.Ordinal).Count() != Done.Count => "has an upgrade with a part done twice",
         { Parts: { } parts } when Done.Except(parts, StringComparer.Ordinal).FirstOrDefault() is { } stray => $"has an upgrade with the part {stray} done, which is not among its parts",
         { Parts: { } parts } when parts.Distinct(StringComparer.Ordinal).Count() != parts.Count => "has an upgrade with a part listed twice",
+        { Parts: { } parts, PausedOnGate: { } paused } when !parts.Contains(paused) => $"has an upgrade paused on {paused}, which is not among its parts",
+        { PausedOnGate: { } paused } when Done.Contains(paused) => $"has an upgrade paused on {paused}, and the part is done already",
+        { InConflict: { } files } when files.Distinct(StringComparer.Ordinal).Count() != files.Count => "has a file listed as in conflict twice",
         _ => null,
     };
 }
+

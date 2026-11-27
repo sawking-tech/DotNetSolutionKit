@@ -3,7 +3,7 @@ namespace DotsKit.Merging;
 /// <summary>
 /// The merge driver git runs for a file both the solution and the template changed, in the merge of
 /// <see cref="GitTemplateMerge"/>: <c>dotskit merge-driver %O %A %B %P</c>. It brings the three sides to
-/// <see cref="TemplateStyle"/> and merges them by the same rule, so a change of the template's style alone
+/// <see cref="TextFinish"/> and merges them by the same rule, so a change of the template's style alone
 /// conflicts with nothing the team wrote, in either mode. The result goes into %A, the solution's side, as git asks;
 /// a conflict is marked in it and the exit code says there is one, and git lists the file as unmerged for the IDE.
 /// A driver, and not <c>git merge -X renormalize</c> with a clean filter, which was tried on 29.10.2026 and merges
@@ -47,7 +47,7 @@ internal sealed class StyleMergeDriver(ITextMerger merger)
             return Conflicted;
         }
 
-        (@base, solution, template) = (TemplateStyle.Of(path, @base), TemplateStyle.Of(path, solution), TemplateStyle.Of(path, template));
+        (@base, solution, template) = (TextFinish.Of(path, @base), TextFinish.Of(path, solution), TextFinish.Of(path, template));
         var result = await merger.MergeAsync(LineEndings.ToLf(solution.Text), LineEndings.ToLf(@base.Text), LineEndings.ToLf(template.Text),
             flags.Contains(TheirsFlag), flags.Contains(Zdiff3Flag), ct);
         if (result.Failure is not null)

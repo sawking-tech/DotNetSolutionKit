@@ -1,8 +1,9 @@
 # Проекты и слои
 
-Сгенерированное решение состоит из трёх частей: общих проектов `Common` в `src/common`, которые
-генерируются один раз; проекта на каждую возможность, которую приносит флаг, в `src/capabilities`; и папки на
-каждый сервис в `src/services`.
+Сгенерированное решение состоит из четырёх частей: общих проектов `Common` в `src/common`, которые
+генерируются один раз; собственных модулей шаблона в `src/framework`, которыми пользуются внешние слои `Common` и
+которые шаблон ведёт как свои; проекта на каждую возможность, которую приносит флаг, в `src/capabilities`; и папки
+на каждый сервис в `src/services`.
 
 Кто на кого ссылается; стрелка указывает на проект, на который ссылаются:
 
@@ -19,6 +20,16 @@ flowchart BT
         CW --> CC
         CW --> CA
         CW --> CI
+    end
+    subgraph framework [src/framework]
+        FDE[Framework.DomainEvents] --> C
+        FOB[Framework.Observability]
+        FAU["Framework.Audit, with --audit"] --> C
+        FAU --> CI
+        FAU --> FOB
+        FTE[Framework.Testing] --> C
+        FTE --> CI
+        FTE --> FDE
     end
     subgraph capabilities [src/capabilities]
         CN["Capabilities.Messaging.Notifications, with --notify email"]

@@ -7,6 +7,12 @@ internal interface ITerminal
 
     void Error(string line);
 
+    /// <summary>
+    /// Whether a person can answer here: a pipe or CI has no one, and a question there is a pause to resume by hand,
+    /// not a no (ADR-010, the consent a derived repair needs).
+    /// </summary>
+    bool CanAsk { get; }
+
     /// <summary>Asks a yes-or-no question; without someone to answer it, the answer is no.</summary>
     bool Confirm(string question);
 }
@@ -16,6 +22,9 @@ internal sealed class ConsoleTerminal : ITerminal
     public void Info(string line) => Console.WriteLine(line);
 
     public void Error(string line) => Console.Error.WriteLine(line);
+
+    /// <summary>A terminal reads its input from a person: a redirected one has no one to ask.</summary>
+    public bool CanAsk => !Console.IsInputRedirected;
 
     public bool Confirm(string question)
     {
