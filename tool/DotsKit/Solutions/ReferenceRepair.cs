@@ -70,9 +70,13 @@ internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> A
 /// </summary>
 internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
 {
-    /// <summary>A round per layer of projects that reference each other is plenty; a solution has few.</summary>
-    private const int MaxRounds = 10;
+    /// <summary>
+    /// What the repair could not do and a person has to settle, gathered as it runs: a file whose folder holds two
+    /// projects, and a repair that ran out of rounds. The command prints them, so nothing is left out silently.
+    /// </summary>
+    public List<string> Notes { get; } = [];
 
+    /// <summary>Repairs a build that fails, round after round.</summary>
     /// <param name="root">The solution's root.</param>
     /// <param name="map">The types the template moved.</param>
     /// <param name="build">The build that failed.</param>
@@ -81,11 +85,28 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
     /// The paths <c>.dotskitignore</c> holds, relative to the root: a repair that would write one is left to the team,
     /// since the upgrade writes no line of a held file.
     /// </param>
-    public async Task<RepairResult> RunAsync(string root, TypeMap map, ProcessResult build, CancellationToken ct, IReadOnlySet<string>? held = null)
+    /// <param name="agree">
+    /// A person's word on the repairs of a round (ADR-010): the errors show where a type went, but the edit is a
+    /// derivation, so a round is written only once this says yes; null writes it. A no ends the repair, and what is
+    /// written stays: the plan is written, the code is not.
+    /// </param>
+    /// <param name="commit">
+    /// Writes the round's repairs as one commit of their own (ADR-010, the compensation queue), after the build that
+    /// followed them: a revert of the round leaves the rounds before it, and a later one is taken from what it wrote.
+    /// Null keeps the round in the tree, for a caller whose run commits the part as one.
+    /// </param>
+    public async Task<RepairResult> RunAsync(string root, TypeMap map, ProcessResult build, CancellationToken ct, IReadOnlySet<string>? held = null,
+        Func<IReadOnlyList<Repair>, bool>? agree = null, Func<IReadOnlyList<Repair>, int, Task>? commit = null)
     {
         var made = new HashSet<Repair>();
         var applied = new List<Repair>();
-        for (var round = 0; round < MaxRounds && build.Code != 0; round++)
+        // A round can only open the errors of the projects below the one it repaired, so no solution needs more
+        // rounds than it has projects: the bound is derived, not guessed. Never below two, though: one repair can
+        // uncover a second error in the same project - a namespace fault hiding a type fault - and stopping after
+        // one round would report a solution a second round settles.
+        var rounds = Math.Max(2, ProjectCount(root));
+        var round = 0;
+        for (; round < rounds && build.Code != 0; round++)
         {
             // The build names the files of every project of All.sln: one of them outside the solution, reached
             // through a link or added by the team from elsewhere, is not the solution's to repair. A file of a part
@@ -99,6 +120,11 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
                 break;
             }
 
+            if (agree is not null && !agree(repairs))
+            {
+                return new(build, applied, "a derived repair needs a person's word, and it was not given");
+            }
+
             try
             {
                 applied.AddRange(await writer.ApplyAsync(repairs, ct));
@@ -109,9 +135,28 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
             }
             made.UnionWith(repairs);
             build = await builder.BuildAsync(root, ct);
+            if (commit is not null && applied.Count > 0)
+            {
+                await commit(applied, round);
+            }
         }
-        return new(build, applied, null);
+
+        // The rounds ran out with the build still red: the repair stops here and says so, with what it left, rather
+        // than looking like a repair that found nothing more to do.
+        var stopped = round >= rounds && build.Code != 0
+            ? $"{rounds} rounds of repair, one per project, and the build still fails: what is left is not a reference or a using the tool knows; {applied.Count} repair(s) are written, and the errors by project follow."
+            : null;
+        if (stopped is { } why)
+        {
+            Notes.Add(why);
+        }
+
+        return new(build, applied, stopped);
     }
+
+    /// <summary>The projects of the solution, which bound the rounds of the repair: <paramref name="root"/>'s tree.</summary>
+    private static int ProjectCount(string root) =>
+        Math.Max(1, Folders.RelativeFiles(root).Count(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)));
 
     private static string TextOf(string file) => File.Exists(file) ? File.ReadAllText(file) : "";
 
@@ -138,13 +183,18 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
     public async Task<IReadOnlyList<Repair>> BeforeBuildAsync(string root, TypeMap map, IReadOnlyList<string> conflicts, CancellationToken ct, Func<string, bool>? ofThisStepOnly = null, IReadOnlySet<string>? held = null)
     {
         var left = conflicts.Select(c => Path.GetFullPath(Path.Combine(root, c))).ToHashSet(PathComparer);
-        var files = SourceFiles(root).Where(f => !left.Contains(f.File) && !left.Contains(f.Project) && !HeldFiles.Holds(root, held, f.File));
+        List<string> unrepairable = [];
+        var files = SourceFiles(root, unrepairable).Where(f => !left.Contains(f.File) && !left.Contains(f.Project) && !HeldFiles.Holds(root, held, f.File));
         if (ofThisStepOnly is not null)
         {
             files = files.Where(f => ofThisStepOnly(Relative(root, f.File)));
         }
 
-        var repairs = ReferenceRepairs.FromText(files, map, root);
+        // The files are read here, not lazily: SourceFiles fills what it cannot place as it yields, so a deferred
+        // enumeration would leave the notes written before the files were ever looked at.
+        var sources = files.ToList();
+        Notes.AddRange(unrepairable.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        var repairs = ReferenceRepairs.FromText(sources, map, root);
         return repairs.Count == 0 ? [] : await writer.ApplyAsync(repairs, ct);
     }
 
@@ -156,7 +206,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
     /// The C# files under src with their project, the nearest .csproj above them, their usings and the namespaces
     /// they declare. A folder with two projects names no one project, and its files are left to the build.
     /// </summary>
-    private static IEnumerable<SourceFile> SourceFiles(string root)
+    private static IEnumerable<SourceFile> SourceFiles(string root, List<string> unrepairable)
     {
         var src = Path.Combine(root, Layout.SourceFolder);
         if (!Directory.Exists(src))
@@ -167,20 +217,51 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
         // Through Folders, which never descends into a folder that is a link: a file of another place is not the
         // solution's to repair, and a write there would be outside what git can undo.
         var files = Folders.FilesOf(src).ToList();
-        var projects = files.Where(p => p.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+        var byFolder = files.Where(p => p.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
             .GroupBy(p => Path.GetDirectoryName(p)!, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => Path.GetFullPath(g.Single()), StringComparer.OrdinalIgnoreCase);
+            .ToList();
+        var projects = byFolder.Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => Path.GetFullPath(g.Single()), StringComparer.OrdinalIgnoreCase);
+        // Two projects in one folder: no file of it says which one it belongs to, so a using or a reference the repair
+        // would write has no certain target. The files are named for the report rather than dropped.
+        var ambiguous = byFolder.Where(g => g.Count() > 1)
+            .ToDictionary(g => g.Key, g => g.Select(p => Path.GetFileName(p) ?? p).Order(StringComparer.Ordinal).ToList(), StringComparer.OrdinalIgnoreCase);
         foreach (var file in files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
         {
-            if (Path.GetRelativePath(src, file).Replace('\\', '/').Split('/').Any(Layout.Ignored.Contains) || ProjectOf(file, projects) is not { } project)
+            if (Path.GetRelativePath(src, file).Replace('\\', '/').Split('/').Any(Layout.Ignored.Contains))
             {
+                continue;
+            }
+
+            if (ProjectOf(file, projects) is not { } project)
+            {
+                if (Ambiguous(root, file, ambiguous) is { } why)
+                {
+                    unrepairable.Add(why);
+                }
+
                 continue;
             }
 
             var text = File.ReadAllText(file);
             yield return new SourceFile(Path.GetFullPath(file), project, UsingLines.Of(text), UsingLines.Declared(text), text);
         }
+    }
+
+    /// <summary>
+    /// The note for a file whose folder holds two projects, with the path as the team knows it: a temporary tree's
+    /// absolute path is not the solution's, and a note that changes with every copy never collapses with its twin.
+    /// </summary>
+    private static string? Ambiguous(string root, string file, Dictionary<string, List<string>> ambiguous)
+    {
+        for (var dir = Path.GetDirectoryName(file); dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            if (ambiguous.TryGetValue(dir, out var projects))
+            {
+                return $"{Relative(root, file)}: its folder holds {string.Join(" and ", projects)}, so no one project names it and its usings are left alone; move the file into one of the projects or name the project by hand.";
+            }
+        }
+
+        return null;
     }
 
     private static string? ProjectOf(string file, Dictionary<string, string> projects)

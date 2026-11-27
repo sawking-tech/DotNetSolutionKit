@@ -35,4 +35,16 @@ internal sealed class TemplatePackagesTests
         error.Message.ShouldContain("dotnet pack");
         error.Message.ShouldContain("nuget.org");
     }
+
+    /// <summary>While 3.0 publishes to both ids, the folder's nupkg under the bridge id serves as well.</summary>
+    [Test]
+    public void AFolderWithThePackageUnderTheBridgeId_GivesTheNupkg()
+    {
+        var folder = Folders.NewTemp("packages");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"), "");
+
+        TemplatePackages.PackageOrNuGet(folder, "SawKing.DotsKit.Templates", "3.0.0", TemplateVersions.BridgeIdOf("3.0.0"))
+            .ShouldBe(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"));
+    }
 }

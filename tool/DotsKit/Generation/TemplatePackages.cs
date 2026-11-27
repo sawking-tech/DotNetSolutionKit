@@ -19,10 +19,11 @@ internal static class TemplatePackages
 
     /// <summary>
     /// The package to install for a published version: the nupkg of the folder when the variable is set and the file
-    /// is there, else the nuget.org form. A set variable without the file is a mistake worth naming, not a silent
-    /// fall back to the network.
+    /// is there, else the nuget.org form. While a version publishes to two ids (the 3.0 bridge), the folder's file
+    /// under <paramref name="bridgeId"/> serves as well. A set variable without the file is a mistake worth naming,
+    /// not a silent fall back to the network.
     /// </summary>
-    public static string PackageOrNuGet(string? folder, string packageId, string version)
+    public static string PackageOrNuGet(string? folder, string packageId, string version, string? bridgeId = null)
     {
         var package = PackageIn(folder, packageId, version);
         if (package is null)
@@ -30,7 +31,17 @@ internal static class TemplatePackages
             return $"{packageId}::{version}";
         }
 
-        return File.Exists(package) ? package : throw new InvalidOperationException(
+        if (File.Exists(package))
+        {
+            return package;
+        }
+
+        if (bridgeId is not null && PackageIn(folder, bridgeId, version) is { } bridge && File.Exists(bridge))
+        {
+            return bridge;
+        }
+
+        throw new InvalidOperationException(
             $"{packageId}.{version}.nupkg is not in {PackagesVariable} ({folder}): dotnet pack the template into the folder, or unset {PackagesVariable} to take the package from nuget.org.");
     }
 }

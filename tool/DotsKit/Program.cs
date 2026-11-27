@@ -28,7 +28,8 @@ var builder = new DotnetBuilder(runner);
 var repair = new ReferenceRepair(new RepairWriter(), builder);
 var ignoredFiles = new GitIgnoredFiles(runner);
 var styleFormat = new DotnetFormat(runner, TemplateStyleSource.Text);
-var planner = new Planner(staging, projects, new GitRenames(runner), ignoredFiles, repair, new IgnoreRules(new GitIgnorePatterns(runner)), styleFormat);
+var patterns = new GitPatterns(runner);
+var planner = new Planner(staging, new GitRenames(runner), ignoredFiles, repair, new IgnoreRules(new GitIgnorePatterns(runner)), styleFormat, patterns);
 var report = new PlanReport(terminal);
 var git = new Git(runner);
 var self = SelfCommand.Of(Environment.ProcessPath, typeof(StyleMergeDriver).Assembly.Location);
@@ -45,11 +46,15 @@ Console.CancelKeyPress += (_, e) =>
 };
 try
 {
-    // git runs the driver inside the merge of a command that holds the solution's lock: it takes none.
+    // git runs the driver inside the merge of a command that holds the solution's lock: it takes none, and the sweep
+    // of stale run folders is no part of it - git starts one driver per file it merges, and a sweep that walks every
+    // dead run's tree would cost that walk once per file of the merge.
     if (args[0] == StyleMergeDriver.Command)
     {
         return await new StyleMergeDriver(new GitMergeFile(runner)).RunAsync(args[1..], cts.Token);
     }
+
+    Folders.RemoveStaleRunFolders();
 
     var options = Options.Parse(args[0], args[1..]);
     var folder = Folders.RealPath(Directory.GetCurrentDirectory());
@@ -58,7 +63,7 @@ try
     var code = args[0] switch
     {
         "new" => await new NewCommand(planner, execution, git, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
-        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, terminal, ToolVersion.Current,
+        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, builder, staging, patterns, terminal, ToolVersion.Current,
             TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         "init" => await new InitCommand(staging, projects, new GitTemplateReleases(runner), terminal, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         _ => throw new ArgumentException($"Unknown command {args[0]}.\n{Options.Usage}"),

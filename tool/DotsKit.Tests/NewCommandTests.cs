@@ -36,17 +36,17 @@ internal sealed class NewCommandTests
 
         private sealed class Planner(Fakes fakes) : IPlanner
         {
-            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, Merging.MergeMode mode, CancellationToken ct, PartStep? step = null)
+            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, Merging.MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
             {
                 fakes.Planned++;
                 fakes.Next = next;
-                return Task.FromResult(new Plan(root, next, [], new MembershipChange([], [])));
+                return Task.FromResult(new Plan(root, next, [], MembershipChange.None));
             }
         }
 
         private sealed class Writer(Fakes fakes) : IPlanWriter
         {
-            public Task<WriteResult> WriteAsync(Plan plan, CancellationToken ct)
+            public Task<WriteResult> WriteAsync(Plan plan, bool mergeStands, CancellationToken ct)
             {
                 fakes.Written++;
                 return Task.FromResult(WriteResult.Nothing);
@@ -75,6 +75,9 @@ internal sealed class NewCommandTests
 
             public Task<bool> MergeInProgressAsync(string root, CancellationToken ct) => Task.FromResult(false);
 
+            public Task<IReadOnlySet<string>> ConflictsAsync(string root, CancellationToken ct) =>
+                Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
             public Task CommitAsync(string root, string message, CancellationToken ct) => Task.CompletedTask;
         }
 
@@ -88,6 +91,8 @@ internal sealed class NewCommandTests
             public void Info(string line) => fakes.Lines.Add(line);
 
             public void Error(string line) => fakes.Lines.Add(line);
+
+            public bool CanAsk => true;
 
             public bool Confirm(string question) => fakes.Answer;
         }

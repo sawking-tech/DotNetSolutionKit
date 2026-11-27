@@ -5,100 +5,136 @@ namespace DotsKit.Planning;
 /// src/common and its projects, then src/capabilities - then a service folder at a time, so a team resolves the
 /// conflicts of one part before the next. A part is a set of paths; every step is the same merge, of the template's
 /// next output for the parts merged so far and this one over its output for the parts merged before.
+/// The parts and their order derive from the structure of the tree (ADR-010): a project is a folder with a .csproj
+/// (<see cref="PartMap"/>), the reference graph orders the parts, and where the graph leaves two unordered the order
+/// is by name - stable, so two runs on the same inputs give the same plan.
 /// </summary>
 internal static class UpgradeParts
 {
     /// <summary>Everything outside src/capabilities, src/common and the service folders: the root, deploy, the scripts.</summary>
     public const string Shared = "shared";
 
-    public const string Capabilities = "capabilities";
-
-    public const string Common = "common";
-
-    /// <summary>The prefix of a part that is a project of src/common: each project goes on its own, as a service does.</summary>
-    private const string CommonProject = Common + "/";
-
     /// <summary>
-    /// The part a path relative to the root belongs to: its service folder's name, a project of src/common as
-    /// common/&lt;project&gt;, src/capabilities, or the shared part.
+    /// Whether a part is a service's: its name is the folder of src/services it stands for, and its projects merge with
+    /// it as the node's children. Every other part - the shared one, a project of common, of a capability, of a module
+    /// the template added - is ordered by the reference graph.
     /// </summary>
-    public static string Of(string path)
-    {
-        if (Layout.ServiceFolderOf(path) is { } folder)
-        {
-            return folder[(folder.LastIndexOf('/') + 1)..];
-        }
-
-        var segments = path.Split('/');
-        return segments switch
-        {
-            ["src", Capabilities, ..] => Capabilities,
-            ["src", Common, var project, _, ..] => CommonProject + project,
-            ["src", Common, ..] => Common,
-            _ => Shared,
-        };
-    }
-
-    /// <summary>A part every service uses, which goes before the services: shared, the capabilities, Common and its projects.</summary>
-    public static bool IsShared(string part) => part is Shared or Capabilities or Common || part.StartsWith(CommonProject, StringComparison.Ordinal);
+    public static bool IsService(string part, IReadOnlySet<string> services) => services.Contains(part);
 
     /// <summary>
-    /// The parts of a tree in the order they go: shared, Common's own files, then Common's projects and the
-    /// capabilities in the order of what they reference - a project before those that reference it, so a type the
-    /// template moves down to a project others reference arrives there before it leaves the old one. The
-    /// capabilities use Common, so by default they go after its projects; a type the template moves between a
-    /// project of Common and the capabilities puts its target before its source. Then the service folders.
+    /// The nodes of an upgrade in the order they go (ADR-010): shared first - the first node among equals, since a
+    /// project cannot restore while the central files are behind - then Common's own files, then Common's projects and
+    /// the capabilities in the order of what they reference, a project before those that reference it, so a type the
+    /// template moves down to a project others reference arrives there before it leaves the old one. Then the service
+    /// folders, each node holding its projects as children: they merge without a build between them, and the node
+    /// closes as one.
     /// </summary>
     /// <param name="paths">The files of the tree, relative to its root.</param>
-    /// <param name="references">The parts each shared part references; none given, Common's projects go by layer and the capabilities after them.</param>
-    public static IReadOnlyList<string> In(IEnumerable<string> paths, IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null)
+    /// <param name="knownWide">Whether the registry answers for a path; a path that is no module and no entry stops the run. Null is lenient: such a path goes with the shared part.</param>
+    /// <param name="references">The parts each shared part references; none given, the parts the graph leaves unordered go by name.</param>
+    /// <param name="gateOn">
+    /// Whether the registry gives a path a gate (ADR-010): a node holding one ends with a check that must pass before the
+    /// next node starts, and a node without one is merged and committed alone. Null reads no gate: every node is checked.
+    /// </param>
+    /// <param name="classOf">
+    /// The class of a path (ADR-010): the strategy of a class may cut the plan before the structure does, and a file
+    /// whose merge reaches every project below it goes with the shared node. Null reads no class: the structure cuts.
+    /// </param>
+    public static IReadOnlyList<PlanNode> Nodes(IEnumerable<string> paths, Func<string, bool>? knownWide = null,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null, Func<string, bool>? gateOn = null,
+        Func<string, FileClass>? classOf = null)
     {
-        var found = paths.Select(Of).Distinct(StringComparer.Ordinal).ToList();
-        var projects = found.Where(p => p.StartsWith(CommonProject, StringComparison.Ordinal)).OrderBy(LayerOf).ThenBy(p => p, StringComparer.Ordinal).ToList();
-        // Only the parts the tree has: most solutions have no src/capabilities, and a part that merges nothing would
-        // still ask for a yes, build the solution and need a commit of the manifest alone.
-        if (found.Contains(Capabilities))
+        var files = paths.ToList();
+        var map = PartMap.Of(files);
+        // The strategy of a file cuts the plan before the structure does (ADR-010): a file whose merge reaches every
+        // project below it - a build import, a central file of versions - goes with the shared node, before any project,
+        // whatever folder it sits in. The rest the structure places, and a file of no cut is its folder's own.
+        var byPart = files.GroupBy(p => knownWide is null ? map.PartOf(p) : map.PartOf(p, knownWide), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        if (classOf is not null)
         {
-            projects.Add(Capabilities);
+            var whole = files.Where(f => FileStrategy.Of(classOf(f)).Split is Split.Whole).ToHashSet(StringComparer.Ordinal);
+            if (whole.Count > 0)
+            {
+                // Taken out of every part first, then given to the shared one: a file of a whole-file class acts on every
+                // project below it, so its own folder's part cannot carry it before the others see it.
+                foreach (var list in byPart.Values)
+                {
+                    list.RemoveAll(whole.Contains);
+                }
+
+                byPart.TryGetValue(Shared, out var own);
+                byPart[Shared] = [.. own ?? [], .. whole.Order(StringComparer.Ordinal)];
+            }
         }
-
-        return [Shared, .. found.Contains(Common) ? [Common] : Array.Empty<string>(), .. DependenciesFirst(projects, references ?? new Dictionary<string, IReadOnlySet<string>>()),
-            .. found.Where(p => !IsShared(p)).Order(StringComparer.Ordinal)];
+        // A part is a service's when a path of it sits under src/services: that folder is the template's own fact, not
+        // a name a part may not carry - a service's projects merge with its node, and the node is the folder itself.
+        var services = byPart.Where(kv => kv.Value.Any(p => Layout.ServiceFolderOf(p) is not null)).Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        // One order for every part the graph can order, whatever its folder is called: shared first - a project cannot
+        // restore while the central files are behind - then the graph, a part before those that reference it, and among
+        // equals by name. A service's node is no part of it: its projects merge with it and the services come after.
+        var serviceParts = services.Order(StringComparer.Ordinal).ToList();
+        var shared = DependenciesFirst(
+            byPart.Keys.Where(p => !IsService(p, services)).Where(p => p != Shared).Order(StringComparer.Ordinal).ToList(),
+            references ?? new Dictionary<string, IReadOnlySet<string>>());
+        // Only the parts the tree has: a part that merges nothing would still ask for a yes, build and need a commit.
+        // The shared node comes first whatever holds it: a project cannot restore while the central files are behind.
+        var order = new[] { Shared }.Concat(shared.Where(p => p != Shared)).Concat(serviceParts)
+            .Where(p => p == Shared || byPart.ContainsKey(p)).Distinct(StringComparer.Ordinal).ToList();
+        return order
+            .Select(part => Node(part, byPart.GetValueOrDefault(part) ?? [], map, gateOn))
+            .ToList();
     }
 
+    /// <summary>The parts of a tree in the order they go: the names of <see cref="Nodes"/>.</summary>
+    public static IReadOnlyList<string> In(IEnumerable<string> paths, Func<string, bool>? knownWide = null,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null) =>
+        [.. Nodes(paths, knownWide, references).Select(n => n.Name)];
+
     /// <summary>
-    /// The layer of a project of Common by the last segment of its name, from the domain to the tests: what orders
-    /// the projects that do not reference each other. A name of no layer goes with the infrastructure.
+    /// The node of a part: its paths, and each project of the part as a child - a service's projects, the
+    /// capabilities' - with the files of the part that no project holds staying the node's own. A part that is one
+    /// project, as common/&lt;project&gt;, is the project itself and has no child.
     /// </summary>
-    private static int LayerOf(string part)
+    private static PlanNode Node(string part, IReadOnlyList<string> paths, PartMap map, Func<string, bool>? gateOn)
     {
-        var name = part[(part.LastIndexOf('/') + 1)..];
-        var layer = Array.FindIndex(Layers, l => name.EndsWith("." + l, StringComparison.Ordinal));
-        return layer >= 0 ? layer : name.EndsWith("." + Common, StringComparison.OrdinalIgnoreCase) ? 0 : Array.IndexOf(Layers, "Infrastructure");
+        var groups = paths.Where(p => map.ProjectFolderOf(p) is not null)
+            .GroupBy(p => map.ProjectFolderOf(p)!, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .ToList();
+        var children = groups
+            .Where(g => groups.Count > 1 || ProjectPart(g.Key, map) != part)
+            .Select(g => new PlanNode(g.Key[(g.Key.LastIndexOf('/') + 1)..], [.. g.Order(StringComparer.Ordinal)], []))
+            .ToList();
+        var own = (children.Count > 0 ? paths.Where(p => map.ProjectFolderOf(p) is null) : paths).Order(StringComparer.Ordinal).ToList();
+        // A node ends with a check when the registry gives a gate to one of its files, or to a file of a child: a service's
+        // node is checked when the projects below it carry a registry file with a gate.
+        // No registry reads no gate: every node is checked, so an upgrade never walks on unbuilt code by accident.
+        var gate = gateOn is null || paths.Any(gateOn);
+        return new PlanNode(part, [.. own], children) { Gate = gate };
     }
 
-    /// <summary>The layers of Common in the order they go, from the domain to the tests.</summary>
-    private static readonly string[] Layers = ["Domain", "Contracts", "Application", "Infrastructure", "Web", "Testing", "Tests"];
-
-    /// <summary>The part of Common a project file of the solution is, when it is one: common/&lt;project&gt;.</summary>
-    public static string? CommonPartOf(string projectPath) => Of(projectPath) is var part && part.StartsWith(CommonProject, StringComparison.Ordinal) ? part : null;
-
     /// <summary>
-    /// The part a project of the shared code takes part in the order with: a project of Common as common/&lt;project&gt;,
-    /// else the capabilities when the project is one of theirs; null for a project of a service or the shared part itself.
+    /// The part a project folder maps to on its own. A project is its own part wherever it sits, so the part of a
+    /// folder is the folder's own view of it, which is what <see cref="PartMap"/> says: nothing here reads a name.
     /// </summary>
-    public static string? OrderablePartOf(string projectPath) => CommonPartOf(projectPath) ?? (Of(projectPath) == Capabilities ? Capabilities : null);
+    private static string ProjectPart(string folder, PartMap map) => map.PartOf(folder + "/x.csproj");
 
     /// <summary>
-    /// The parts in an order where each comes after those it references, the first by layer among the ready; parts
-    /// that reference each other in a cycle follow by layer.
+    /// The parts in an order where each comes after those it references, by name among the ready; a cycle of parts
+    /// that reference each other stops the plan, named, since no order of them settles their types.
     /// </summary>
     private static IEnumerable<string> DependenciesFirst(IReadOnlyList<string> parts, IReadOnlyDictionary<string, IReadOnlySet<string>> references)
     {
         var left = new List<string>(parts);
         while (left.Count > 0)
         {
-            var ready = left.FirstOrDefault(p => !references.TryGetValue(p, out var uses) || !uses.Any(u => u != p && left.Contains(u))) ?? left[0];
+            // A part whose dependencies are all placed; a part that references nothing still left is placed as it is.
+            var ready = left.FirstOrDefault(p => !references.TryGetValue(p, out var uses) || !uses.Any(u => u != p && left.Contains(u)))
+                ?? throw new InvalidOperationException($"The parts reference each other in a cycle, so no order of them settles their types: {string.Join(", ", left)}. "
+                    + "A type the template moves from one of them to another has a destination that needs the source, and the other way too: "
+                    + "name a part with --part, or take the upgrade --all-at-once, where the whole frame merges at once.");
             left.Remove(ready);
             yield return ready;
         }
@@ -122,12 +158,11 @@ internal static class UpgradeParts
         }
 
         var named = Named(parts, requested);
-        return (done.Contains(named), IsShared(left[0]) && named != left[0]) switch
-        {
-            (true, _) => throw new InvalidOperationException($"The part {named} is merged already; the parts left: {string.Join(", ", left)}."),
-            (_, true) => throw new InvalidOperationException($"The shared parts go first, in order, as the services use them: dotskit upgrade --part {left[0]}."),
-            _ => named,
-        };
+        // --part is the way a person takes one part out of order, as upgrading.md tells them: a run without it goes by
+        // the plan, and a part already merged is refused by name rather than merged twice.
+        return done.Contains(named)
+            ? throw new InvalidOperationException($"The part {named} is merged already; the parts left: {string.Join(", ", left)}.")
+            : named;
     }
 
     /// <summary>
@@ -161,12 +196,22 @@ internal static class UpgradeParts
 /// with the part of the new one, so the step that brings the file sees it leave and arrive, and the team's changes
 /// follow it, even when the move crosses parts.
 /// </param>
-internal sealed record PartStep(IReadOnlySet<string> Done, string Part, IReadOnlyList<string>? Parts = null, IReadOnlyDictionary<string, string>? MovedTo = null)
+/// <param name="Map">
+/// The structure the step reads a path's part from, derived from the trees of the run; the planner sets it before the
+/// step's first use.
+/// </param>
+/// <param name="PausedNode">The node a run before this one was paused on, from the manifest's flags: the state the plan starts in.</param>
+/// <param name="InConflictNode">The node a run before this one left in conflict, from the same flags.</param>
+internal sealed record PartStep(IReadOnlySet<string> Done, string Part, IReadOnlyList<string>? Parts = null,
+    IReadOnlyDictionary<string, string>? MovedTo = null, PartMap? Map = null, string? PausedNode = null, string? InConflictNode = null)
 {
     public bool InDone(string path) => Done.Contains(PartOf(path));
 
     public bool InDoneOrThis(string path) => InDone(path) || PartOf(path) == Part;
 
-    private string PartOf(string path) =>
-        UpgradeParts.Of(MovedTo?.GetValueOrDefault(path) ?? path) is var part && (Parts is null || Parts.Contains(part)) ? part : UpgradeParts.Shared;
+    private string PartOf(string path)
+    {
+        var map = Map ?? throw new InvalidOperationException("The step has no map of the trees yet: the planner sets it before the step is read.");
+        return map.PartOf(MovedTo?.GetValueOrDefault(path) ?? path) is var part && (Parts is null || Parts.Contains(part)) ? part : UpgradeParts.Shared;
+    }
 }

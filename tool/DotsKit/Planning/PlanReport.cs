@@ -17,8 +17,23 @@ internal sealed class PlanReport(ITerminal terminal)
         }
 
         ShowRules(plan.Ignore);
+        ShowProtected(plan.Protected);
         terminal.Info($"  manifest  {Layout.ManifestPath}");
         ShowCounts(plan.Changes);
+    }
+
+    /// <summary>
+    /// The files with a wide blast radius this plan touches (ADR-010): what the merge reaches beyond its own path, and
+    /// whether <c>--force</c> may take it whole. A person sees why the file is on the list before answering, since the
+    /// reason belongs to the file and the diff does not show it.
+    /// </summary>
+    private void ShowProtected(IReadOnlyDictionary<string, ProtectedFile>? files)
+    {
+        foreach (var (path, entry) in (files ?? new Dictionary<string, ProtectedFile>(StringComparer.Ordinal)).OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            terminal.Info($"  wide      {path}: {entry.Class.ToString().ToLowerInvariant()}{(entry.Gate ? ", checked" : "")}"
+                + $"{(entry.AllowForce ? "" : ", --force stops here")} - {entry.Rationale}");
+        }
     }
 
     /// <summary>
@@ -60,14 +75,19 @@ internal sealed class PlanReport(ITerminal terminal)
 
     private void ShowMembership(Plan plan)
     {
-        foreach (var project in plan.Membership.Add)
+        // One line per project per solution file it enters or leaves: the report names the file, since a plan now
+        // writes every solution of the structural-aggregator class, not All.sln alone (ADR-010).
+        foreach (var (file, change) in plan.Membership.Solutions.Select(s => (s.SolutionFile, s.Change)))
         {
-            terminal.Info($"  All.sln   + {project}");
-        }
+            foreach (var project in change.Add)
+            {
+                terminal.Info($"  {file}   + {project}");
+            }
 
-        foreach (var project in plan.Membership.Remove)
-        {
-            terminal.Info($"  All.sln   - {project}");
+            foreach (var project in change.Remove)
+            {
+                terminal.Info($"  {file}   - {project}");
+            }
         }
     }
 }

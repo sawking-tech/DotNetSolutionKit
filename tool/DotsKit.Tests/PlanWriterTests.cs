@@ -16,8 +16,15 @@ internal sealed class RecordingMerge : IGitMerge
     /// <summary>Every staging by the write, in order: the paths and whether the staging forces them past the solution's git.</summary>
     public List<(IReadOnlyList<string> Paths, bool Force)> Staged { get; } = [];
 
-    public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<string>>(["conflict.cs"]);
+    /// <summary>Whether the write ran the merge by git; a write whose node's merge stands runs none.</summary>
+    public bool Merged { get; private set; }
+
+    public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null)
+    {
+        Merged = true;
+        return Task.FromResult<IReadOnlyList<string>>(["conflict.cs"]);
+    }
 
     public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false)
     {
@@ -59,7 +66,8 @@ internal sealed class PlanWriterTests
 
         public IReadOnlyList<string> Taken => [];
 
-        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
+        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
             throw new InvalidOperationException("the tool's own write reached git");
 
         public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => Task.CompletedTask;
@@ -75,10 +83,10 @@ internal sealed class PlanWriterTests
         await File.WriteAllTextAsync(Path.Combine(root, Domain, "ST.Demo.Orders.Domain.csproj"), "<Project />\n");
         await File.WriteAllTextAsync(Path.Combine(root, Domain, "Order.cs"), "using ST.Demo.Common.Events;\n");
         var manifest = new Manifest { Template = "2.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
-        var plan = new Plan(root, manifest, [], new MembershipChange([], []), Types: Moved);
+        var plan = new Plan(root, manifest, [], MembershipChange.None, Types: Moved);
         var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), new NoGit(), new ReferenceRepair(new Cancelled(), new NoBuild()));
 
-        var stopped = await Should.ThrowAsync<InvalidOperationException>(() => writer.WriteAsync(plan, CancellationToken.None));
+        var stopped = await Should.ThrowAsync<InvalidOperationException>(() => writer.WriteAsync(plan, mergeStands: false, CancellationToken.None));
 
         stopped.Message.ShouldStartWith("The files are written");
         stopped.Message.ShouldContain("cancelled");
@@ -106,16 +114,41 @@ internal sealed class PlanWriterTests
         var deeperFile = DotskitIgnore.Parse("src/common/X", "Locked.cs@major\n");
         var ignore = new IgnoreDecision(new HashSet<string>(), [.. rootFile.Rules, .. deeperFile.Rules], "3.0.0", new Dictionary<IgnoreRule, IReadOnlySet<string>>());
         var next = Folders.NewTemp("plan-writer-next");
-        var plan = new Plan(root, manifest, [], new MembershipChange([], []), Types: Moved, NextTree: next, Ignore: ignore,
+        var plan = new Plan(root, manifest, [], MembershipChange.None, Types: Moved, NextTree: next, Ignore: ignore,
             ByGit: (new TemplateCommit(Folders.NewTemp("plan-writer-base"), "2.9.0"), new TemplateCommit(next, "3.0.0")));
         var git = new RecordingMerge();
         var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild()));
 
-        await writer.WriteAsync(plan, CancellationToken.None);
+        await writer.WriteAsync(plan, mergeStands: false, CancellationToken.None);
 
         var forced = git.Staged.Where(s => s.Force).SelectMany(s => s.Paths).ToList();
         forced.ShouldBe([DotskitIgnores.FileName, "src/common/X/" + DotskitIgnores.FileName]);
         File.ReadAllText(DotskitIgnores.PathOf(root)).ShouldContain("# src/common/X/@3.0 ", customMessage: "the pin of 2.9 is spent, at the line the upgrade went to");
         File.ReadAllText(DotskitIgnores.PathOf(root, "src/common/X")).ShouldContain("# Locked.cs@3", customMessage: "each file takes its own share of the spent pins");
+    }
+
+    /// <summary>
+    /// The node's merge stands in the tree - a run back through <c>--continue</c> after a conflict the person resolved
+    /// and committed, or after a pause (ADR-010): the write runs no merge again, since a merge over its own resolution
+    /// reads the person's lines as the team's side and conflicts with them anew; the manifest names the part merged.
+    /// </summary>
+    [Test]
+    public async Task AMergeThatStands_IsNotMergedAgain_AndThePartIsWrittenAsMerged()
+    {
+        var root = Folders.NewTemp("plan-writer-stands");
+        Directory.CreateDirectory(Path.Combine(root, Layout.ServicesFolder));
+        await File.WriteAllTextAsync(Path.Combine(root, Layout.ServicesFolder, "ST.Demo.All.sln"), "\n");
+        var manifest = new Manifest { Template = "3.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [["--ServiceNameOrCustom", "Orders"]] };
+        var open = manifest with { Template = "2.9.0" };
+        var plan = new Plan(root, manifest, [], MembershipChange.None, OnConflicts: open,
+            ByGit: (new TemplateCommit(Folders.NewTemp("plan-writer-stands-base"), "2.9.0"), new TemplateCommit(Folders.NewTemp("plan-writer-stands-next"), "3.0.0")));
+        var git = new RecordingMerge();
+        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild()));
+
+        var result = await writer.WriteAsync(plan, mergeStands: true, CancellationToken.None);
+
+        git.Merged.ShouldBeFalse("the merge of the node is in the tree already: merging again would conflict with the person's resolution");
+        result.Conflicts.ShouldBeEmpty();
+        Manifest.Load(root)!.Template.ShouldBe("3.0.0", customMessage: "no conflicts of a merge that did not run: the manifest is the plan's next, not the open one");
     }
 }

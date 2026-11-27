@@ -14,6 +14,27 @@ internal sealed class TemplateVersionsTests
     public void NamesTransport_TellsTheVersionsThatNameTheTransport(string version, bool names) =>
         TemplateVersions.NamesTransport(version).ShouldBe(names);
 
+    /// <summary>The package the tool installs the template from: the new id since 3.0, the old one before it - the boundary is the major.</summary>
+    [TestCase("1.0.0", "SawKing.DotNetSolutionKit")]
+    [TestCase("2.9.2", "SawKing.DotNetSolutionKit")]
+    [TestCase("3.0.0-rc", "SawKing.DotsKit.Templates")]
+    [TestCase("3.0.0", "SawKing.DotsKit.Templates")]
+    public void TheTemplatesPackage_IsNamedByTheVersionsMajor(string version, string package) =>
+        TemplateVersions.PackageIdOf(version).ShouldBe(package);
+
+    /// <summary>
+    /// The tool takes any earlier version: a 1.0.0 solution goes over as well as a 2.9.2 one. The one-pass
+    /// guarantee is about 2.9.x - the version the tests and the release notes prove - not a gate on the rest.
+    /// </summary>
+    [TestCase("1.0.0", "3.0.0-rc", true)]
+    [TestCase("2.0.0", "3.0.0-rc", true)]
+    [TestCase("2.8.0", "3.0.0", true)]
+    [TestCase("2.9.0", "3.0.0-rc", true)]
+    [TestCase("2.9.2", "3.0.0", true)]
+    [TestCase("2.9.0", "2.9.2", true)]
+    public void ASolutionOfAnyEarlierVersion_IsTaken(string from, string tool, bool allowed) =>
+        (TemplateVersions.WhyNotUpgraded(from, tool, onSources: false) is null).ShouldBe(allowed);
+
     [TestCase("2.9.1", "outbox", null)]
     [TestCase("2.9.1", "rabbitmq:outbox", null)]
     [TestCase("3.0.0", "outbox", "rabbitmq:outbox")]

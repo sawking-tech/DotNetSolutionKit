@@ -40,6 +40,7 @@ window.SITE = {
       ["settings", "docs/architecture/settings", ["Settings", "Настройки"], true],
       ["domain-events", "docs/architecture/domain-events", ["Domain events", "Доменные события"], true],
       ["testing", "docs/architecture/testing", ["Testing", "Тестирование"], true],
+      ["upgrade-engine", "docs/architecture/upgrade-engine", ["The upgrade engine", "Движок обновления"], true],
     ]},
     { group: ["Features", "Возможности"], docs: [
       ["code-style", "docs/features/code-style", ["Code style in a solution", "Стиль кода в решении"], true],
@@ -73,6 +74,9 @@ window.SITE = {
       ["adr-006", "docs/adr/006-json-metadata-key-convention", ["ADR-006: JSON metadata keys", "ADR-006: ключи метаданных в JSON"], true],
       ["adr-007", "docs/adr/007-code-style", ["ADR-007: One code style, owned by the formatters", "ADR-007: единый стиль кода, за который отвечают форматтеры"], true],
       ["adr-008", "docs/adr/008-no-ai-attribution-in-history", ["ADR-008: No AI attribution in a commit — anywhere, ever", "ADR-008: нет атрибуции ИИ в коммите — нигде и никогда"], true],
+      ["adr-009", "docs/adr/009-the-structure-of-the-template", ["ADR-009: The structure of the template - common & capabilities", "ADR-009: структура шаблона - common и capabilities"], true],
+      ["adr-010", "docs/adr/010-high-blast-radius-files", ["ADR-010: Files with a wide blast radius", "ADR-010: файлы с широким радиусом действия"], true],
+      ["adr-011", "docs/adr/011-supply-chain-security", ["ADR-011: Supply chain - publishing, quarantine, and what the tool trusts", "ADR-011: цепочка поставки - публикация, карантин и доверие"], true],
     ]},
   ],
 };

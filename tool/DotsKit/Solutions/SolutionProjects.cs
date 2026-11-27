@@ -198,6 +198,61 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
                 new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = ProjectDepth }))
             .Order(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The membership of every solution file in <paramref name="solutionFiles"/>, in the form the file itself lists
+    /// projects: the three texts - the tree's, the base output's and the target's - are read the same way, so a project
+    /// the template added is seen once, and a project of the team's own stays out. A path either output lacks makes no
+    /// entry, and the file's own list decides nothing there: it keeps what it has.
+    /// </summary>
+    public static MembershipChange MembershipOf(string root, string baseDir, string nextDir, IReadOnlyList<string> solutionFiles) =>
+        new([.. solutionFiles.Select(file => new SolutionMembership(file,
+            ProjectChange.Of(
+                Listed(root, file),
+                Listed(baseDir, file),
+                Listed(nextDir, file))))]);
+
+    /// <summary>The projects a solution file of the tree lists; a file a tree does not have lists nothing.</summary>
+    private static HashSet<string> Listed(string tree, string solutionFile)
+    {
+        var path = Path.Combine(tree, solutionFile);
+        return File.Exists(path)
+            ? ReadListed(File.ReadAllText(path))
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The projects a solution's text lists, in the form its lines write them: relative to the file's own folder, with
+    /// forward slashes. The three-way merge reads three texts, so no <c>dotnet sln</c> process runs for an output the
+    /// tool only reads - the same solution file in a template output lists its projects the same way.
+    /// </summary>
+    private static HashSet<string> ReadListed(string text)
+    {
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in text.Split('\n'))
+        {
+            var trimmed = raw.TrimEnd('\r').Trim();
+            if (!trimmed.StartsWith("Project(", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Project("{TypeGuid}") = "Name", "path\to\project.csproj", "{ProjectGuid}"
+            var parts = trimmed.Split(',');
+            if (parts.Length < 2)
+            {
+                continue;
+            }
+
+            var path = parts[1].Trim().Trim('"').Replace('\\', '/');
+            if (path.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                listed.Add(path);
+            }
+        }
+
+        return listed;
+    }
+
     private static string DirectoryOf(string solutionFile) => Path.GetDirectoryName(solutionFile)!;
 
     private static string Relative(string solutionFile, string project) =>

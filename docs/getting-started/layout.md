@@ -9,6 +9,7 @@ come from the generation: `-N ST -P Demo -S Orders` gives `ST.Demo.Common`, `ST.
 ```
 ST-Demo/
 ├── .dotskit/manifest.json         what the solution was generated from; dotskit reads it on every run
+├── .dotskit/protected-files.json  the files a merge reaches further from: a kind, a gate and whether --force may take it
 ├── Directory.Build.props          the properties of every project, and DotNetSolutionKitVersion
 ├── Dockerfile                     one image for every service
 ├── version.json                   the product's version, set by hand

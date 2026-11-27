@@ -158,6 +158,8 @@ jobs:
 
       # The packages go on the release in any case, so a version can be installed from a file: the template and
       # its tool, dotskit, of the same version. A rehearsal packs them too: that they build is part of what it shows.
+      # The 3.x line is the bridge of the template's rename: the same template packs under the old id as well, so a
+      # solution whose tool still asks for SawKing.DotNetSolutionKit gets 3.x too; from 4.0 only the new id packs.
       - name: Pack and attach the template and the tool
         env:
           GH_TOKEN: ${{ github.token }}
@@ -169,6 +171,10 @@ jobs:
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
           dotnet pack tool/DotsKit --configuration Release -o package \
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
+          case "${TAG#v}" in
+            3.*) dotnet pack DotsKit.Templates.csproj --configuration Release -o package \
+              -p:PackageId=SawKing.DotNetSolutionKit -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt" ;;
+          esac
           ls package
           [ "$PUBLISH" = true ] || exit 0
           gh release upload "$TAG" package/*.nupkg --clobber
@@ -181,7 +187,8 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
         run: |
-          for package in package/SawKing.DotsKit.Tool.*.nupkg package/SawKing.DotsKit.Templates.*.nupkg; do
+          for package in package/SawKing.DotsKit.Tool.*.nupkg package/SawKing.DotsKit.Templates.*.nupkg package/SawKing.DotNetSolutionKit.*.nupkg; do
+            [ -f "$package" ] || continue
             dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
 

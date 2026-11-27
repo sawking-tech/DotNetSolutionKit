@@ -68,6 +68,18 @@ The template's parameters are passed as they are, in short or long form, in any 
    the unclean tree until it is cleaned up with git.
 6. Builds `All.sln`.
 
+An upgrade a part at a time commits each part that is written and builds, and goes on with the next. A part whose
+build fails stops the run in a state of its own, `pausedOnGate` in the manifest: nothing is taken back, since the
+place the run reached is the work a person needs. Fix the build, commit what the fix needs - commits between
+stages are legal history, and a moved `HEAD` is no error - then `dotskit upgrade --continue`. It checks that no
+merge is left open and that the build passes now, and takes the part again over what the tree holds. A build that
+still fails leaves the pause where it was, for another attempt.
+
+A part whose merge leaves conflicts stops the run as well, and the manifest records the files it left unmerged
+under `inConflict`. The run after the resolution opens by saying what is left of that set - "3 of 10 file(s) in
+conflict resolved, 7 still to resolve" - and names each file still unmerged, so the work is measured instead of
+being guessed from a count that starts over.
+
 What happens to a file the plan names:
 
 | In the plan | When | What is written |
@@ -126,12 +138,16 @@ git, the same three-way merge:
   puts them back too;
 - `--force` merges with `-X theirs`: a line both changed takes the template's, and the plan names each file where
   the team's lines gave way; a file one side removed and the other changed follows the template too - removed where
-  the template removed it, the template's version where the team removed it - and the plan names it with them;
+  the template removed it, the template's version where the team removed it - and the plan names it with them. The
+  flag stops at a file whose registry entry has `allowForce: false` (see the section on
+  `.dotskit/protected-files.json` below): that file keeps its conflict, and the plan prints the reason it is on the
+  list;
 - a file both changed is merged by a merge driver of dotskit, given to this one merge only: the base, the team's
-  file and the template's are first brought to the template's style - no byte order mark, no spaces at the ends
-  of lines, a line end at the end - so a change of the style alone conflicts with nothing the team wrote, and the
-  merged file has the style. A solution file keeps its byte order mark, and the merged file keeps the line ends
-  of the team's. A line break of two spaces at the end of a Markdown line is lost
+  file and the template's are first brought to one finish - no byte order mark, no spaces or tabs at the ends of
+  lines, one line end at the end - so a difference in finish alone, which git would count on every line, conflicts
+  with nothing. Nothing of the content moves: the indentation, the spacing and the line ends of each side stay as
+  they were, a solution file keeps its byte order mark, and the merged file keeps the line ends of the team's. This
+  is not the code layout; that is the step below. A line break of two spaces at the end of a Markdown line is lost
   in a file both changed: write it as a backslash. A file with a merge of its own in `.gitattributes`, as one of
   Git LFS, keeps it;
 - before the merge, the template's side of every C# file both sides changed is laid out by the team's style. The
@@ -271,6 +287,70 @@ A held file is the team's from then on. The upgrade writes no line of it, so a f
 newer one no longer fits - a `Program.cs` of 2.9 in a solution of 3.0 - stops building until the team brings it
 up by hand, and the build says which file. The repair of the usings the template's moves ask for leaves a held
 file alone too: no using of it is rewritten on the team's behalf.
+
+## The files a merge reaches further from: `.dotskit/protected-files.json`
+
+Some files act on more than the path they sit at. `Directory.Build.props` sets a property for every project below
+the root, `src/Directory.Packages.props` names every package version of the solution, a root `.editorconfig`
+states the style of every file. A merge that takes one of them badly breaks code the template never wrote, and
+the errors appear far from the file that caused them.
+
+The template ships `.dotskit/protected-files.json`, which says what the tool knows about each such file:
+
+```json
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "pattern": "Directory.Build.props",
+      "class": "composable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "MSBuild reads it upward from every project below the root, including projects this template did not write."
+    }
+  ]
+}
+```
+
+- `pattern` is a path or a mask, matched from the solution's root by the rules of `.gitignore`.
+- `class` is the kind of influence: `composable`, `cascading`, `structural-aggregator`, `mergeable`, `atomic` or
+  `opaque`. A class the tool does not know is read as `opaque`.
+- `gate` says the stage that touches the file ends with a check before the next one.
+- `allowForce` says whether `--force` may take the file whole on the template's side.
+- `rationale` says why the file is on the list; the plan prints it beside the file.
+
+The plan names every registered file an upgrade touches, with its kind and its reason, before anything is written:
+
+```
+  wide      Directory.Build.props: composable, checked, --force stops here - MSBuild reads it upward from every project below the root...
+```
+
+The registry is read from the template's own output, which no merge writes: the facts are always those of the
+version the tool installs. A team adds hubs of its own in `.dotskit/protected-files.local.json`, in the same
+shape; an entry there under a pattern the template names replaces it, and a pattern of the team's own goes after
+the template's. The two files are read as one list, so a team's mask that shadows the template's wins as a later
+line does in `.gitignore`.
+
+A path the registry does not name is an ordinary file. The template's CI checks that every file it ships with a
+wide blast radius has an entry (`scripts/check-protected-files.py`), so a file added without one is caught before
+a solution meets it.
+
+How `--force` stops at such a file: the merge is given a rule of its own for each of them, in the attributes file of
+this one run, so the merge driver starts without the flag that takes the template's side. A file both sides changed
+keeps its conflict and the team's text. A file one side removed and the other changed keeps its conflict as well -
+git leaves the template's side in the tree, so a person sees what lies at stake. The repair that settles a file
+whose team change is using lines alone does not run on a protected file either; its conflict stays for a person.
+No other file changes its behaviour: `--force` takes the template's side everywhere else, as it always did.
+
+An upgrade goes a part at a time, and every changed path belongs to a part. The shape of the tree names most of
+them: a project is a part, named by its folder from the root (`common/ST.Demo.Common`, `framework/ST.Demo.Framework.Auth`,
+`capabilities/<the capability>`), a service folder is one part holding its projects, and files beside the projects of
+a folder - `src/Directory.Packages.props` among them - go with that folder. A folder the template adds is read the
+same way, with no list of names anywhere. A path the tree does
+not place - `src/Directory.Packages.props`, a file of `src/package-versions` - belongs to the shared part only
+when the registry names it. A path neither the tree nor the registry places stops the run, with the path in the
+message: the engine will not merge a file whose reach it cannot state, and the entry that would let it go is a
+line in the registry.
 
 ## A solution made without dotskit
 

@@ -1,0 +1,126 @@
+{
+  "_comment_schemaVersion": "The version of this schema; a reader of an older version ignores what it does not know",
+  "schemaVersion": 1,
+  "_comment_files": "Every file of the template with a wide blast radius, and what the tool knows about each (docs/adr/010). A team adds its own hubs in protected-files.local.json beside this file; a pattern named in both takes the team's entry. Prefer the fewest, most general entries: a pattern names a kind of file, not its folders - the class and the flags say what the tool does, the path adds nothing.",
+  "files": [
+    {
+      "pattern": "Directory.Build.props",
+      "class": "composable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "MSBuild reads it upward from every project below the root, including projects this template did not write: taking it whole changes the build of the whole solution at once."
+    },
+    {
+      "pattern": "src/Directory.Packages.props",
+      "class": "composable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "Every package version of the solution stands here or in a file of package-versions/ that it imports, so one merge changes what every project resolves."
+    },
+    {
+      "pattern": "src/package-versions/*.props",
+      "class": "composable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "Imported by a mask from src/Directory.Packages.props, each file moves the versions of one capability's packages for every project that references them."
+    },
+    {
+      "pattern": ".editorconfig",
+      "class": "cascading",
+      "gate": false,
+      "allowForce": false,
+      "rationale": "A root .editorconfig states the style of every file below it, and its root = true stops the team's own file above the solution from being read."
+    },
+    {
+      "pattern": ".gitignore",
+      "class": "cascading",
+      "gate": false,
+      "allowForce": false,
+      "rationale": "It decides what the team's git tracks and what an upgrade sees, and taking it whole drops the rules the team added."
+    },
+    {
+      "pattern": ".gitattributes",
+      "class": "cascading",
+      "gate": false,
+      "allowForce": false,
+      "rationale": "It decides the line ends and the merge driver of every file it matches, so a rule taken whole changes files far from the diff."
+    },
+    {
+      "pattern": ".dockerignore",
+      "class": "mergeable",
+      "gate": false,
+      "allowForce": false,
+      "rationale": "It decides what enters a build image, and the team's own lines for its files are a part of it."
+    },
+    {
+      "pattern": "Dockerfile",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "It builds every image of the solution and runs commands, so a merge of it is checked by a build before the next stage."
+    },
+    {
+      "pattern": "version.json",
+      "class": "structural-aggregator",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "It states the version of the whole solution, which Directory.Build.props stamps into every assembly and /healthz reports."
+    },
+    {
+      "pattern": "**/*.sln",
+      "class": "structural-aggregator",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "A solution file states a build graph, which no line-by-line merge can keep whole: the tool writes it by dotnet sln from the projects it lists, whatever folder it sits in."
+    },
+    {
+      "pattern": ".github/workflows/*.yml",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "A workflow runs commands on the team's repository, and its content is a command rather than data that merges by line."
+    },
+    {
+      "pattern": "deploy/**",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "The deployment files of the whole solution, where the team keeps its own hosts, secrets and scaling beside the template's."
+    },
+    {
+      "pattern": "scripts/**",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "The scripts run on a person's machine and in CI, and a file that executes is taken whole only by a person reading it."
+    },
+    {
+      "pattern": "tests/servers/**",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "The test servers start containers for the whole solution, and a team adds its own services beside the template's."
+    },
+    {
+      "pattern": "tools/**",
+      "class": "mergeable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "The tools run in the solution's CI and on a person's machine, and their content is a command a person reads before taking it."
+    },
+    {
+      "pattern": ".claude/**",
+      "class": "mergeable",
+      "gate": false,
+      "allowForce": true,
+      "rationale": "The skills the solution's agent reads: every one of them is guidance a merge may rewrite line by line, and none of them changes a build."
+    },
+    {
+      "pattern": "CLAUDE.md",
+      "class": "mergeable",
+      "gate": false,
+      "allowForce": false,
+      "rationale": "The rules of a solution's AI agent act on every file the agent writes, and a team adds its own to them."
+    }
+  ]
+}

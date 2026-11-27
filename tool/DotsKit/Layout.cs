@@ -11,6 +11,20 @@ internal static class Layout
     public const string SolutionSuffix = ".All.sln";
     public const string ManifestPath = ".dotskit/manifest.json";
 
+    /// <summary>
+    /// The folder of the plan files of upgrades in progress (ADR-010): <c>.dotskit/plans/&lt;branch&gt;.&lt;hash4&gt;.json</c>
+    /// inside the solution, one file per branch, so a copy of the repository carries them. The run keeps the folder out
+    /// of the team's git - through <c>.git/info/exclude</c>, which works for a solution updated from 2.x as well, since
+    /// only a 3.0-generated solution carries the rule in its own ignore file.
+    /// </summary>
+    public const string PlansFolder = ".dotskit/plans";
+
+    /// <summary>The registry of the template's files with a wide blast radius, read from the template's output (ADR-010).</summary>
+    public const string ProtectedFilesPath = ".dotskit/protected-files.json";
+
+    /// <summary>The team's own entries in that registry; it sits in the solution, so no merge writes it.</summary>
+    public const string ProtectedFilesLocalPath = ".dotskit/protected-files.local.json";
+
     /// <summary>The solution folder All.sln keeps Common's projects in.</summary>
     public const string CommonSolutionFolder = "Common";
 
@@ -33,6 +47,23 @@ internal static class Layout
     }
 
     public static string SolutionFileOf(string root) => Directory.GetFiles(ServicesOf(root), SolutionPattern).Single();
+
+    /// <summary>
+    /// Whether the path is the solution of all services, <c>src/services/*.All.sln</c>: the name a service's own project
+    /// list is read from and the build the tool runs. Every other solution file - of <c>src/common</c>, of a service, of
+    /// the gateway - is a solution by its name alone (ADR-010), and the registry is what says the tool writes it.
+    /// </summary>
+    public static bool IsMainSolutionFile(string path) =>
+        path.StartsWith(ServicesFolder + "/", StringComparison.Ordinal) && path.EndsWith(SolutionSuffix, StringComparison.Ordinal)
+        && !path[(ServicesFolder.Length + 1)..].Contains('/');
+
+    /// <summary>
+    /// Whether the name of a path is that of a solution file, whatever its scope - <c>All.sln</c>, the one of
+    /// <c>src/common</c>, a service's, the gateway's - or its format. The name places the file in no part and decides
+    /// nothing: what the tool does with it is the registry's word on its class (ADR-010).
+    /// </summary>
+    public static bool IsSolutionName(string path) =>
+        path.EndsWith(SolutionSuffix, StringComparison.OrdinalIgnoreCase) || path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
 }
 
 internal enum ExitCode
