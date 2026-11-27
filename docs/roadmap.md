@@ -28,7 +28,7 @@ gantt
     Samples - a branch that lives a product's life, upgraded by dotskit (#104) :s36, after s10, 1500ms
 
     section Next
-    3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case (#101, #105, #106) :s15, after s32, 3000ms
+    3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case, the engine with its plan file (#101, #105, #106, #269) :s15, after s32, 3000ms
     4.0 on .NET 10; 3.x stays on .NET 8 until 10 November 2026 :s31, after s15, 3000ms
 
     section Ideas

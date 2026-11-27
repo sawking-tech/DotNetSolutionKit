@@ -17,6 +17,9 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
     /// <summary>How long an output is kept: an upgrade's parts come in one sitting, rarely over days.</summary>
     private static readonly TimeSpan Kept = TimeSpan.FromDays(2);
 
+    /// <summary>The most the kept outputs take together: over it the oldest go first, so runs cannot fill the disk.</summary>
+    internal const long Cap = 1L << 30;
+
     private const string Tree = "solution";
 
     /// <summary>Written last into a kept output: one without it is half written, or being removed, and is not read.</summary>
@@ -36,8 +39,32 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
         }
 
         var built = await inner.BuildAsync(manifest, withSolutionFile, ct);
+        TrimToCap(Folder, Cap, Folders.SizeOf(built));
         Keep(built, cached);
         return TryCopy(cached) ?? CopyOf(built);
+    }
+
+    /// <summary>
+    /// Removes the oldest kept outputs until what stays, with the incoming one, fits the cap. An output being
+    /// written or read meanwhile is spared by the rename, the same way <see cref="RemoveOld"/> spares it.
+    /// </summary>
+    internal static void TrimToCap(string folder, long cap, long incoming)
+    {
+        var kept = new DirectoryInfo(folder).EnumerateDirectories()
+            .Select(d => (folder: d, size: Folders.SizeOf(d.FullName)))
+            .OrderBy(x => x.folder.CreationTimeUtc)
+            .ToList();
+        var total = kept.Sum(x => x.size) + incoming;
+        foreach (var (old, size) in kept)
+        {
+            if (total <= cap)
+            {
+                break;
+            }
+
+            Remove(old.FullName);
+            total -= size;
+        }
     }
 
     /// <summary>
@@ -116,19 +143,24 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
         foreach (var old in new DirectoryInfo(Folder).EnumerateDirectories()
             .Where(d => d.Name.Contains(Removed, StringComparison.Ordinal) || DateTime.UtcNow - d.CreationTimeUtc > Kept))
         {
-            var doomed = old.Name.Contains(Removed, StringComparison.Ordinal) ? old.FullName : old.FullName + Removed + Guid.NewGuid().ToString("N")[..8];
-            try
-            {
-                if (doomed != old.FullName)
-                {
-                    old.MoveTo(doomed);
-                }
+            Remove(old.FullName);
+        }
+    }
 
-                Directory.Delete(doomed, recursive: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+    private static void Remove(string path)
+    {
+        var doomed = path.Contains(Removed, StringComparison.Ordinal) ? path : path + Removed + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            if (doomed != path)
             {
+                Directory.Move(path, doomed);
             }
+
+            Directory.Delete(doomed, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

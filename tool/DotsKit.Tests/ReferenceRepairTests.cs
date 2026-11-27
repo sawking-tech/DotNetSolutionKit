@@ -259,6 +259,37 @@ internal sealed class ReferenceRepairTests
         writer.Repairs.OfType<ReplaceUsing>().Select(r => r.File).ShouldBe([free]);
     }
 
+    /// <summary>
+    /// Two projects in one folder name no single project, so a using the repair would write has no certain target. The
+    /// file is left alone and the repair says which, instead of dropping it silently: before this, every file of such
+    /// a folder disappeared from the repair with no line in the output.
+    /// </summary>
+    [Test]
+    public async Task AFileOfAFolderWithTwoProjects_IsLeftAlone_AndTheRepairNamesIt()
+    {
+        var root = Io.Folders.NewTemp("repair-two-projects");
+        const string given = "using ST.Demo.Common.Events;\n";
+        foreach (var path in new[]
+        {
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.net8.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs",
+        })
+        {
+            var full = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, given);
+        }
+
+        var writer = new RecordingWriter();
+        var repair = new ReferenceRepair(writer, new NoBuilder());
+
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+
+        writer.Repairs.ShouldBeEmpty("no project names the file, so no using of it is written");
+        repair.Notes.ShouldHaveSingleItem().ShouldContain("holds ST.Demo.Orders.Domain.csproj and ST.Demo.Orders.Domain.net8.csproj");
+    }
+
     private sealed class RecordingWriter : IRepairWriter
     {
         public List<Repair> Repairs { get; } = [];
@@ -352,6 +383,23 @@ internal sealed class ReferenceRepairTests
         public Task<Io.ProcessResult> BuildAsync(string root, CancellationToken ct) => Task.FromResult(new Io.ProcessResult(0, "", ""));
     }
 
+    /// <summary>A writer that applies what it is given, as the real one does: the queue commits what was applied.</summary>
+    private sealed class ApplyingWriter : IRepairWriter
+    {
+        public Task<IReadOnlyList<Repair>> ApplyAsync(IReadOnlyList<Repair> repairs, CancellationToken ct) =>
+            Task.FromResult(repairs);
+    }
+
+    /// <summary>A builder whose first rebuild still fails with the next error, and whose second succeeds: two rounds.</summary>
+    private sealed class FailsOnce : IBuilder
+    {
+        private readonly Io.ProcessResult next;
+        public FailsOnce(Io.ProcessResult next) => this.next = next;
+        public int Calls { get; private set; }
+        public Task<Io.ProcessResult> BuildAsync(string root, CancellationToken ct) =>
+            Task.FromResult(++Calls == 1 ? next : new Io.ProcessResult(0, "", ""));
+    }
+
     [Test]
     public async Task TheTemplatesFilesOfAPartNotMergedYet_AreRepairedToo_WhenTheBuildNamesThem_TheTypeIsGoneFromItsOldHome()
     {
@@ -419,5 +467,131 @@ internal sealed class ReferenceRepairTests
         UsingLines.Replace("using Old.Ns;\nnamespace X;\n", "Old.Ns", "New.Ns").ShouldBe("using New.Ns;\nnamespace X;\n");
         UsingLines.Replace("using Old.Ns;\nusing New.Ns;\nnamespace X;\n", "Old.Ns", "New.Ns").ShouldBe("using New.Ns;\nnamespace X;\n");
         UsingLines.Replace("using New.A;\nnamespace X;\n", "Old.Ns", "New.B").ShouldBe("using New.A;\nusing New.B;\n\nnamespace X;\n");
+    }
+
+    /// <summary>
+    /// The compensation queue (ADR-010): each round of a derived repair is committed on its own, after the build that
+    /// followed it - two rounds give two commits, and the second is taken from what the first wrote.
+    /// </summary>
+    [Test]
+    public async Task TwoRoundsOfARepair_AreTwoCommits_EachAfterItsBuild()
+    {
+        var root = Io.Folders.NewTemp("repair-rounds");
+        var first = Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs");
+        var second = Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Refund.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        File.WriteAllText(first, "using ST.Demo.Common.Events;" + "\n");
+        File.WriteAllText(second, "using ST.Demo.Common.Events;" + "\n");
+        var project = Path.Combine(root, Orders[3..]);
+        // The rounds are bounded by the solution's projects: two projects give the two rounds this test drives.
+        File.WriteAllText(Path.Combine(root, Orders[3..]), "<Project />");
+        Directory.CreateDirectory(Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.API"));
+        File.WriteAllText(Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.API/ST.Demo.Orders.API.csproj"), "<Project />");
+        var failedFirst = new Io.ProcessResult(1, $"{first}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]" + "\n", "");
+        var failedSecond = new Io.ProcessResult(1, $"{second}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]" + "\n", "");
+        var commits = new List<(int Round, int Repairs)>();
+
+        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(failedSecond))
+            .RunAsync(root, TypeMap.Between(Before, After), failedFirst, CancellationToken.None,
+                commit: (repairs, round) =>
+                {
+                    commits.Add((round, repairs.Count));
+                    return Task.CompletedTask;
+                });
+
+        result.Build.Code.ShouldBe(0);
+        commits.Select(c => c.Round).ShouldBe([0, 1], "two rounds, two commits, in the order they ran");
+        commits[0].Repairs.ShouldBeLessThan(commits[1].Repairs, "each round adds its repairs to what the rounds before it wrote");
+        commits[1].Repairs.ShouldBe(result.Applied.Count, "the second commit is taken from what the first wrote - its snapshot holds every repair made");
+    }
+
+    /// <summary>
+    /// A note names the file as the team knows it, not as a temporary copy of the tree: the tool repairs two copies of
+    /// the same tree on every node, and a note holding the copy's absolute path would never collapse with its twin.
+    /// </summary>
+    [Test]
+    public async Task ANoteAboutATwoProjectFolder_NamesThePathInsideTheSolution()
+    {
+        var root = Io.Folders.NewTemp("repair-note-path");
+        foreach (var path in new[]
+        {
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.net8.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs",
+        })
+        {
+            var full = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, path.EndsWith(".csproj", StringComparison.Ordinal) ? "<Project />" : "using ST.Demo.Common.Events;\n");
+        }
+
+        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder());
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+
+        var note = repair.Notes.ShouldHaveSingleItem();
+        note.ShouldStartWith("src/services/ST.Demo.Orders/");
+        note.Contains(root, StringComparison.Ordinal).ShouldBeFalse("a temporary tree's own path is no part of the note");
+    }
+
+    /// <summary>
+    /// The repair is one instance for the whole run: the notes of one check are that check's, and the next check does
+    /// not print the ones before it again.
+    /// </summary>
+    [Test]
+    public async Task NotesOfACheck_AreThatChecksOwn_AndDoNotGrowWithTheNodesBefore()
+    {
+        var root = Io.Folders.NewTemp("repair-note-reset");
+        foreach (var path in new[]
+        {
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.net8.csproj",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs",
+        })
+        {
+            var full = Path.Combine(root, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, path.EndsWith(".csproj", StringComparison.Ordinal) ? "<Project />" : "using ST.Demo.Common.Events;\n");
+        }
+
+        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder());
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+        var first = repair.Notes.Distinct(StringComparer.Ordinal).ToList();
+        repair.Notes.Clear();
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+
+        first.ShouldNotBeEmpty();
+        repair.Notes.ShouldBe(first, "the second check's notes are its own, not the run's total");
+    }
+
+    /// <summary>
+    /// One project, two rounds: a bound of one would stop with the solution a second round settles, so the repair
+    /// keeps going below the project count's floor.
+    /// </summary>
+    [Test]
+    public async Task ASingleProject_GetsASecondRound()
+    {
+        var root = Io.Folders.NewTemp("repair-one-project");
+        var first = Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs");
+        var second = Path.Combine(root, "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Refund.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        File.WriteAllText(first, "using ST.Demo.Common.Events;\n");
+        File.WriteAllText(second, "using ST.Demo.Common.Events;\n");
+        // One project only: the derived bound would be a single round without the floor.
+        File.WriteAllText(Path.Combine(root, Orders[3..]), "<Project />");
+        var project = Path.Combine(root, Orders[3..]);
+        var failed = new Io.ProcessResult(1, $"{first}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]\n", "");
+        var secondError = new Io.ProcessResult(1, $"{second}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]\n", "");
+        var commits = new List<int>();
+
+        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(secondError))
+            .RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None,
+                commit: (_, round) =>
+                {
+                    commits.Add(round);
+                    return Task.CompletedTask;
+                });
+
+        result.Build.Code.ShouldBe(0);
+        commits.ShouldBe([0, 1], "one project still gets a second round - the first repair can uncover the second error");
     }
 }

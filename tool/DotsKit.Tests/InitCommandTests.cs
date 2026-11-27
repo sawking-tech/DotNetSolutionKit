@@ -91,6 +91,8 @@ internal sealed class InitCommandTests
 
             public void Error(string line) => fakes.Lines.Add(line);
 
+            public bool CanAsk => true;
+
             public bool Confirm(string question) => fakes.Answer;
         }
 

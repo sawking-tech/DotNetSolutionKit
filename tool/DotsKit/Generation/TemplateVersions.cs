@@ -31,6 +31,20 @@ internal static partial class TemplateVersions
         version == TemplateSource.SourcesVersion || Version.Parse(version.Split('-')[0]).Major >= 3;
 
     /// <summary>
+    /// The template's package on nuget.org: since 3.0 it is SawKing.DotsKit.Templates, in line with the tool's own
+    /// package; a release before it is SawKing.DotNetSolutionKit, which 3.0 also publishes to as a bridge.
+    /// </summary>
+    public static string PackageIdOf(string version) =>
+        Version.Parse(version.Split('-')[0]).Major >= 3 ? "SawKing.DotsKit.Templates" : "SawKing.DotNetSolutionKit";
+
+    /// <summary>
+    /// The other id a package may be found under while the bridge lasts: 3.0 publishes to both ids, so a local folder
+    /// with either nupkg serves; null before 3.0, whose releases only ever had the old id.
+    /// </summary>
+    public static string? BridgeIdOf(string version) =>
+        Version.Parse(version.Split('-')[0]).Major >= 3 ? "SawKing.DotNetSolutionKit" : null;
+
+    /// <summary>
     /// The long name of every parameter of the template since 3.0, as <c>dotnetcli.host.json</c> gives it: the
     /// parameter stays the same symbol inside the template, and only the name a person and the tool write changes.
     /// The host file and this table are one list; a test checks them against each other.
@@ -92,10 +106,15 @@ internal static partial class TemplateVersions
             : value.StartsWith("rabbitmq:", StringComparison.Ordinal) ? value["rabbitmq:".Length..] : value;
 
     /// <summary>
-    /// The last minor of the previous major, which this tool upgrades as well (CONTRIBUTING.md, Releases): 1.0, the
-    /// only release of 1.x, for the tools of 2.x. 3.0 sets it to the last 2.x when it is released.
+    /// The last minors of each major (CONTRIBUTING.md, Releases): 1.x ended at 1.0, the .NET 8 line of 2.x at 2.9.
+    /// A tool upgrades every minor of its own major and the last minor of the one before - so the answer depends on
+    /// the tool's major, not on the build this constant is compiled into: a tool of 2.x takes 1.0, one of 3.x takes 2.9.
     /// </summary>
-    private static readonly Version LastOfPreviousMajor = new(1, 0);
+    private static readonly Dictionary<int, Version> LastMinors = new() { [1] = new(1, 0), [2] = new(2, 9) };
+
+    /// <summary>The last minor of the major before <paramref name="tool"/>'s, which that tool upgrades as well; null when the major before is unknown or has no release.</summary>
+    private static Version? LastOfPreviousMajor(Version tool) =>
+        LastMinors.GetValueOrDefault(tool.Major - 1);
 
     /// <summary>
     /// Why the tool of <paramref name="toolVersion"/> cannot bring a solution of <paramref name="from"/> to its
@@ -140,7 +159,7 @@ internal static partial class TemplateVersions
     /// <summary>Every minor of the tool's major, and the last minor of the one before.</summary>
     private static bool IsTaken(Version solution, Version tool) =>
         solution.Major == tool.Major
-        || (solution.Major == tool.Major - 1 && solution.Major == LastOfPreviousMajor.Major && solution.Minor == LastOfPreviousMajor.Minor);
+        || (LastOfPreviousMajor(tool) is { } last && solution.Major == last.Major && solution.Minor == last.Minor);
 
     /// <summary>The first major with a dotskit of its own; a solution of an earlier one has only the last release of it.</summary>
     private const int FirstToolMajor = 2;
@@ -297,7 +316,7 @@ internal static partial class TemplateVersions
         }
 
         return WhyNoTool(solution)
-            ?? $"The solution was made by the template {version}; dotskit {toolVersion} describes solutions of {tool.Major}.x and {LastOfPreviousMajor.Major}.{LastOfPreviousMajor.Minor}: describe it with the tool of its major, dotnet tool update -g SawKing.DotsKit.Tool --version {solution.Major}.*.";
+            ?? $"The solution was made by the template {version}; dotskit {toolVersion} describes solutions of {tool.Major}.x{(LastOfPreviousMajor(tool) is { } last ? $" and {last.Major}.{last.Minor}" : "")}: describe it with the tool of its major, dotnet tool update -g SawKing.DotsKit.Tool --version {solution.Major}.*.";
     }
 
     /// <summary>Whether <paramref name="version"/> is newer than <paramref name="than"/>; the template's sources are the newest.</summary>

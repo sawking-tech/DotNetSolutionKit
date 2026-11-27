@@ -1,4 +1,5 @@
 using DotsKit.Generation;
+using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Planning;
 using DotsKit.Solutions;
@@ -18,10 +19,14 @@ namespace DotsKit.Commands;
 /// <param name="execution">Shows the plan, asks, writes it and builds.</param>
 /// <param name="git">Tells whether the solution's working tree is clean, and whether it is at the root of its repository, before anything is written.</param>
 /// <param name="ignored">The files the solution's git ignores: a folder of them, as TestResults, is no part of an upgrade.</param>
+/// <param name="builder">Builds the solution: an upgrade stopped on a red build checks it again before it goes on.</param>
+/// <param name="staging">Generates the template's output, whose registry says what a wide-blast file is (ADR-010).</param>
+/// <param name="patterns">Matches the registry's masks, as git reads them.</param>
 /// <param name="terminal">Says where the solution goes from and to, or that it is there already.</param>
 /// <param name="toolVersion">The version of the tool, where an upgrade goes when --to names no release.</param>
 /// <param name="onSources">The tool runs against the template's sources: it upgrades any release to them.</param>
-internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, ITerminal terminal, string toolVersion, bool onSources)
+internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
+    IStaging staging, IGitPatterns patterns, ITerminal terminal, string toolVersion, bool onSources)
 {
     public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
     {
@@ -154,18 +159,27 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
             throw new InvalidOperationException($"An upgrade to {upgrade.To} goes a part at a time already: finish it, dotskit upgrade, without --all-at-once.");
         }
 
+        // An upgrade stopped on a red build resumes by its own rule (ADR-010): the tree is checked for what the pause
+        // left, not for the clean tree a fresh run asks, and the build must pass before the run goes on.
+        if (upgrade.PausedOnGate is { } paused)
+        {
+            return await ResumeAsync(root, upgrade, paused, options, ct);
+        }
+
+        // What the stopping run left in conflict, so the run after the resolution says how much of the set is left
+        // rather than showing a count that starts over.
+        await ReportConflictsLeftAsync(root, upgrade, ct);
+
         await GitPreconditions.CheckAsync(git, root, options, ct);
         return await WithUncommittedAsync(root, options, async () =>
         {
             // What the solution's git ignores is not the solution: a TestResults left by a test run is no part.
             var leftAlone = await ignored.InAsync(root, ct);
             var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
-            IReadOnlyList<string> parts = upgrade.Parts ?? UpgradeParts.In(files, CommonReferences.Read(root, files));
-            if (upgrade.Parts is not null && UpgradeParts.In(files).Except(parts).ToList() is [_, ..] appeared)
-            {
-                throw new InvalidOperationException($"{string.Join(", ", appeared)} appeared after the upgrade to {upgrade.To} began, and is no part of it: "
-                    + "move it out until the upgrade is finished, then put it back.");
-            }
+            // The registry answers for the paths the tree does not place: a file it names goes with the shared part, and
+            // one it names either is a defect the derivation stops at (ADR-010).
+            var knownWide = await KnownWideAsync(root, files, ct);
+            IReadOnlyList<string> parts = PartsOf(root, upgrade, files, knownWide);
 
             while (true)
             {
@@ -189,6 +203,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                     : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
                 if (current.Upgrade is not { } next)
                 {
+                    StoredPlan.Remove(root);
                     return ExitCode.Done;
                 }
 
@@ -199,6 +214,142 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     }
 
     /// <summary>
+    /// Whether the registry answers for a path of the solution: the template's entries read from the template's output
+    /// the upgrade goes to, the team's from the solution itself, matched by git's own masks (ADR-010).
+    /// </summary>
+    /// <param name="root">The solution's root.</param>
+    /// <param name="files">The files of the solution, relative to the root with forward slashes.</param>
+    /// <param name="ct">Cancels the match.</param>
+    private async Task<Func<string, bool>> KnownWideAsync(string root, IReadOnlyList<string> files, CancellationToken ct)
+    {
+        var nextDir = await staging.BuildAsync(Manifest.Load(root)!, withSolutionFile: false, ct);
+        var registry = ProtectedRegistry.Load(root, nextDir);
+        var named = await registry.MatchAsync(root, patterns, files, ct);
+        // A registry that named nothing said nothing about this tree: there is nothing to cut by, and every path that
+        // is no module goes with the shared part - the whole upgrade rides as one node, checked at the end, the same
+        // ride --all-at-once takes. A registry that named something stays strict: silence on a placed path is a defect.
+        return registry.Files.Count == 0 ? _ => true : named.ContainsKey;
+    }
+
+    /// <summary>
+    /// What is left of the conflicts the stopping run wrote down (ADR-010): a run that goes on after a resolution says
+    /// how much of the set a person has settled and which files are still unmerged, so the work is measured rather than
+    /// guessed from a count that starts over.
+    /// </summary>
+    /// <param name="root">The solution's root.</param>
+    /// <param name="upgrade">The upgrade in progress, as the stopping run wrote it.</param>
+    /// <param name="ct">Cancels the read.</param>
+    private async Task ReportConflictsLeftAsync(string root, UpgradeInProgress upgrade, CancellationToken ct)
+    {
+        if (upgrade.InConflict is not { Count: > 0 } set)
+        {
+            return;
+        }
+
+        var left = await git.ConflictsAsync(root, ct);
+        var settled = set.Count(p => !left.Contains(p));
+        terminal.Info(left.Count == 0
+            ? $"The {set.Count} file(s) in conflict are resolved."
+            : $"{settled} of {set.Count} file(s) in conflict resolved, {left.Count} still to resolve:");
+        foreach (var path in left.Order(StringComparer.Ordinal))
+        {
+            terminal.Info($"  {path}");
+        }
+    }
+
+    /// <summary>
+    /// The run after a red build stopped the upgrade (ADR-010): the part is written in the tree already, so what a fresh
+    /// run refuses - a tree not clean - is the state of the pause. Two things are checked before the part is taken again:
+    /// no merge is left open, and the build passes now. The upgrade in the manifest is read as the pause wrote it, and a
+    /// manifest that lost its state is a manifest this branch does not enter: <c>Problem</c> refuses it on reading. A
+    /// moved HEAD is no error: a person's commits between stages are legal history, not tampering, and the part merges
+    /// over them.
+    /// </summary>
+    /// <param name="root">The solution's root.</param>
+    /// <param name="upgrade">The upgrade in progress.</param>
+    /// <param name="paused">The part the run stopped on.</param>
+    /// <param name="options">The command's options: --yes, --no-build and the rest go with the resumed run, as they came.</param>
+    /// <param name="ct">Cancels the run.</param>
+    private async Task<ExitCode> ResumeAsync(string root, UpgradeInProgress upgrade, string paused, Options options, CancellationToken ct)
+    {
+        if (await git.MergeInProgressAsync(root, ct))
+        {
+            throw new InvalidOperationException("A git merge is in progress from the stopped run: commit it or run git merge --abort, then dotskit upgrade --continue.");
+        }
+
+        terminal.Info($"Continuing the upgrade to {upgrade.To}, paused on {paused}: the build is checked before the part is taken again.");
+        // --continue enters from the pause, which is outside the machine: the node goes to Checking, and the journal
+        // stays there unless this check already left it there - an entry of a state into itself is no transition.
+        if (StoredPlan.Load(root) is { State: RunState.PausedOnGate } entered)
+        {
+            entered.At(RunState.Checking, paused, mayEnterFromOutside: true).Write(root);
+        }
+        // --no-build goes with the resumed run as it came: the pause is not checked, and the part is taken as the tree holds it.
+        var build = options.NoBuild ? new ProcessResult(0, "", "") : await builder.BuildAsync(root, ct);
+        if (build.Code != 0)
+        {
+            terminal.Info("The build still fails, so the run does not go on:");
+            foreach (var line in BuildErrors.ByProject(build.Output))
+            {
+                terminal.Info(line);
+            }
+
+            StoredPlan.Load(root)?.At(RunState.PausedOnGate, paused).Write(root);
+            return ExitCode.Failed;
+        }
+
+        terminal.Info("The build passes: the part is taken again over what the tree holds.");
+        // The tree holds the written part, whoever committed it: a person's fix may be in a commit of its own. The pause
+        // goes with the manifest the next step writes - a part merged, in conflict or the finish - all of which build a
+        // fresh UpgradeInProgress, so a run that stops again says where it stopped and no stale pause survives.
+        return await WithUncommittedAsync(root, options, () => RunRemainingAsync(root, options, ct), ct);
+    }
+
+    /// <summary>The parts from the paused one on, each written and committed before the next, as a run of its own does.</summary>
+    private async Task<ExitCode> RunRemainingAsync(string root, Options options, CancellationToken ct)
+    {
+        while (true)
+        {
+            var state = Manifest.Load(root)!;
+            if (state.Upgrade is not { } upgrade)
+            {
+                return ExitCode.Done;
+            }
+
+            var leftAlone = await ignored.InAsync(root, ct);
+            var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
+            IReadOnlyList<string> parts = PartsOf(root, upgrade, files, await KnownWideAsync(root, files, ct));
+            var (code, merged) = await RunPartAsync(root, state, upgrade, parts, options, ct);
+            if (code is ExitCode.Conflicts or ExitCode.Failed)
+            {
+                return code;
+            }
+
+            var written = Manifest.Load(root)!;
+            await git.CommitAsync(root, merged is { } part && written.Upgrade is not null
+                ? $"dotskit: the upgrade to {upgrade.To}, part {part}"
+                : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
+            if (written.Upgrade is null)
+            {
+                // The plan belongs to the upgrade that is over: the next upgrade derives its own, and a file left here
+                // would carry this run's state into it.
+                StoredPlan.Remove(root);
+                return ExitCode.Done;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The parts of the upgrade this run takes: the ones the upgrade's first run wrote beside the manifest (ADR-010), read
+    /// instead of derived, so a file that appeared after the upgrade began and a tree edited between parts move nothing.
+    /// The first run of the upgrade has written them by the time it starts its first part.
+    /// </summary>
+    internal static IReadOnlyList<string> PartsOf(string root, UpgradeInProgress upgrade, IReadOnlyList<string> files, Func<string, bool> knownWide) =>
+        StoredPlan.Load(root) is { } stored && stored.To == upgrade.To
+            ? [.. stored.ToNodes().Select(n => n.Name)]
+            : UpgradeParts.In(files, knownWide, PartReferences.Read(root, files));
+
+    /// <summary>
     /// One step of an upgrade: the finish after every part is merged, or the merge of the next part, named by what it
     /// merged. On conflicts it writes the manifest that keeps the upgrade open and names what is left and how the
     /// upgrade goes on.
@@ -207,19 +358,18 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     {
         var start = await TreeStart.OfAsync(git, root, options, ct);
         var target = (current.WithTemplate(upgrade.To).Widened()) with { Upgrade = null };
-        if (options.Part is null && parts.All(upgrade.Done.Contains))
-        {
-            return (await FinishAsync(root, current, upgrade, parts, options, start, ct), null);
-        }
-
         var part = UpgradeParts.Next(parts, upgrade.Done, options.Part);
         if (upgrade.Done.Count == 0)
         {
             terminal.Info(UpgradeGuide.Of(current.Template, upgrade.To));
         }
 
+        // The plan is read only when this run goes on with the upgrade the file belongs to: the call above takes the
+        // manifest with Upgrade cleared, so the fact is said here, where the run knows whether it begins or continues.
         var plan = await planner.BuildAsync(root, current with { Upgrade = null }, target, new Merging.MergeMode(options.Force, options.MarkBase), ct,
-            new PartStep(upgrade.Done.ToHashSet(StringComparer.Ordinal), part, upgrade.Parts));
+            new PartStep(upgrade.Done.ToHashSet(StringComparer.Ordinal), part, upgrade.Parts,
+                PausedNode: upgrade.PausedOnGate, InConflictNode: upgrade.InConflict is { Count: > 0 } ? part : null),
+            readPlan: current.Upgrade is not null);
         // The first run takes the parts from the template's next output too: a project it adds is a part, possibly after
         // this one, so the count is said once the plan has them.
         var all = plan.Parts ?? parts;
@@ -234,9 +384,30 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
             Next = last ? next.Widened() : next,
             OnConflicts = current.WithPartInConflict(upgrade.To, all),
         };
+        // The state of the run goes beside the plan, one state at a time (ADR-010): a part merges, adapts to the
+        // release and is checked; a conflict or a red check leaves the machine, and only --continue enters it again.
+        // A node starts by its merge (ADR-010): the state goes to Merging for this node, and the merge, the adaptation and
+        // the check follow. A run that comes back through --continue after a conflict adapts the node it was left in and
+        // never merges it again, so the merge stands only when the run is not entering from a conflict.
+        // A run paused by a red check holds the part merged already, checked and failed: its --continue has nothing to
+        // merge, so it carries the node from Checking to Committed - the check that paused it was its own, and a person's
+        // fix is what it re-runs. Only the step the node was paused on is taken that way; a part after it merges as usual.
+        var entering = StoredPlan.Load(root);
+        var resumed = entering is { State: RunState.Checking } && part == upgrade.PausedOnGate;
+        if (entering is { State: RunState.Conflicted })
+        {
+            // A journal read from the manifest's flags names no node for a conflict (StoredPlan.Migrated): the part this
+            // run takes is the one the conflict was left in, and --continue adapts it rather than merging it again.
+            entering.At(RunState.Adapting, entering.Node ?? part, mayEnterFromOutside: true).Write(root);
+        }
+        else if (!resumed)
+        {
+            entering?.At(RunState.Merging, part, mayEnterFromOutside: true).Write(root);
+        }
         var code = await execution.RunAsync(step, options, start, ct);
         if (code == ExitCode.Conflicts)
         {
+            StoredPlan.Load(root)?.At(RunState.Conflicted, part, mayEnterFromOutside: true).Write(root);
             var left = all.Count(p => !upgrade.Done.Contains(p));
             terminal.Info(last
                 ? $"Conflicts in {part}, the last part of the upgrade to {upgrade.To}: resolve them, commit, then dotskit upgrade --continue repairs the usings, builds and finishes the upgrade."
@@ -244,21 +415,23 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
             return (ExitCode.Conflicts, null);
         }
 
-        return (code, code == ExitCode.Done ? part : null);
-    }
+        // A red build stops the run where it stands: the part is written and not committed, and the manifest says so.
+        // Nothing is taken back, since the place the run reached is the work a person needs.
+        if (code != ExitCode.Done && !options.NoBuild)
+        {
+            var paused = current.WithPausedOnGate(upgrade.To, part, all);
+            Folders.WriteWhole(Path.Combine(root, Layout.ManifestPath), System.Text.Encoding.UTF8.GetBytes(paused.Serialize()));
+            StoredPlan.Load(root)?.At(RunState.PausedOnGate, part, mayEnterFromOutside: false).Write(root);
+            terminal.Info($"The part {part} is written and the build fails: fix the build, commit what the fix needs, then dotskit upgrade --continue takes the part again. "
+                + "Nothing is taken back; git diff shows what is written.");
+            return (code, null);
+        }
 
-    /// <summary>
-    /// The run after the last part was left in conflict and resolved: no file of the template changes; the usings of
-    /// every move of the upgrade are repaired, the solution builds, and the manifest moves to the release.
-    /// </summary>
-    private async Task<ExitCode> FinishAsync(string root, Manifest current, UpgradeInProgress upgrade, IReadOnlyList<string> parts, Options options,
-        TreeStart start, CancellationToken ct)
-    {
-        terminal.Info($"Finishing the upgrade from the template {current.Template} to {upgrade.To}: every part is merged; the usings are repaired and the solution builds.");
-        var target = (current.WithTemplate(upgrade.To).Widened()) with { Upgrade = null };
-        // Every part merged: the two trees of the step are the next output, and the merge has nothing to write but the manifest.
-        var plan = await planner.BuildAsync(root, current with { Upgrade = null }, target, new Merging.MergeMode(options.Force, options.MarkBase), ct,
-            new PartStep(upgrade.Done.ToHashSet(StringComparer.Ordinal), Part: "", parts));
-        return await execution.RunAsync(plan with { Next = target }, options, start, ct);
+        if (code == ExitCode.Done)
+        {
+            StoredPlan.Load(root)?.At(RunState.Committed, part, mayEnterFromOutside: false).Write(root);
+        }
+
+        return (code, code == ExitCode.Done ? part : null);
     }
 }

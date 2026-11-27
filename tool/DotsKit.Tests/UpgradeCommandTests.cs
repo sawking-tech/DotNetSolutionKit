@@ -31,6 +31,9 @@ internal sealed class UpgradeCommandTests
         /// <summary>The build of a written part fails, as a team's code the merge broke would.</summary>
         public bool BuildFails { get; init; }
 
+        /// <summary>The files git still lists as unmerged; empty for a resolved tree.</summary>
+        public IReadOnlyList<string> Unmerged { get; init; } = [];
+
         public PartStep? Step { get; set; }
 
         public List<PartStep?> Steps { get; } = [];
@@ -48,7 +51,21 @@ internal sealed class UpgradeCommandTests
 
         public UpgradeCommand Command() =>
             new(new Planner(this), new PlanExecution(new PlanReport(new Terminal(this)), new Writer(this), new Builder(this), new ReferenceRepair(new RepairWriter(), new Builder(this)), new Terminal(this), new Git(this)),
-                new Git(this), new NoIgnores(), new Terminal(this), ToolVersion, onSources: false);
+                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), ToolVersion, onSources: false);
+
+        /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>
+        private sealed class NoStaging : Generation.IStaging
+        {
+            public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct) =>
+                Task.FromResult(Folders.NewTemp("no-staging"));
+        }
+
+        /// <summary>No masks matched: the registry names no path, so only modules decide a part.</summary>
+        private sealed class NoPatterns : Ignoring.IGitPatterns
+        {
+            public Task<IReadOnlyList<Ignoring.PatternMatch>> MatchAsync(string root, IReadOnlyList<Ignoring.PatternFile> files,
+                IReadOnlyList<string> candidates, CancellationToken ct) => Task.FromResult<IReadOnlyList<Ignoring.PatternMatch>>([]);
+        }
 
         private sealed class NoIgnores : Merging.IIgnoredFiles
         {
@@ -57,7 +74,7 @@ internal sealed class UpgradeCommandTests
 
         private sealed class Planner(Fakes fakes) : IPlanner
         {
-            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, Merging.MergeMode mode, CancellationToken ct, PartStep? step = null)
+            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, Merging.MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
             {
                 fakes.Next = next;
                 fakes.Step = step;
@@ -71,11 +88,12 @@ internal sealed class UpgradeCommandTests
         {
             public Task<WriteResult> WriteAsync(Plan plan, CancellationToken ct)
             {
-                var written = plan.Written(fakes.Conflicts is not null);
+                var conflicts = fakes.Conflicts ?? [];
+                var written = plan.Written(conflicts.Count > 0).WithConflicts(conflicts);
                 fakes.Written = written;
                 Directory.CreateDirectory(Path.Combine(plan.Root, ".dotskit"));
                 File.WriteAllText(Path.Combine(plan.Root, Layout.ManifestPath), written.Serialize());
-                return Task.FromResult(fakes.Conflicts is { } conflicts ? new WriteResult(conflicts, [], []) : WriteResult.Nothing);
+                return Task.FromResult(fakes.Conflicts is { } stopped ? new WriteResult(stopped, [], []) : WriteResult.Nothing);
             }
         }
 
@@ -98,6 +116,9 @@ internal sealed class UpgradeCommandTests
 
             public Task<bool> MergeInProgressAsync(string root, CancellationToken ct) => Task.FromResult(false);
 
+            public Task<IReadOnlySet<string>> ConflictsAsync(string root, CancellationToken ct) =>
+                Task.FromResult<IReadOnlySet<string>>(fakes.Unmerged.ToHashSet(StringComparer.Ordinal));
+
             public Task CommitAsync(string root, string message, CancellationToken ct)
             {
                 fakes.Commits.Add(message);
@@ -115,6 +136,8 @@ internal sealed class UpgradeCommandTests
             public void Info(string line) => fakes.Lines.Add(line);
 
             public void Error(string line) => fakes.Lines.Add(line);
+
+            public bool CanAsk => true;
 
             public bool Confirm(string question) => false;
         }
@@ -249,6 +272,34 @@ internal sealed class UpgradeCommandTests
         open.To.ShouldBe(ToolVersion);
         open.Done.ShouldBeEmpty();
         open.Parts.ShouldBe([UpgradeParts.Shared, "ST.Demo.Orders"]);
+        open.InConflict.ShouldBe(["src/services/ST.Demo.Orders/Program.cs"], "the stopping run writes down the set it left, so the next run measures what is left of it");
+    }
+
+    /// <summary>
+    /// ADR-010: the run after a resolution says how much of the set a person has settled. Before this the count started
+    /// over, and "10 files in conflict" said nothing about whether ten, one or none were still open.
+    /// </summary>
+    [Test]
+    public async Task TheRunAfterAResolution_SaysWhatIsLeftOfTheConflictsItLeft()
+    {
+        foreach (var (left, said) in new[]
+        {
+            (Array.Empty<string>(), "The 2 file(s) in conflict are resolved."),
+            (["src/services/ST.Demo.Orders/b.cs"], "1 of 2 file(s) in conflict resolved, 1 still to resolve:"),
+        })
+        {
+            var root = Solution("2.7.0");
+            var open = Manifest.Load(root)! with
+            {
+                Upgrade = new UpgradeInProgress { To = ToolVersion, Done = [UpgradeParts.Shared], Parts = [UpgradeParts.Shared, "ST.Demo.Orders"], InConflict = ["src/services/ST.Demo.Orders/a.cs", "src/services/ST.Demo.Orders/b.cs"] },
+            };
+            File.WriteAllText(Path.Combine(root, Layout.ManifestPath), open.Serialize());
+            var fakes = new Fakes { Unmerged = [.. left] };
+
+            await fakes.Command().RunAsync(Options.Parse(["--yes", "--continue"]), root, CancellationToken.None);
+
+            fakes.Lines.ShouldContain(said);
+        }
     }
 
     [Test]
@@ -267,7 +318,7 @@ internal sealed class UpgradeCommandTests
     }
 
     [Test]
-    public async Task APartWhoseBuildFails_IsNotCommitted_AndNamesHowToGoOn()
+    public async Task APartWhoseBuildFails_IsNotCommitted_AndTheRunPausesOnTheGate()
     {
         var root = Solution("2.7.0");
         var fakes = new Fakes { BuildFails = true };
@@ -277,6 +328,67 @@ internal sealed class UpgradeCommandTests
         fakes.Steps.ShouldHaveSingleItem();
         fakes.Commits.ShouldBeEmpty();
         fakes.Lines.ShouldContain($"A part of the upgrade to {ToolVersion} is written, and the build fails: fix the build, commit the part, then dotskit upgrade --continue takes the next part.");
+        // ADR-010: the run stops in a state of its own, and the tree keeps what was written.
+        fakes.Lines.ShouldContain(l => l.Contains($"The part {UpgradeParts.Shared} is written and the build fails"));
+        var open = Manifest.Load(root)!.Upgrade!;
+        open.PausedOnGate.ShouldBe(UpgradeParts.Shared);
+        open.Done.ShouldBeEmpty();
+        open.Parts.ShouldBe([UpgradeParts.Shared, "ST.Demo.Orders"]);
+        Manifest.Load(root)!.Template.ShouldBe("2.7.0", "the version does not move while the part is not committed");
+    }
+
+    /// <summary>
+    /// ADR-010: a red gate does not roll back. The run after the fix checks the build again and takes the part again,
+    /// over whatever the person committed - a moved HEAD is legal history, not tampering.
+    /// </summary>
+    [Test]
+    public async Task AResumedRun_TakesThePausedPartAgain_AndTheOneAfterIt()
+    {
+        var root = Solution("2.7.0");
+        var paused = Manifest.Load(root)! with
+        {
+            Upgrade = new UpgradeInProgress { To = ToolVersion, Done = [UpgradeParts.Shared], Parts = [UpgradeParts.Shared, "ST.Demo.Orders"], PausedOnGate = "ST.Demo.Orders" },
+        };
+        File.WriteAllText(Path.Combine(root, Layout.ManifestPath), paused.Serialize());
+        var fakes = new Fakes();
+
+        var code = await fakes.Command().RunAsync(Options.Parse(["--yes", "--continue"]), root, CancellationToken.None);
+
+        code.ShouldBe(ExitCode.Done, fakes.Lines.Count > 0 ? string.Join(" | ", fakes.Lines) : "no line");
+        fakes.Lines.ShouldContain(l => l.Contains("paused on ST.Demo.Orders"));
+        Manifest.Load(root)!.Template.ShouldBe(ToolVersion);
+        Manifest.Load(root)!.Upgrade.ShouldBeNull();
+    }
+
+    /// <summary>A resume whose build still fails does not go on, and the manifest keeps the pause for another attempt.</summary>
+    [Test]
+    public async Task AResumedRun_WithTheBuildStillRed_DoesNotGoOn_AndKeepsThePause()
+    {
+        var root = Solution("2.7.0");
+        var paused = Manifest.Load(root)! with
+        {
+            Upgrade = new UpgradeInProgress { To = ToolVersion, Done = [UpgradeParts.Shared], Parts = [UpgradeParts.Shared, "ST.Demo.Orders"], PausedOnGate = "ST.Demo.Orders" },
+        };
+        File.WriteAllText(Path.Combine(root, Layout.ManifestPath), paused.Serialize());
+        var fakes = new Fakes { BuildFails = true };
+
+        var code = await fakes.Command().RunAsync(Options.Parse(["--yes", "--continue"]), root, CancellationToken.None);
+
+        code.ShouldBe(ExitCode.Failed);
+        fakes.Lines.ShouldContain("The build still fails, so the run does not go on:");
+        fakes.Steps.ShouldBeEmpty();
+        Manifest.Load(root)!.Upgrade!.PausedOnGate.ShouldBe("ST.Demo.Orders");
+    }
+
+    /// <summary>The manifest refuses a pause on a part it does not have, or on one already done: the state says where to go on.</summary>
+    [Test]
+    public void APauseOnAPartTheUpgradeDoesNotHave_IsRefusedWhenTheManifestIsRead()
+    {
+        const string manifest = """{ "template": "2.7.0", "solution": [], "services": [["--ServiceNameOrCustom", "Orders"]], "upgrade": { "to": "2.8.0", "done": [], "parts": ["shared"], "pausedOnGate": "ST.Demo.Orders" } }""";
+        const string done = """{ "template": "2.7.0", "solution": [], "services": [["--ServiceNameOrCustom", "Orders"]], "upgrade": { "to": "2.8.0", "done": ["shared"], "parts": ["shared"], "pausedOnGate": "shared" } }""";
+
+        Should.Throw<InvalidOperationException>(() => Manifest.Parse(manifest)).Message.ShouldContain("paused on ST.Demo.Orders, which is not among its parts");
+        Should.Throw<InvalidOperationException>(() => Manifest.Parse(done)).Message.ShouldContain("paused on shared, and the part is done already");
     }
 
     [Test]

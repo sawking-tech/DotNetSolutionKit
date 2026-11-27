@@ -17,8 +17,23 @@ internal sealed class PlanReport(ITerminal terminal)
         }
 
         ShowRules(plan.Ignore);
+        ShowProtected(plan.Protected);
         terminal.Info($"  manifest  {Layout.ManifestPath}");
         ShowCounts(plan.Changes);
+    }
+
+    /// <summary>
+    /// The files with a wide blast radius this plan touches (ADR-010): what the merge reaches beyond its own path, and
+    /// whether <c>--force</c> may take it whole. A person sees why the file is on the list before answering, since the
+    /// reason belongs to the file and the diff does not show it.
+    /// </summary>
+    private void ShowProtected(IReadOnlyDictionary<string, ProtectedFile>? files)
+    {
+        foreach (var (path, entry) in (files ?? new Dictionary<string, ProtectedFile>(StringComparer.Ordinal)).OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            terminal.Info($"  wide      {path}: {entry.Class.ToString().ToLowerInvariant()}{(entry.Gate ? ", checked" : "")}"
+                + $"{(entry.AllowForce ? "" : ", --force stops here")} - {entry.Rationale}");
+        }
     }
 
     /// <summary>

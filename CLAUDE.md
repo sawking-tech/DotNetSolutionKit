@@ -201,7 +201,8 @@ file-byte violations and C# style violations in the tool.
 - Never write secrets to files. Keep them in Infisical or HashiCorp Vault and in memory; read settings on
   each use where they may change without redeployment.
 - `dotskit` never commits a merge, pushes or checks out a branch. A failed upgrade is reverted with
-  `git reset --hard`. The merge never writes files ignored by the solution's git.
+  `git reset --hard` and `git clean -fd` - a hard reset leaves the files the merge created. The merge
+  never writes files ignored by the solution's git.
 - CI uses minimal permissions. nuget.org publishing uses Trusted Publishing without stored keys. A NuGet
   version can be unlisted, not deleted.
 

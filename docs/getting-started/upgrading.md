@@ -39,7 +39,7 @@ What an upgrade does, from the plain to what a team would otherwise do by hand:
 | A part at a time | the shared files, then each project of `Common`, then a service at a time, each part committed before the next: the conflicts of one layer at a time, not of the whole distance |
 | Any distance inside a major | from the first release of the major to any later one; `--to 2.x.y` stops at a release between, for a team that wants to build and test there first |
 | An ordinary git merge | the template's output is a branch, `dotskit/template`, and the merge is `git merge`: the IDE, `git mergetool` and `git merge --abort` work as always, and the merge is the team's to commit - except an upgrade a part at a time, whose run commits each part before the next |
-| Undone by git | a run that fails is taken back by `git reset --hard` to the commit it started from, and the branch goes back where it was |
+| Undone by git | a run that fails is taken back by `git reset --hard` to the commit it started from, and `git clean -fd` removes the files the merge created: a hard reset leaves them, since they are untracked. The branch goes back where it was |
 | **The usings and the namespaces of moved types** | a type the template moved to another project or namespace is followed into the team's own code: its `using` is replaced, its full name gets the new namespace, and the project gets the reference - 419 such edits on one real solution, none of them by hand |
 | **The references and the versions** | the references between the template's projects, the package versions of central package management and the projects of `All.sln` are brought to what the new version has |
 
@@ -149,8 +149,9 @@ An upgrade takes the parts one after another in a single run, so the team resolv
 before the next: first the
 shared parts - the root with `deploy` and the scripts, then the files of `src/common` and each of its projects, a
 project before those that reference it, then `src/capabilities` - then a service folder at a time, in order. A
-project the template adds to `src/common` is a part of its own, after those it references; the first run takes
-the parts and the manifest keeps them. A package the template drops keeps its version while a project of the
+project the template adds to `src/common` is a part of its own, after those it references; the first run derives the
+parts and writes them, with the state of the run, to `.dotskit/plans/<branch>.<hash4>.json` beside the manifest - a
+file per branch of the solution, kept out of the team's git by the run - and every later run reads them from there: a file that appears, a registry that changes or a tree a person edits between parts moves nothing. A package the template drops keeps its version while a project of the
 parts left, or of the team's own, references it. A folder of the team's own is a part too, which merges nothing. Each step is the same merge, of the template's new files
 for the parts merged so far and this one over its files for the parts before. After the merge the run repairs the
 usings and project references of the types the template moved between the parts merged so far, in every project
@@ -167,6 +168,8 @@ they are resolved and committed, `dotskit upgrade --continue` changes no file of
 of the whole upgrade, builds and moves the manifest.
 `--all-at-once` merges every part in one run and leaves the merge for the team to commit. The template's output for a version is generated once and kept
 in the tool's folder under the user's local application data (`dotskit/outputs`) for two days, so a part after the first skips the generation.
+The kept outputs are capped at 1 GB: over the cap the oldest go first, so repeated runs cannot fill the disk. Temporary folders of runs
+(`dotskit/runs`) are removed when their run ends; a run killed before that leaves its folder, and the next run of the tool removes it.
 
 ### Speed
 
@@ -333,8 +336,9 @@ reference back would be a cycle, so the tool refuses to add it and says so.
   wrote it. `dotskit` itself takes either case (`--Storage` and `--storage` are one parameter) and passes
   the template of a version the names that version knows, so an upgrade needs no edit of the manifest.
 - The package of the template is `SawKing.DotsKit.Templates`: `dotnet tool` and `dotnet new install`
-  take the new name. `SawKing.DotNetSolutionKit` stays on nuget.org for 2.x, and its last version points
-  at the new one.
+  take the new name. The whole 3.x line publishes to both ids, so a tool that still asks for
+  `SawKing.DotNetSolutionKit` gets 3.x too; from 4.0 only the new id publishes, and the old one is
+  deprecated with a pointer to the new.
 
 ## The changes of v2
 

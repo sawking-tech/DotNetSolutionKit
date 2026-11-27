@@ -110,7 +110,6 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
 
 internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : ITemplateSource
 {
-    private const string PackageId = "SawKing.DotNetSolutionKit";
     private const string SourcesVariable = "DOTSKIT_TEMPLATE_SOURCE";
 
     /// <summary>The version a manifest records when the tool ran against the template's sources.</summary>
@@ -148,7 +147,7 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : 
         }
 
         return TemplateVersions.IsPublished(version)
-            ? Task.FromResult(TemplatePackages.PackageOrNuGet(TemplatePackages.Folder, PackageId, version))
+            ? Task.FromResult(TemplatePackages.PackageOrNuGet(TemplatePackages.Folder, TemplateVersions.PackageIdOf(version), version, TemplateVersions.BridgeIdOf(version)))
             : tags.FolderOfAsync(version, ct);
     }
 }

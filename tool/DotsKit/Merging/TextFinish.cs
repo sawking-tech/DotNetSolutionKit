@@ -1,13 +1,15 @@
 namespace DotsKit.Merging;
 
 /// <summary>
-/// The bytes the template's files have since 2.9 (.editorconfig of the repository): no byte order mark but in a
-/// solution file, no spaces at the ends of lines, a line end at the end. Both merges bring the three sides of a file
-/// to it before they merge, so a change of the template's style alone conflicts with nothing the team wrote, and the
-/// merged file has the style. A file keeps its own line ends, as a checkout with core.autocrlf writes them; a binary
-/// file and a solution file stay as they are.
+/// How a text file ends, as far as the bytes go: no byte order mark but in a solution file, no spaces or tabs at the
+/// ends of lines, one line end at the end. Both merges bring all three sides of a file to it before they merge, so a
+/// difference in finish alone - which git would count as a change on every line - conflicts with nothing. Nothing of
+/// the content moves: the indentation, the spacing around operators and the line ends of each side stay as they were
+/// (<see cref="LineEndings.Of"/>), and a binary file or a solution file is left as it is.
+/// It does not lay the code out; that is <see cref="StyleMergeDriver"/>, which lays the template's side out by the
+/// team's .editorconfig before the merge.
 /// </summary>
-internal static class TemplateStyle
+internal static class TextFinish
 {
     private const string WithBomAndTabs = ".sln";
 

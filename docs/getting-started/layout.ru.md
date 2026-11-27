@@ -9,6 +9,7 @@
 ```
 ST-Demo/
 ├── .dotskit/manifest.json         из чего сгенерировано решение; dotskit читает его на каждом запуске
+├── .dotskit/protected-files.json  файлы, до которых слияние достаёт дальше: вид, проверка и можно ли взять --force
 ├── Directory.Build.props          свойства всех проектов и DotNetSolutionKitVersion
 ├── Dockerfile                     один образ на все сервисы
 ├── version.json                   версия продукта, ставится руками

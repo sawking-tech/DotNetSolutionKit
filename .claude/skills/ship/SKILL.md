@@ -17,7 +17,7 @@ description: Путь кода в dev - ветка, PR ради CI, ожидан
 3. **Держать ветку на верхушке `dev`.** Локальный `git rebase dev` пересоздаёт коммиты **своим ключом**, подписи
    остаются. `git merge dev` не использовать: merge-коммит нарушит `required_linear_history` на `dev`.
 4. **Пуш и PR.** PR нужен ради CI, а не ради кнопки: `on: pull_request` в `template.yml` запускает 20 джобов.
-5. **Дождаться зелёного.** `gh pr checks <N> --watch`, или `bash scripts/wait-for-checks.sh <repo> <sha>` - скрипт
+5. **Дождаться зелёного.** `gh pr checks <N> --watch`, или `bash scripts/wait-for-checks.sh <repo> <target-branch> <source-branch>` - скрипт
    падает на красной проверке, на коммите без проверок и на не успевшей за 40 минут.
 6. **Fast-forward через воркфлоу:**
    `gh workflow run promote.yml -f source=<ветка> -f target=dev`, затем дождаться успеха прогона.

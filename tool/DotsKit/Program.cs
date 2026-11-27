@@ -28,7 +28,8 @@ var builder = new DotnetBuilder(runner);
 var repair = new ReferenceRepair(new RepairWriter(), builder);
 var ignoredFiles = new GitIgnoredFiles(runner);
 var styleFormat = new DotnetFormat(runner, TemplateStyleSource.Text);
-var planner = new Planner(staging, projects, new GitRenames(runner), ignoredFiles, repair, new IgnoreRules(new GitIgnorePatterns(runner)), styleFormat);
+var patterns = new GitPatterns(runner);
+var planner = new Planner(staging, projects, new GitRenames(runner), ignoredFiles, repair, new IgnoreRules(new GitIgnorePatterns(runner)), styleFormat, patterns);
 var report = new PlanReport(terminal);
 var git = new Git(runner);
 var self = SelfCommand.Of(Environment.ProcessPath, typeof(StyleMergeDriver).Assembly.Location);
@@ -36,6 +37,7 @@ var writer = new PlanWriter(projects, new GitTemplateMerge(runner, self), repair
 var execution = new PlanExecution(report, writer, builder, repair, terminal, git);
 
 AppDomain.CurrentDomain.ProcessExit += (_, _) => Folders.RemoveRunFolders();
+Folders.RemoveStaleRunFolders();
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -58,7 +60,7 @@ try
     var code = args[0] switch
     {
         "new" => await new NewCommand(planner, execution, git, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
-        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, terminal, ToolVersion.Current,
+        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, builder, staging, patterns, terminal, ToolVersion.Current,
             TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         "init" => await new InitCommand(staging, projects, new GitTemplateReleases(runner), terminal, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         _ => throw new ArgumentException($"Unknown command {args[0]}.\n{Options.Usage}"),

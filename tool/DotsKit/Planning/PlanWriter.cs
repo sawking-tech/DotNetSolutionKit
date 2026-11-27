@@ -34,7 +34,10 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
         IReadOnlyList<string> conflicts;
         if (plan.ByGit is var (@base, next))
         {
-            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct);
+            // The registry's word on --force (ADR-010): a file whose entry forbids it keeps its conflict whatever the flag.
+            var protectedFromForce = (plan.Protected ?? new Dictionary<string, ProtectedFile>())
+                .Where(f => !f.Value.AllowForce).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct, protectedFromForce);
             AddWhatTheBranchLeftOut(plan, transaction);
         }
         else
@@ -47,7 +50,10 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
             // The tool's own write never merges: nothing it writes can stay in conflict.
             conflicts = [];
         }
-        transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(plan.Written(conflicts.Count > 0).Serialize()));
+        // The manifest names the files the merge left in conflict, so the run after the resolution says what is left of
+        // them rather than starting the count over (ADR-010).
+        transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(
+            plan.Written(conflicts.Count > 0).WithConflicts(conflicts).Serialize()));
         // A pin the upgrade spends is written back beside the merge, with the lines the team wrote around it: the
         // team sees the change in the review, git commits it with the part, and git merge --abort puts it back too.
         // Every file of the rules takes its own share of the spent pins, wherever in the tree it sits.

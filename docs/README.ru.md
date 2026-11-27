@@ -75,6 +75,7 @@ mindmap
 - [Доменные события](architecture/domain-events.md)
 - [Тестирование](architecture/testing.md)
 - [Стиль кода](architecture/code-style.md): правила каждого файла и как CI их держит
+- [Движок обновления](architecture/upgrade-engine.md): план, прогон состояний, части обновления
 
 ## Возможности
 
@@ -84,6 +85,7 @@ mindmap
 - [Фича-флаги](features/feature-flags.md): `--feature-flags`
 - [Сравнение API](features/api-diff.md): `--diff-api`
 - [CI на GitHub Actions](features/ci.md): `--github-cicd`
+- [Стиль кода сгенерированного решения](features/code-style.md): расширенный стиль, который решение берёт флагом `--CodeStyle`
 - [Правила доступа по дереву тенантов](features/hierarchy-rules.md): `--hierarchy-rules`
 - [Объектное хранилище](features/object-storage.md): совместимое с S3, `--storage`
 - [ClickHouse](features/clickhouse.md): `--clickhouse`
@@ -113,6 +115,9 @@ mindmap
 - [ADR-006: ключи метаданных в JSON](adr/006-json-metadata-key-convention.md)
 - [ADR-007: единый стиль кода, за который отвечают форматтеры](adr/007-code-style.md)
 - [ADR-008: нет атрибуции ИИ в коммите — нигде и никогда](adr/008-no-ai-attribution-in-history.md)
+- [ADR-009: где живёт capability](adr/009-the-structure-of-the-template.md)
+- [ADR-010: файлы с широким радиусом действия](adr/010-high-blast-radius-files.md)
+- [ADR-011: цепочка поставок](adr/011-supply-chain-security.md)
 
 ## [Дорожная карта](roadmap.md)
 

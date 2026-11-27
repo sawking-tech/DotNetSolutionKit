@@ -409,6 +409,16 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 scripts/check-doc-anchors.py
 
+  # Every file whose merge reaches beyond its own path is registered, and every entry names a file the template ships
+  # (docs/adr/010). A file shipped unregistered merges as an ordinary one, and --force may take it whole.
+  protected-files:
+    name: Registry of wide-blast files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/test_check_protected_files.py
+      - run: python3 scripts/check-protected-files.py template
+
   # Every file git tracks has the style of .editorconfig, the template's sources among them (scripts/check-style.py).
   # The style a solution takes with --CodeStyle holds the same rules, offered: the two files may not drift apart.
   style:

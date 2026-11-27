@@ -118,9 +118,7 @@ for (( i=${#commits[@]}-1; i>=0; i-- )); do
         skipped)
             span=$((span + 1))
             if [ "$span" -gt "$limit" ]; then
-                fail "$short is skipped, and $span commit(s) above it bring no green check: too long a chain to trust. "
-                fail "Open a pull request on this branch so the checks run on it, then run this again; "
-                fail "an atomic branch is one to seven commits, and this one is longer (git-style). "
+                fail "$short is skipped, and $span commit(s) above it bring no green check: too long a chain to trust. Open a pull request on this branch so the checks run on it, then run this again; an atomic branch is one to seven commits, and this one is longer (git-style). "
             fi
             echo "$short: skipped, looking below it"
             ;;

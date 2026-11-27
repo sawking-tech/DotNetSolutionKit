@@ -143,6 +143,74 @@ internal sealed class PartRepairScenarios
             .ShouldContain("dotskit: the upgrade to 2.9.0, finished");
     }
 
+    /// <summary>
+    /// A red check pauses the run, and <c>--continue</c> takes the part again once the build passes (ADR-010). The part
+    /// stands in the tree already merged, so the run that comes back has nothing to merge: it checks the node it was
+    /// paused on and commits it. The state machine says so, and the run that went Checking -> Merging would be refused
+    /// by the diagram with the part paused and no place to go.
+    /// </summary>
+    [Test]
+    public async Task APausedRun_ContinuesOverThePartTheTreeHolds_WithoutMergingItAgain()
+    {
+        var root = await SolutionAsync();
+        // The registry's gate names Directory.Build.props: a node holding it is the one the run checks and pauses on.
+        Put(root, "Directory.Build.props", Project);
+        await CommitAsync(root, "the build's props");
+        var lines = new List<string>();
+        var outputs = new Outputs();
+
+        // The check stays red however the repair tries - an error no repair knows - so the run pauses for a person.
+        var stopped = await Upgrade(lines, outputs, new AlwaysRed()).RunAsync(Options.Parse("upgrade", ["--yes"]), root, CancellationToken.None);
+        stopped.ShouldBe(ExitCode.Failed, string.Join(" | ", lines));
+        Manifest.Load(root)!.Upgrade!.PausedOnGate.ShouldNotBeNull();
+        // The pause is the journal's too: the run stopped on a part it names.
+        var paused = StoredPlan.Load(root);
+        paused!.State.ShouldBe(RunState.PausedOnGate);
+        paused.Node.ShouldNotBeNull();
+
+        // The person fixes the build and commits what the fix needs, as the tool's own line says; --continue then
+        // passes its check and takes the part the tree holds.
+        await CommitAsync(root, "the build fixed");
+        var resumed = await Upgrade(lines, outputs).RunAsync(Options.Parse("upgrade", ["--continue"]), root, CancellationToken.None);
+
+        resumed.ShouldBe(ExitCode.Done, string.Join("\n", lines));
+        Manifest.Load(root)!.Template.ShouldBe(To);
+        Manifest.Load(root)!.Upgrade.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The documented undo of a stopped run is <c>git reset --hard</c>: it rolls the tracked manifest back, and the plan
+    /// file, untracked and in the repository's own exclude, stays. The next upgrade begins anew - it derives its own
+    /// plan rather than reading the state of a run the person rolled back.
+    /// </summary>
+    [Test]
+    public async Task ARunRolledBackByGitReset_StartsAnew_NotFromTheLeftPlanFile()
+    {
+        var root = await SolutionAsync();
+        var lines = new List<string>();
+        var outputs = new Outputs();
+        Put(root, "Directory.Build.props", Project);
+        await CommitAsync(root, "the build's props");
+
+        var stopped = await Upgrade(lines, outputs, new AlwaysRed()).RunAsync(Options.Parse("upgrade", ["--yes"]), root, CancellationToken.None);
+        stopped.ShouldBe(ExitCode.Failed, string.Join(" | ", lines));
+        StoredPlan.Load(root).ShouldNotBeNull("the pause wrote its state beside the plan");
+
+        // git reset --hard is the documented undo: it rolls the manifest back and puts the part's writes back to HEAD.
+        // Files the merge created are untracked, and a hard reset leaves those: the tool's own rule says the merge never
+        // writes what the solution's git ignores, so the person's undo of them is one clean below.
+        await Runner.RunCheckedAsync("git", ["reset", "--hard", "HEAD"], root, CancellationToken.None);
+        await Runner.RunCheckedAsync("git", ["clean", "-fdq"], root, CancellationToken.None);
+        Manifest.Load(root)!.Upgrade.ShouldBeNull("the reset rolled the upgrade in progress back");
+        StoredPlan.Load(root).ShouldNotBeNull("the plan file is untracked: the reset leaves it");
+
+        var again = await Upgrade(lines, outputs).RunAsync(Options.Parse("upgrade", ["--yes"]), root, CancellationToken.None);
+
+        again.ShouldBe(ExitCode.Done, string.Join(" | ", lines));
+        Manifest.Load(root)!.Template.ShouldBe(To);
+        StoredPlan.Load(root).ShouldBeNull("the finished upgrade removes its plan file");
+    }
+
     [Test]
     public async Task AServiceFileTheTemplateChangesBeyondTheUsing_MergesCleanAfterThePartOfCommonRepairedIt()
     {
@@ -220,16 +288,16 @@ internal sealed class PartRepairScenarios
     }
 
     /// <summary>The command as Program.cs puts it together, the template's outputs taken from <see cref="Outputs"/>.</summary>
-    private static UpgradeCommand Upgrade(List<string> lines, IStaging? outputs = null)
+    private static UpgradeCommand Upgrade(List<string> lines, IStaging? outputs = null, IBuilder? builds = null)
     {
         var projects = new SolutionProjects(Runner);
         var terminal = new Lines(lines);
         var git = new Git(Runner);
-        var builder = new Builds();
+        var builder = builds ?? new Builds();
         var repair = new ReferenceRepair(new RepairWriter(), builder);
-        var planner = new Planner(outputs ?? new Outputs(), projects, new GitRenames(Runner), new GitIgnoredFiles(Runner), repair, new IgnoreRules(new GitIgnorePatterns(Runner)), new NoStyleFormat());
+        var planner = new Planner(outputs ?? new Outputs(), projects, new GitRenames(Runner), new GitIgnoredFiles(Runner), repair, new IgnoreRules(new GitIgnorePatterns(Runner)), new NoStyleFormat(), new GitPatterns(Runner));
         var writer = new PlanWriter(projects, new GitTemplateMerge(Runner, Sandbox.Self), repair);
-        return new UpgradeCommand(planner, new PlanExecution(new PlanReport(terminal), writer, builder, repair, terminal, git), git, new GitIgnoredFiles(Runner), terminal, To, onSources: false);
+        return new UpgradeCommand(planner, new PlanExecution(new PlanReport(terminal), writer, builder, repair, terminal, git), git, new GitIgnoredFiles(Runner), builder, outputs ?? new Outputs(), new GitPatterns(Runner), terminal, To, onSources: false);
     }
 
     /// <summary>A solution of the template 2.7.0 in git: Common with its event, the service's file of the template and the team's own.</summary>
@@ -272,10 +340,21 @@ internal sealed class PartRepairScenarios
     /// <param name="NextChangesCommonProject">2.9.0 also edits the project of Common, beside the move of the event.</param>
     private sealed record Outputs(string NextProperty = Property, bool NextAddsAUsing = false, bool NextMovesToANewProject = false, bool NextChangesCommonProject = false) : IStaging
     {
+        /// <summary>The registry a generated solution's template ships: without it no node of this tree is gated.</summary>
+        private const string Registry = "{\n  \"schemaVersion\": 1,\n  \"files\": [\n"
+            + "    { \"pattern\": \"Directory.Build.props\", \"class\": \"composable\", \"gate\": true, \"allowForce\": false, \"rationale\": \"MSBuild reads it upward from every project below the root.\" },\n"
+            + "    { \"pattern\": \"src/Directory.Packages.props\", \"class\": \"composable\", \"gate\": true, \"allowForce\": false, \"rationale\": \"Every package version of the solution stands here.\" }\n"
+            + "  ]\n}\n";
+
         public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
         {
             var next = manifest.Template == To;
             var root = Folders.NewTemp("part-repair-output");
+            // The registry names these two, and a registry that names nothing cuts nothing: a stand whose output has the
+            // registry but not the files it names would ride as one node, and every part of the test would be one.
+            Put(root, "Directory.Build.props", Project);
+            Put(root, "src/Directory.Packages.props", Project);
+            Put(root, Layout.ProtectedFilesPath, Registry);
             Put(root, CommonProject, next && NextChangesCommonProject ? NextProject : Project);
             if (!next)
             {
@@ -302,11 +381,20 @@ internal sealed class PartRepairScenarios
         public Task<ProcessResult> BuildAsync(string root, CancellationToken ct) => Task.FromResult(new ProcessResult(0, "", ""));
     }
 
+    /// <summary>A build that stays red on an error the repair does not know: the run's check fails and it pauses.</summary>
+    private sealed class AlwaysRed : IBuilder
+    {
+        public Task<ProcessResult> BuildAsync(string root, CancellationToken ct) =>
+            Task.FromResult(new ProcessResult(1, "Notes.cs(1,7): error CS1002: ; expected\n", ""));
+    }
+
     private sealed class Lines(List<string> lines) : ITerminal
     {
         public void Info(string line) => lines.Add(line);
 
         public void Error(string line) => lines.Add(line);
+
+        public bool CanAsk => true;
 
         public bool Confirm(string question) => true;
     }

@@ -65,4 +65,35 @@ internal sealed class CachedStagingTests
 
         inner.Calls.ShouldBe(5);
     }
+
+    [Test]
+    public void OverTheCap_TheOldestOutputsGoUntilTheRestFits()
+    {
+        var folder = Folders.NewTemp("outputs");
+        var outputs = Enumerable.Range(0, 3).Select(i =>
+        {
+            var output = Directory.CreateDirectory(Path.Combine(folder, "output" + i));
+            File.WriteAllText(Path.Combine(output.FullName, "file"), new string('x', 100));
+            Directory.SetCreationTimeUtc(output.FullName, DateTime.UtcNow.AddMinutes(-30 + (i * 10)));
+            return output.FullName;
+        }).ToList();
+
+        CachedStaging.TrimToCap(folder, cap: 250, incoming: 30);
+
+        Directory.Exists(outputs[0]).ShouldBeFalse();
+        Directory.Exists(outputs[1]).ShouldBeTrue();
+        Directory.Exists(outputs[2]).ShouldBeTrue();
+    }
+
+    [Test]
+    public void UnderTheCap_NothingIsRemoved()
+    {
+        var folder = Folders.NewTemp("outputs");
+        var output = Directory.CreateDirectory(Path.Combine(folder, "output"));
+        File.WriteAllText(Path.Combine(output.FullName, "file"), new string('x', 100));
+
+        CachedStaging.TrimToCap(folder, cap: 250, incoming: 30);
+
+        Directory.Exists(output.FullName).ShouldBeTrue();
+    }
 }

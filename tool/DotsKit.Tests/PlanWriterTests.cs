@@ -16,7 +16,8 @@ internal sealed class RecordingMerge : IGitMerge
     /// <summary>Every staging by the write, in order: the paths and whether the staging forces them past the solution's git.</summary>
     public List<(IReadOnlyList<string> Paths, bool Force)> Staged { get; } = [];
 
-    public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
+    public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null) =>
         Task.FromResult<IReadOnlyList<string>>(["conflict.cs"]);
 
     public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false)
@@ -59,7 +60,8 @@ internal sealed class PlanWriterTests
 
         public IReadOnlyList<string> Taken => [];
 
-        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct) =>
+        public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
+        IReadOnlySet<string>? protectedFromForce = null) =>
             throw new InvalidOperationException("the tool's own write reached git");
 
         public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => Task.CompletedTask;

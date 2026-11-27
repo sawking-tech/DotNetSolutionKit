@@ -11,6 +11,20 @@ internal static class Layout
     public const string SolutionSuffix = ".All.sln";
     public const string ManifestPath = ".dotskit/manifest.json";
 
+    /// <summary>
+    /// The folder of the plan files of upgrades in progress (ADR-010): <c>.dotskit/plans/&lt;branch&gt;.&lt;hash4&gt;.json</c>
+    /// inside the solution, one file per branch, so a copy of the repository carries them. The run keeps the folder out
+    /// of the team's git - through <c>.git/info/exclude</c>, which works for a solution updated from 2.x as well, since
+    /// only a 3.0-generated solution carries the rule in its own ignore file.
+    /// </summary>
+    public const string PlansFolder = ".dotskit/plans";
+
+    /// <summary>The registry of the template's files with a wide blast radius, read from the template's output (ADR-010).</summary>
+    public const string ProtectedFilesPath = ".dotskit/protected-files.json";
+
+    /// <summary>The team's own entries in that registry; it sits in the solution, so no merge writes it.</summary>
+    public const string ProtectedFilesLocalPath = ".dotskit/protected-files.local.json";
+
     /// <summary>The solution folder All.sln keeps Common's projects in.</summary>
     public const string CommonSolutionFolder = "Common";
 
@@ -33,6 +47,14 @@ internal static class Layout
     }
 
     public static string SolutionFileOf(string root) => Directory.GetFiles(ServicesOf(root), SolutionPattern).Single();
+
+    /// <summary>
+    /// Whether the path is a solution file of the tree: the one the tool changes by <c>dotnet sln</c> rather than by a
+    /// merge. Its part is the shared one by the shape of the tree, and the registry has no word on it.
+    /// </summary>
+    public static bool IsSolutionFile(string path) =>
+        path.StartsWith(ServicesFolder + "/", StringComparison.Ordinal) && path.EndsWith(SolutionSuffix, StringComparison.Ordinal)
+        && !path[(ServicesFolder.Length + 1)..].Contains('/');
 }
 
 internal enum ExitCode
