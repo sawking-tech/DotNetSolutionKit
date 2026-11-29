@@ -178,6 +178,61 @@ internal sealed class PartRepairScenarios
         Manifest.Load(root)!.Upgrade.ShouldBeNull();
     }
 
+    private const string FrameworkEvents = "src/framework/ST.Demo.Framework.DomainEvents/Events/DomainEvent.cs";
+    private const string FrameworkProject = "src/framework/ST.Demo.Framework.DomainEvents/ST.Demo.Framework.DomainEvents.csproj";
+
+    /// <summary>
+    /// 3.0 moves the domain events out of Common, into src/framework: a module the tool has no name for. The graph has
+    /// to put the framework part first - a type arrives before it leaves its source - and the part-by-part upgrade has
+    /// to finish without a pause, whatever the folder is called.
+    /// </summary>
+    [Test]
+    public async Task ATypeThatLeavesCommonForAModuleTheToolNeverHeardOf_ArrivesFirst_AndTheUpgradeFinishes()
+    {
+        var root = await SolutionAsync();
+        var lines = new List<string>();
+
+        var code = await Upgrade(lines, new FrameworkOutputs()).RunAsync(Options.Parse("upgrade", ["--yes"]), root, CancellationToken.None);
+
+        code.ShouldBe(ExitCode.Done, string.Join(" | ", lines));
+        Exists(root, FrameworkEvents).ShouldBeTrue();
+        Exists(root, OldEvent).ShouldBeFalse();
+        Manifest.Load(root)!.Template.ShouldBe(To);
+        // The order the run took: the framework node stands before the part of Common that uses it.
+        var order = lines.Where(l => l.StartsWith("Upgrading the solution", StringComparison.Ordinal)).ToList();
+        var framework = order.FindIndex(l => l.Contains("ST.Demo.Framework.DomainEvents", StringComparison.Ordinal));
+        var common = order.FindIndex(l => l.Contains("common/ST.Demo.Common,", StringComparison.Ordinal));
+        framework.ShouldBeGreaterThanOrEqualTo(0, "the framework part is a stage of the run");
+        common.ShouldBeGreaterThan(framework, "the module arrives before the project that uses it");
+    }
+
+    /// <summary>The 2.9.0 output of the template: the events leave Common for src/framework, a module of its own.</summary>
+    private sealed class FrameworkOutputs : IStaging
+    {
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        {
+            var next = manifest.Template == To;
+            var root = Folders.NewTemp("framework-output");
+            Put(root, "Directory.Build.props", Project);
+            Put(root, "src/Directory.Packages.props", Project);
+            Put(root, Layout.ProtectedFilesPath, Outputs.Registry);
+            Put(root, CommonProject, Project);
+            Put(root, OrdersProject, Project);
+            Put(root, TemplatesOrder, string.Format(OrderOf, next ? NewNamespace : OldNamespace, Property));
+            if (next)
+            {
+                Put(root, FrameworkProject, Project);
+                Put(root, FrameworkEvents, string.Format(EventOf, NewNamespace));
+            }
+            else
+            {
+                Put(root, OldEvent, string.Format(EventOf, OldNamespace));
+            }
+
+            return Task.FromResult(root);
+        }
+    }
+
     /// <summary>
     /// The documented undo of a stopped run is <c>git reset --hard</c>: it rolls the tracked manifest back, and the plan
     /// file, untracked and in the repository's own exclude, stays. The next upgrade begins anew - it derives its own
@@ -341,7 +396,7 @@ internal sealed class PartRepairScenarios
     private sealed record Outputs(string NextProperty = Property, bool NextAddsAUsing = false, bool NextMovesToANewProject = false, bool NextChangesCommonProject = false) : IStaging
     {
         /// <summary>The registry a generated solution's template ships: without it no node of this tree is gated.</summary>
-        private const string Registry = "{\n  \"schemaVersion\": 1,\n  \"files\": [\n"
+        internal const string Registry = "{\n  \"schemaVersion\": 1,\n  \"files\": [\n"
             + "    { \"pattern\": \"Directory.Build.props\", \"class\": \"composable\", \"gate\": true, \"allowForce\": false, \"rationale\": \"MSBuild reads it upward from every project below the root.\" },\n"
             + "    { \"pattern\": \"src/Directory.Packages.props\", \"class\": \"composable\", \"gate\": true, \"allowForce\": false, \"rationale\": \"Every package version of the solution stands here.\" }\n"
             + "  ]\n}\n";

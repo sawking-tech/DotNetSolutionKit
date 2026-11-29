@@ -5,9 +5,10 @@ namespace DotsKit.Solutions;
 
 /// <summary>
 /// The parts the shared code references, read from the ProjectReference items of the projects: the order of an
-/// upgrade a part at a time puts a part before those that use it (<see cref="UpgradeParts.Nodes"/>). The projects of
-/// Common and of the capabilities are read - the parts whose order the graph decides; a service's projects are its
-/// node's children and merge with it.
+/// upgrade a part at a time puts a part before those that use it (<see cref="UpgradeParts.Nodes"/>). Every project
+/// that is a part is read, whatever its folder is called; a service's projects are its node's children and merge
+/// with it, so they take no part in the order. A solution file is no part here: it states the graph, it does not
+/// order the projects of one.
 /// </summary>
 internal static partial class PartReferences
 {

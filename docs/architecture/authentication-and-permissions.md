@@ -14,7 +14,8 @@ The [gateway](../features/api-gateway.md) forwards the caller it verified with i
 the token on: a service without `Jwt:PublicKeyPath`, the default, takes the request by the key; a service
 with it validates the token again.
 
-`Common.Web` has helpers that set and clear the access and refresh token cookies.
+The helpers that set and clear the access and refresh token cookies live in `Framework.Auth`, and the web host of
+`Common.Web` uses them; nothing of the cookie contract sits in `Common.Web` itself.
 
 A generated service registers its API key handler in `Setup/Authentication.cs`:
 

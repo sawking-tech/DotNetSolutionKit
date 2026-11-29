@@ -39,10 +39,10 @@ internal sealed class PartMap
             : projects.FirstOrDefault(f => path.StartsWith(f + "/", StringComparison.Ordinal));
 
     /// <summary>
-    /// The part the structure places the path in, with no word of the registry: its service's, its project's
-    /// (common/&lt;project&gt; for a project of src/common, the capabilities for one of theirs, the project's own name
-    /// for a project outside the template's folders), the common part for a file of src/common beside the projects;
-    /// null for a path no module holds - the root and what sits beside it.
+    /// The part the structure places the path in, with no word of the registry: its service's, its project's, or the
+    /// part of the folder the project sits in. Nothing here reads a folder's name: a project is a folder that holds a
+    /// .csproj, and the part is that project, so a module the template adds - src/framework, a folder of the team's own -
+    /// is a part the day it holds a project, with no line of this tool changed.
     /// </summary>
     public string? ModuleOf(string path)
     {
@@ -52,28 +52,48 @@ internal sealed class PartMap
             return null;
         }
 
+        // A service's files go with the service: its projects are the node's children, merged and committed as one.
         if (Layout.ServiceFolderOf(path) is { } service)
         {
             return service[(service.LastIndexOf('/') + 1)..];
         }
 
+        // A project is a part of its own, named by its folder from the root: src/common/ST.Demo.Common is
+        // common/ST.Demo.Common, src/framework/X is framework/X.
         if (ProjectFolderOf(path) is { } project)
         {
-            var segments = project.Split('/');
-            return segments switch
-            {
-                ["src", "capabilities", ..] => UpgradeParts.Capabilities,
-                ["src", "common", var name, ..] => UpgradeParts.Common + "/" + name,
-                _ => project[(project.LastIndexOf('/') + 1)..],
-            };
+            return PartNameOf(project);
         }
 
-        return path.Split('/') switch
+        // A path no project holds: its folder's part when the folder holds projects, else the shared part.
+        for (var folder = Path.GetDirectoryName(path)?.Replace('\\', '/'); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder)?.Replace('\\', '/'))
         {
-            ["src", "capabilities", ..] => UpgradeParts.Capabilities,
-            ["src", "common", ..] => UpgradeParts.Common,
-            _ => null,
+            if (projects.Any(p => p.StartsWith(folder + "/", StringComparison.Ordinal)))
+            {
+                return PartNameOf(folder);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The name of a part a project folder belongs to: the folder from the root with the template's own first segment
+    /// dropped ("src/common/X" is common/X, "src/framework" is framework), and a folder under src/services named by its
+    /// service - the service is the node, its projects are that node's children. A folder that leaves no name - the
+    /// template's own root, "src" - is no part: the path there belongs to the shared part.
+    /// </summary>
+    private static string? PartNameOf(string folder)
+    {
+        var segments = folder.Split('/');
+        var name = segments switch
+        {
+            ["src", "services", var service, ..] => service,
+            ["src", ..] => string.Join('/', segments[1..]),
+            _ => folder,
         };
+
+        return name.Length == 0 ? null : name;
     }
 
     /// <summary>
@@ -103,9 +123,10 @@ internal sealed class PartMap
         Layout.IsSolutionFile(path) ? UpgradeParts.Shared : ModuleOf(path) ?? UpgradeParts.Shared;
 
     /// <summary>
-    /// The part a project takes part in the order with: a project of Common as common/&lt;project&gt;, else the
-    /// capabilities when the project is one of theirs; null for a project of a service or the shared part itself.
+    /// The part a project takes part in the order with: the part of any project that is not a service's child - a
+    /// service's projects merge with its node, and the order between services is an order of nodes, not of projects.
+    /// Nothing here reads a folder's name: a module the template adds is ordered by the graph as common is.
     /// </summary>
     public string? OrderablePartOf(string projectPath) =>
-        ModuleOf(projectPath) is { } part && (part.StartsWith(UpgradeParts.Common + "/", StringComparison.Ordinal) || part == UpgradeParts.Capabilities) ? part : null;
+        ModuleOf(projectPath) is { } part && Layout.ServiceFolderOf(projectPath) is null ? part : null;
 }

@@ -36,7 +36,7 @@ What an upgrade does, from the plain to what a team would otherwise do by hand:
 | | What an upgrade does |
 |---|---|
 | One command | `dotskit upgrade`, from where the solution stands to the tool's version of the template |
-| A part at a time | the shared files, then each project of `Common`, then a service at a time, each part committed before the next: the conflicts of one layer at a time, not of the whole distance |
+| A part at a time | the shared files, then every project in the order of the reference graph, then a service at a time, each part committed before the next: the conflicts of one layer at a time, not of the whole distance |
 | Any distance inside a major | from the first release of the major to any later one; `--to 2.x.y` stops at a release between, for a team that wants to build and test there first |
 | An ordinary git merge | the template's output is a branch, `dotskit/template`, and the merge is `git merge`: the IDE, `git mergetool` and `git merge --abort` work as always, and the merge is the team's to commit - except an upgrade a part at a time, whose run commits each part before the next |
 | Undone by git | a run that fails is taken back by `git reset --hard` to the commit it started from, and `git clean -fd` removes the files the merge created: a hard reset leaves them, since they are untracked. The branch goes back where it was |
@@ -147,9 +147,11 @@ dotskit upgrade              # then the parts of the tool's version in one run e
 
 An upgrade takes the parts one after another in a single run, so the team resolves the conflicts of one part
 before the next: first the
-shared parts - the root with `deploy` and the scripts, then the files of `src/common` and each of its projects, a
-project before those that reference it, then `src/capabilities` - then a service folder at a time, in order. A
-project the template adds to `src/common` is a part of its own, after those it references; the first run derives the
+shared part - the root with `deploy` and the scripts - then every part that is not a service's, in the order of the
+reference graph: a project before the projects that reference it, whatever folder it sits in, so a type the template
+moves down arrives before it leaves its source. A folder of the template's own - `src/common`, `src/framework`,
+`src/capabilities` - is no part by its name: each project inside it is a part, and a folder the template adds later is
+read the same way with nothing changed. Then a service folder at a time, in order; the first run derives the
 parts and writes them, with the state of the run, to `.dotskit/plans/<branch>.<hash4>.json` beside the manifest - a
 file per branch of the solution, kept out of the team's git by the run - and every later run reads them from there: a file that appears, a registry that changes or a tree a person edits between parts moves nothing. A package the template drops keeps its version while a project of the
 parts left, or of the team's own, references it. A folder of the team's own is a part too, which merges nothing. Each step is the same merge, of the template's new files

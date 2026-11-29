@@ -37,8 +37,9 @@ internal sealed class Planner(IStaging staging, ISolutionProjects projects, IRen
         await builder.From();
         await builder.To();
         await builder.WithRegistry();
+        // Split derives the nodes and their order together: the reference graph is what orders them (ADR-010), so a
+        // step of its own would have nothing left to name.
         await builder.Split();
-        builder.Ordered();
         await builder.Covered();
         return await builder.Build();
     }

@@ -173,6 +173,14 @@ internal sealed record StoredPlan
             if (File.Exists(dotGit) && File.ReadAllText(dotGit) is { } pointer && pointer.StartsWith("gitdir:", StringComparison.Ordinal))
             {
                 dotGit = Path.GetFullPath(Path.Combine(root, pointer["gitdir:".Length..].Trim()));
+                // A worktree's gitdir is its own, under the main repository's .git/worktrees/<name>: git reads the
+                // exclude of the repository it shares, named by the commondir file beside that gitdir, never the one
+                // inside the worktree's own folder. Writing there would leave the plan in the tree for all to see.
+                var common = Path.Combine(dotGit, "commondir");
+                if (File.Exists(common) && File.ReadAllText(common).Trim() is { Length: > 0 } until)
+                {
+                    dotGit = Path.GetFullPath(Path.Combine(dotGit, until));
+                }
             }
 
             var info = Path.Combine(dotGit, "info");

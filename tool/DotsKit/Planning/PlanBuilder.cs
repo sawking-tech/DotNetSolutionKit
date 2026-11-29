@@ -9,7 +9,7 @@ namespace DotsKit.Planning;
 
 /// <summary>
 /// The plan of an upgrade, assembled by named steps (ADR-010, docs/architecture/upgrade-engine.md):
-/// From(base) → To(target) → WithRegistry → Split → Ordered → Covered → Build. Each step names one fact of the
+/// From(base) → To(target) → WithRegistry → Split → Covered → Build. Each step names one fact of the
 /// plan, so the plan reads as what it is - a function of the two template outputs and the registry - and what a step
 /// cannot settle stops the run before anything is written. The builder holds the intermediates; <see cref="Planner"/>
 /// feeds it the services and the inputs.
@@ -101,6 +101,9 @@ internal sealed class PlanBuilder(IStaging staging, ISolutionProjects projects, 
         var nextFiles = Folders.RelativeFiles(nextDir!).ToList();
         map = PartMap.Of(solutionFiles.Concat(nextFiles));
         bool GateOn(string path) => registry.TryGetValue(path, out var entry) && entry.Gate;
+        // The class of a path, as the registry states it (ADR-010): the strategy of a class may cut the plan before the
+        // structure does - a file that reaches every project below it goes first, whatever folder it sits in.
+        FileClass ClassOf(string path) => registry.TryGetValue(path, out var entry) ? entry.Class : FileClass.Opaque;
         // A registry that named no path of this tree has said nothing about it: there is nothing to cut by, so the
         // whole upgrade rides as one node, checked at the end - the same ride --all-at-once takes, without the flag.
         // When it named something, the structure and the registry cut the tree, and a node is checked when one of its
@@ -112,7 +115,7 @@ internal sealed class PlanBuilder(IStaging staging, ISolutionProjects projects, 
                 registry.Count == 0
                     ? [new PlanNode(UpgradeParts.Shared, [.. solutionFiles.Concat(nextFiles).Order(StringComparer.Ordinal)], []) { Gate = true }]
                     : UpgradeParts.Nodes(solutionFiles.Concat(nextFiles), knownWide: null,
-                        references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn),
+                        references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf),
                 next.Template, enriched.PausedNode, enriched.InConflictNode);
         // The plan is written here, on the first run of the upgrade, and every later run reads it: the file sits in the
         // tool's own folder, not in the solution, so writing it leaves the tree as the command found it.
@@ -120,18 +123,17 @@ internal sealed class PlanBuilder(IStaging staging, ISolutionProjects projects, 
         parts = enriched.Parts ?? [.. stored.Nodes.Select(n => n.Name)];
         var node = stored.Nodes.FirstOrDefault(n => n.Name == enriched.Part);
         // The rule of the check is the plan's own: the node that finishes the upgrade is checked whatever its files say
-        // (ADR-010), since a break found there is a break found while the upgrade is still in a person's hands.
+        // (ADR-010), since a break found there is a break found while the upgrade is still in a person's hands. The
+        // order is the one this run goes by - the parts it was given when the first run has none of its own yet - so
+        // the rule holds from the very first step, and a one-part upgrade is checked.
         var gates = stored.Nodes.Select(n => n.Gate).ToList();
-        var at = enriched.Parts?.ToList().IndexOf(enriched.Part) ?? -1;
+        var at = parts?.ToList().IndexOf(enriched.Part) ?? -1;
         nodeGated = at < 0 ? (node?.Gate ?? true) : Plan.GatedOfNodeAt(at, gates);
         // The strategy of the node's registry files (ADR-010): the strictest answer of the entries it holds decides
         // whether a red check has a compensation at all; a node of none is ordinary, and the build decides.
         nodeCompensation = node is null ? null : CompensationOf(node);
         return this;
     }
-
-    /// <summary>The order is the nodes' own, from the reference graph; a cycle refused the plan in <see cref="Split"/>.</summary>
-    public PlanBuilder Ordered() => this;
 
     /// <summary>
     /// The steps of the part: the moves the template makes, the two trees cut to the parts merged and this one, the

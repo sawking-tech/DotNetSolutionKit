@@ -10,12 +10,13 @@ Four patterns, each doing one job, from the outside in:
 | Pattern | Job | In the tool |
 |---|---|---|
 | Strategy | what to do for a kind of thing | how a file cuts the plan; how a conflict is settled; which repair applies; how the code is laid out; where a release comes from |
-| Builder | assemble the plan by named steps | `PlanBuilder`: `From(base)` → `To(target)` → `WithRegistry` → `Split` → `Ordered` → `Covered` → `Build` |
+| Builder | assemble the plan by named steps | `PlanBuilder`: `From(base)` → `To(target)` → `WithRegistry` → `Split` → `Covered` → `Build`, where `Split` derives the nodes and their order together |
 | Graph, as a composite | the plan itself: nodes with children, ordered by the reference graph | a node is a name, its paths, its `gate` and its children; a cycle in the graph refuses the plan before any write |
 | Persistent saga | carry the plan out across steps, failures and restarts | a state per step, a compensation per node, and a journal on disk so a run continues after the process dies |
 
-The engine's own code names no file format and no folder. A format enters it as a registry entry (Phase 0) and a
-strategy (the class), and a path enters a node through the graph (Phase 1).
+The engine's own code names no file format and no folder: the structure reads two facts of the layout and no more -
+a project is a folder holding a `.csproj`, and a service is a folder under `src/services`. A format enters it as a
+registry entry (Phase 0) and a strategy (the class), and a path enters a node through the graph (Phase 1).
 
 The three inputs are the template's output for the version the solution came from (the base), its output for the
 version the upgrade goes to (the target), and the registry merged from the template's file and the team's
@@ -26,11 +27,11 @@ Three things are kept apart:
 
 - the **registry** says what a file is: `pattern`, `class`, `gate`, `allowForce`, `rationale`;
 - the **strategy** says what the tool does with a class: how the file cuts the plan, what a break in it may be
-  repaired with. It sits in the tool, keyed by class and by the type of a file a class does not describe;
+  repaired with. It sits in the tool, keyed by the class the registry states;
 - the **saga** merges a node, compensates, checks, and moves on.
 
-A node is a name, a list of paths, a `gate` and its children. A path is a file or a folder, and a folder covers its
-subtree. A node with no paths of its own is legal: it holds children only, and it is where files that merit no stage
+A node is a name, a list of paths, a `gate` and its children. A path is a file; the structure groups the files under
+a project folder into that project's node. A node with no paths of its own is legal: it holds children only, and it is where files that merit no stage
 of their own land between two large ones.
 
 ### The saga
@@ -38,26 +39,25 @@ of their own land between two large ones.
 The run is a state machine over nodes, not a loop over a list.
 
 ```
-[Pending]
+[the journal is created in Merging]
    │
    ▼
-[Merging] ──(conflict)──► [Conflicted] ──(--continue: resolved)─────┐
-   │                            │                                   │
- (clean)              (--continue: files still unmerged)            │
-   │                            │                                   │
-   ▼                            ▼                                   │
-[Adapting] ◄────────────────────┴───────────────────────────────────┘
+[Merging] ──(conflict)──► [Conflicted] ──(the merge committed)─────┐
+   │                                                               │
+ (clean)                                                           │
+   │                                                               │
+   ▼                                                               │
+[Adapting] ◄───────────────────────────────────────────────────────┘
    │  the node's strategy: versions into the central file for shared,
    │  project references for a service node
    ▼
-[Checking] ◄──────────────────(--continue)──────────────── [PausedOnGate]
-   │  gate: a node holding a file the registry gates is built; no such file, no build
-   ├──(green)──► [Committed]
+[Checking] ◄──────────────────(a run after a pause)─────── [PausedOnGate]
+   │  gate: a node holding a file the registry gates is built, and the last node always
+   │  the inferred repairs run inside this state - apply, build, commit, next - and the
+   │  journal stays in Checking for all of them
+   ├──(green)──► [Committed] ──(the next node)──► [Merging]
    │
-   └──(red)──► [CompensatingInferred] ──(did not help)──► [Advising]
-                     │
-                 (helped)
-                     └──► back to [Checking]
+   └──(red)──► [Advising] ──► [PausedOnGate]
 ```
 
 `Adapting` runs on every node, green or red: it applies what the version change is known to require - a `using`
@@ -65,15 +65,25 @@ rewritten by the map of moved types, a version moved into the central file, a re
 implies. It used to be called `CompensatingKnown`, which was wrong: compensating answers a failure, and this answers
 the version.
 
-`Adapting`, `Checking` and `CompensatingInferred` ask the node's strategy; the saga knows neither `.csproj` nor
-`Directory.Packages.props`. That is what keeps `switch (node.Name)` out of the engine.
+`Adapting` and `Checking` ask the node's strategy; the saga knows neither `.csproj` nor `Directory.Packages.props`.
+That is what keeps `switch (node.Name)` out of the engine.
 
-A transition is allowed by its state alone. `Committed` is reachable from `Checking` only on green. `PausedOnGate`
-leaves only through `--continue`, which re-enters `Checking` without a merge. `Conflicted` leaves only through
-`--continue` too: with the conflicts resolved and the merge commit in place it goes to `Adapting`, and with files
-still unmerged it merges only the rest, without regenerating what is already merged. A conflict is entered from
-whatever state the run holds when the merge stops - a merge that stops after the run moved to `Adapting` still
-stops there. The one state it is never entered from is `PausedOnGate`: a run is never paused and in conflict at
+The queue of inferred repairs runs inside the check of one node - apply, build, commit, next - so the node stands in
+`Checking` for all of it, and the journal never holds a state for a repair. `RunState.CompensatingInferred` is reserved
+in the type and enters no transition and no plan file: a reader looking for it in a journal will not find it.
+
+A node is checked before the next one starts when the registry gates a file it holds; the node that finishes the
+upgrade is checked whatever its files say - a break found there is a break found while the upgrade is still in a
+person's hands, not after every part is behind them. `--no-build` is the way out when a person wants the speed.
+
+A transition is allowed by its state alone. `Committed` is reachable from `Checking` when the check passed, or when no
+check was assigned to the node - and `--no-build` takes a paused node the same way, without checking it. Both states
+that leave the machine are left by `dotskit upgrade` itself: `--continue` is accepted as the flag that says so, and
+a plain run on a solution with an upgrade in progress does the same, since the run reads that progress from the
+manifest. A paused node re-enters `Checking`; a merge left in conflict re-enters `Adapting` once its files are merged
+and the merge committed - while files stay unmerged, any run refuses, since git holds a merge open. A conflict is
+entered from whatever state the run holds when the merge stops - a merge that stops after the run moved to `Adapting`
+still stops there. The one state it is never entered from is `PausedOnGate`: a run is never paused and in conflict at
 once, since one state holds both.
 
 ### shared is the first node among equals
@@ -81,8 +91,9 @@ once, since one state holds both.
 `shared` holds `Directory.Build.props` and `Directory.Packages.props`. A project cannot restore while those are
 behind: a new `.csproj` asks for a version the central file has not declared yet. So `shared` is not the root of the
 tree - a root would either collapse the plan into one node with one check at the end or blur what its `gate` closes -
-but the first node of the order, and `Wire()` gives every root project node an implicit edge from it. `shared` is
-merged, adapted, checked (`restore` and a build) and committed before any project node starts.
+but the first node of the order: the derivation puts it ahead of every other part, so every project node stands
+after it without an edge of its own. `shared` is merged, adapted, checked (a build) and committed before any project
+node starts.
 
 The journal is the manifest plus the plan file, `.dotskit/plans/<branch>.<hash4>.json` beside it: the branch slugged
 for the file name with four hex of its hash against a slug collision, so every branch of the solution keeps its own
@@ -124,18 +135,21 @@ project goes before the projects that reference it, so a type that moved between
 before it leaves its source. Where the graph leaves two projects unordered, the order is by path - stable, so two
 runs on the same inputs give the same plan.
 
-A solution file states a coarser level over the projects it lists, and the project order refines it.
+A solution file is no part of its own: the tool writes it by `dotnet sln`, and the projects it lists are what
+changes, each in its part. So it carries no order of its own - the reference graph is the only order there is.
 
 A path the structure does not place - `src/Directory.Packages.props`, a file under `src/package-versions` - takes the
 place its class gives it: `composable` in `shared`, which is the first node, because everything below depends on it.
-A file that merits no stage of its own is absorbed into the nearest node, and a file that belongs between two large
-ones lands in a node that holds no paths of its own - `deploy`, `.github`, `scripts` and `tests` between `shared` and
-the projects.
+A file that merits no stage of its own goes with the shared node, and so does a file that belongs between two large
+ones: `deploy`, `.github`, `scripts` and `tests` are no node of their own. A node with no paths of its own does exist -
+a service every file of which sits inside its projects.
 
 A path neither the structure nor the registry places stops the run, with the path in the message, before any file is
 written.
 
-Coverage is checked here: the stages together hold every changed path.
+Every changed path is placed here, before any file is written - by the structure or the registry - and a path
+neither places stops the run with its name in the message. The nodes are built from the files of the solution and of
+the target's output alike, so a file either of them holds is never left unplaced.
 
 The plan is then written down, outside the manifest, and every later run of the same upgrade reads it instead of
 deriving again. A file that appears after the first run, a registry that changes, or a tree a person edited between
@@ -143,11 +157,11 @@ stages therefore cannot move a path to another stage or change the order.
 
 Combinations:
 
-- a stage with no registry file in it: the ordinary merge, and the build decides;
+- a stage with no registry file in it: the ordinary merge; it is merged and committed without a build, and a break it brings is named by the next stage that is gated, or by the last one, which is always checked;
 - a stage with several registry files: they merge together, and the check that follows covers all of them; the output
   names them when the build fails;
-- an `atomic` file in a stage: it is never merged line by line, and a mismatch stops the stage;
-- a stage whose every path is deleted by the template: it is skipped, nothing to merge.
+- a file of an `atomic` class: the tool states no merge of its own for it, only that no repair is offered - the cautious reading of a class the tool knows nothing about;
+- a stage whose every path the template deleted: its merge deletes them, and the stage closes as any other does.
 
 ## Phase 2: the loop
 
@@ -176,9 +190,9 @@ wrong: a name declared in two projects, a type reached through a generated file,
 cycle.
 
 Each such repair is offered with the inference named, and lands as a commit of its own. A stage may hold several
-registry files, and one build may report failures of several kinds, so several repairs may apply. They run one after
-another, the most certain first, each followed by a build: what helped is known, and the last one reverts alone. Where
-one failure fits two repairs, the exact one goes first and the inferred one only runs if the build is still red.
+registry files, and one build may report failures of several kinds, so several repairs may apply. The repairs one build
+yields are applied together, one commit per round, and a build follows each round: a revert of the round leaves the
+rounds before it in place.
 
 A partial repair is a result: a build that goes from hundreds of errors to a dozen is kept, and the remainder is
 named.

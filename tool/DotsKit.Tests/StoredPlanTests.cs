@@ -159,6 +159,55 @@ internal sealed class StoredPlanTests
         StoredPlan.Load(root).ShouldBeNull();
     }
 
+    /// <summary>
+    /// A process killed inside the machine leaves the journal where it stood. The journal is a fact of the run that
+    /// died, not a verdict on the next one: a state on this very node reads as the work this run does again, so the
+    /// entry of a state into itself is no transition - and the run carries on instead of being walled in.
+    /// </summary>
+    [TestCase(RunState.Merging)]
+    [TestCase(RunState.Adapting)]
+    [TestCase(RunState.Checking)]
+    public void AJournalLeftInsideTheMachine_TheSameNode_IsNoTransition(RunState state)
+    {
+        var root = Root();
+        StoredPlan.Of([new("shared", [], [])], "3.0.0").At(RunState.Merging, "shared").Write(root);
+        StoredPlan.Load(root)!.At(state, "shared").Write(root);
+
+        var left = StoredPlan.Load(root)!;
+
+        left.State.ShouldBe(state);
+        left.Node.ShouldBe("shared");
+        // The same state on the same node is where the run died, and it is where the run resumes.
+        left.At(state, "shared").State.ShouldBe(state);
+    }
+
+    /// <summary>
+    /// A linked worktree has a .git file naming a gitdir of its own, under the main repository's .git/worktrees/. git
+    /// reads the exclude of the repository it shares - the one the worktree's commondir names - and never the one in
+    /// the worktree's own folder: a plan kept out by the wrong file would show in the tree as untracked.
+    /// </summary>
+    [Test]
+    public void ALinkedWorktree_KeepsItsPlanOutByTheSharedExclude()
+    {
+        var main = Folders.NewTemp("worktree-main");
+        var common = Path.Combine(main, ".git");
+        var own = Path.Combine(common, "worktrees", "linked");
+        Directory.CreateDirectory(Path.Combine(common, "info"));
+        Directory.CreateDirectory(own);
+        File.WriteAllText(Path.Combine(own, "commondir"), "../..");
+        var root = Path.Combine(main, "linked");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, ".git"), "gitdir: " + own.Replace('\\', '/'));
+        // A linked worktree names its branch in its own HEAD; the exclude it must use is the shared one.
+        File.WriteAllText(Path.Combine(own, "HEAD"), "ref: refs/heads/feat");
+
+        StoredPlan.Of([new("shared", [], [])], "3.0.0").Write(root);
+
+        // The rule stands in the shared exclude, and no file of the worktree's own gitdir was written beside it.
+        File.Exists(Path.Combine(common, "info", "exclude")).ShouldBeTrue("the shared exclude takes the rule");
+        File.Exists(Path.Combine(own, "info", "exclude")).ShouldBeFalse("the worktree's own gitdir is no place for it");
+    }
+
     /// <summary>A detached HEAD has no branch, so no plan file: the run derives its plan every time.</summary>
     [Test]
     public void ADetachedHead_HasNoPlanFile()

@@ -96,9 +96,9 @@ plan, naming the resolver and the pair.
 
 ### The plan is validated before the first merge
 
-Every stage is built, ordered and checked in memory before a single file is written: coverage of the whole diff, the
-axioms, the absence of a cycle, and a resolver for every rule that asks for one. Nothing is discovered halfway
-through a merge that could have been known at the start.
+Every stage is built, ordered and checked in memory before a single file is written: a path neither the structure nor
+the registry places stops the run with its name, the axioms hold, the graph has no cycle, and every rule that asks for
+a resolver has one. Nothing is discovered halfway through a merge that could have been known at the start.
 
 ### The registry says what a file is, in the step 3.0 takes
 
@@ -134,7 +134,7 @@ the class does not describe, as `.csproj`:
 | Class | How it cuts the solution into nodes | What may be done when it breaks |
 |---|---|---|
 | `composable` | acts on every project below it: the first stage | an exact repair where determinable, a question where not |
-| `structural-aggregator` | states the build graph: orders the stage it is in | the structural command, `dotnet sln` |
+| `structural-aggregator` | states the build graph a stage runs: the tool writes it, the projects it lists merge in parts of their own | the structural command, `dotnet sln` |
 | `cascading` | no cut of its own; breaks no build | nothing: the conflict is a person's |
 | `mergeable` | a file of its own | nothing |
 | `atomic` | no cut, no line-by-line merge | a stop, never a repair |
@@ -149,7 +149,7 @@ Every changed path belongs to a stage, and the structure decides which:
 
 - a path in a project - the project's files are one stage, and the `<ProjectReference>` graph orders projects - a
   project before the projects it references;
-- a solution file states a coarser level over the projects it lists;
+- a solution file is no part of the order: the tool writes it, the projects it lists change in their own parts;
 - a file the structure does not place - `src/Directory.Packages.props`, a file of `src/package-versions` - takes
   the place its class gives: `composable` in the first stage, because everything below depends on it;
 - a path neither the structure nor the registry places stops the run, named, before anything is merged.
@@ -169,9 +169,10 @@ from it. A project cannot restore while `Directory.Packages.props` and `Director
 `.csproj` asks for a version the central file has not declared yet.
 
 The run is a state machine over the nodes, not a loop over a list. `Merging` → `Adapting` → `Checking`, and out of
-`Checking` either `Committed` on green or `CompensatingInferred` on red, then `Advising`. Two states leave the
-machine and are re-entered from the journal: `PausedOnGate` and `Conflicted`, the first only through `--continue`
-into `Checking`, the second only through `--continue` into `Adapting` once the conflicts are resolved.
+`Checking` either `Committed` on green or `Advising` on red - the inferred repairs run inside the check, so the
+journal never holds a state for one. Two states leave the machine and are re-entered from the journal: `PausedOnGate`
+into `Checking` and `Conflicted` into `Adapting` once the conflicts are resolved. A run with an upgrade in progress
+resumes on its own, reading the progress from the manifest; `--continue` is the flag that says so.
 
 1. **Merge** the node into the tree.
 2. **Adapt to the version.** On every node, green or red: the repairs the template's own move of a type determines

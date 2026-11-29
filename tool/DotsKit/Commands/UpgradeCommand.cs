@@ -402,7 +402,16 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         }
         else if (!resumed)
         {
-            entering?.At(RunState.Merging, part, mayEnterFromOutside: true).Write(root);
+            // A run that died inside the machine on this very node - a kill during the merge, the adaptation, the check,
+            // or the advice before the pause was written - left the journal where it stood. The entry of a state into
+            // itself is no transition, and what the state names is what this run does again: the journal is not moved,
+            // and the run carries on. PausedOnGate is no part of this: a pause is read from the manifest and resumed.
+            var stands = entering is { Node: { } same } && string.Equals(same, part, StringComparison.Ordinal)
+                && entering.State is RunState.Merging or RunState.Adapting or RunState.Checking or RunState.Advising;
+            if (!stands)
+            {
+                entering?.At(RunState.Merging, part, mayEnterFromOutside: true).Write(root);
+            }
         }
         var code = await execution.RunAsync(step, options, start, ct);
         if (code == ExitCode.Conflicts)

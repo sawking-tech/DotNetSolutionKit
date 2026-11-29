@@ -343,7 +343,10 @@ whose team change is using lines alone does not run on a protected file either; 
 No other file changes its behaviour: `--force` takes the template's side everywhere else, as it always did.
 
 An upgrade goes a part at a time, and every changed path belongs to a part. The shape of the tree names most of
-them: a service folder, a project of `src/common`, `src/capabilities`, and the solution file. A path the tree does
+them: a project is a part, named by its folder from the root (`common/ST.Demo.Common`, `framework/ST.Demo.Framework.Auth`,
+`capabilities/<the capability>`), a service folder is one part holding its projects, and files beside the projects of
+a folder - `src/Directory.Packages.props` among them - go with that folder. A folder the template adds is read the
+same way, with no list of names anywhere. A path the tree does
 not place - `src/Directory.Packages.props`, a file of `src/package-versions` - belongs to the shared part only
 when the registry names it. A path neither the tree nor the registry places stops the run, with the path in the
 message: the engine will not merge a file whose reach it cannot state, and the entry that would let it go is a
