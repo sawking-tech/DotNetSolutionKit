@@ -23,14 +23,16 @@ internal sealed class TemplateVersionsTests
         TemplateVersions.PackageIdOf(version).ShouldBe(package);
 
     /// <summary>
-    /// The last minor of the major before the tool's crosses into it: a 2.9 solution goes to 3.0 in one upgrade, as the
-    /// upgrading page promises, and 2.8 does not - it steps to 2.9 first.
+    /// The tool takes any earlier version: a 1.0.0 solution goes over as well as a 2.9.2 one. The one-pass
+    /// guarantee is about 2.9.x - the version the tests and the release notes prove - not a gate on the rest.
     /// </summary>
+    [TestCase("1.0.0", "3.0.0-rc", true)]
+    [TestCase("2.0.0", "3.0.0-rc", true)]
+    [TestCase("2.8.0", "3.0.0", true)]
     [TestCase("2.9.0", "3.0.0-rc", true)]
     [TestCase("2.9.2", "3.0.0", true)]
-    [TestCase("2.8.0", "3.0.0", false)]
     [TestCase("2.9.0", "2.9.2", true)]
-    public void ASolutionOfTheLastMinorBeforeTheToolsMajor_CrossesIntoIt(string from, string tool, bool allowed) =>
+    public void ASolutionOfAnyEarlierVersion_IsTaken(string from, string tool, bool allowed) =>
         (TemplateVersions.WhyNotUpgraded(from, tool, onSources: false) is null).ShouldBe(allowed);
 
     [TestCase("2.9.1", "outbox", null)]

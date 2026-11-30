@@ -11,10 +11,9 @@ The template is versioned with git tags, by semantic versioning.
 From 2.9 `dotskit upgrade` brings a solution of a 2.x release to the current one, and git keeps the team's
 changes where they merge with the template's; the rest are conflicts to resolve. First `dotskit init
 --template-version` with the release the solution was made by (`dotskit init` alone names the closest one), then
-`dotskit upgrade`, a part at a time, the run stopping at conflicts. Inside one major version that goes from the first release of the major to any
-later one; `--to` stops at a release between, for a team that wants to build and test the solution there first
-([above](#the-course-of-an-upgrade)). A solution
-of v1 is brought to `v2.0.0` by hand first, [below](#a-solution-of-v1). The sections below are the same changes
+`dotskit upgrade`, a part at a time, the run stopping at conflicts. Inside one major version that goes from the
+first release of the major to any later one; `--to` stops at a release between, for a team that wants to build
+and test the solution there first ([above](#the-course-of-an-upgrade)). The sections below are the same changes
 by hand.
 
 What each version brings, from `v2.1.0` on, is in [version.json](../../version.json) and on the
@@ -43,12 +42,13 @@ What an upgrade does, from the plain to what a team would otherwise do by hand:
 | **The usings and the namespaces of moved types** | a type the template moved to another project or namespace is followed into the team's own code: its `using` is replaced, its full name gets the new namespace, and the project gets the reference - 419 such edits on one real solution, none of them by hand |
 | **The references and the versions** | the references between the template's projects, the package versions of central package management and the projects of `All.sln` are brought to what the new version has |
 
-What is checked. A solution nobody has changed - the template's own output - goes from any release of a major
-version to any later one with no conflicts and no errors: on a clean solution of `2.0` taken to the current
-version, straight in 12 runs and with a stop at `2.7.0` in 23, every part merged clean, the solution builds and
-its tests pass. On a solution a team has been changing for months the template's side merges the same way, and
-what the team changed in the same lines is a conflict for the team - the tool never guesses there: whoever
-resolves a conflict answers for the file. The IDE shows the team's
+What is guaranteed. A solution nobody has changed - the template's own output - goes from any release of a
+major version to any later one, including the first release of the next one, with no conflicts and no errors:
+on a clean solution of `2.0` taken to the current version, straight in 12 runs and with a stop at `2.7.0` in 23,
+every part merged clean, the solution builds and its tests pass. And a solution the team has changed merges
+without regression in what the team never touched: every file the team did not edit comes out exactly the
+template's new version; a file both sides changed is a conflict for the team - the tool never guesses there:
+whoever resolves a conflict answers for the file. The IDE shows the team's
 lines, the template's and the base from the index, and taking both changes is one click; `--conflict-style
 zdiff3` marks each conflict with its base in the file, as zdiff3 writes it.
 
@@ -122,17 +122,16 @@ Supported upgrades:
 
 | From | To | Supported |
 |---|---|---|
-| any release of a major | any later release of that major | yes, in one `dotskit upgrade` |
-| the last release of a major | the first release of the next major | yes: 2.9 to 3.0, 3.x to 4.0 |
-| a release in the middle of a major | the next major | through the last release of its own major first: 2.3 to 2.9, then to 3.0 |
-| a major | the one after the next | no: 2.9 reaches 3.x, not 4.x - go major by major |
+| any release of a major | any later release of that major | yes, in one `dotskit upgrade` - guaranteed |
+| an older major, not the last minor of it | the tool's version | taken: a part at a time, but no clean-run guarantee - releases between may have moved types across projects, and the classes of those moves are the team's to finish |
+| the last release of a major | the first release of the next major | yes, in one `dotskit upgrade` - guaranteed |
+| a major | the one after the next | no: 3.x reaches 4.x, not 5.x - go major by major |
 
-dotskit X.y upgrades a solution of every minor of X and of the last minor of X-1. From an older major the tool names the steps: the tool of the solution's
-own major, `dotskit upgrade`, then the next major, and so on. A solution newer than the tool is refused with
-the command that updates the tool. Where a version comes from does not change any of this: the tool takes it
-from the package on nuget.org, which carries the template from 2.6.1, and anything earlier from the archive of
-its tag on GitHub, so a solution of any 2.x release is upgraded the same way. The tools of 2.x also take 1.0.0,
-the only release of 1.x, which differs from 2.0.0 in most files ([a solution of v1](#a-solution-of-v1)).
+`dotskit` takes a solution of any earlier release and leads it to its own version a part at a time. A
+solution newer than the tool is refused with the command that updates the tool. Where a version comes from
+does not change any of this: the tool takes it from the package on nuget.org, which carries the template
+from 2.6.1, and anything earlier from the archive of its tag on GitHub. 1.0.0, the only release of 1.x,
+differs from 2.0.0 in most files ([a solution of v1](#a-solution-of-v1)).
 
 Inside one major version the template takes a solution of its first release to any later one, so the usual way
 is one `dotskit upgrade` from where the solution stands. `--to 2.x.y` stops at a release between instead, a
@@ -299,9 +298,8 @@ One straight run was made on two SaaS telecom platforms built on this template a
 months, each of them generated by `v1`: the solution was described as `1.0.0` and taken to the current version,
 one straight through `2.0.0`, the other with a stop at `2.7.0`. The whole distance went through, the team's code
 came along, the tool made 419 edits of usings, namespaces and references, and the tests of the services passed
-at the end. This is a record of what the tool did once, not a supported path: `v1` is not supported, and the
-upgrade a team can rely on starts at the first release of a major and at the last minor of the previous one.
-What the run did not do: the architecture `v2` changed is still the team's to change. On one solution the code
+at the end. The tool takes a `v1` solution the same way today. What the run did not do: the architecture `v2`
+changed is still the team's to change. On one solution the code
 of `Common` used `Common.Contracts`, which `v2` reversed, and 42 compiler errors were left for a person - a
 reference back would be a cycle, so the tool refuses to add it and says so.
 
