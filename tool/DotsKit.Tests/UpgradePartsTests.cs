@@ -360,11 +360,10 @@ internal sealed class UpgradePartsTests
     }
 
     [Test]
-    public void ASolutionMajorsBehind_GetsEachMajorsStep_FromItsOwn()
+    public void ASolutionMajorsBehind_IsTaken_NotSentThroughEachMajor()
     {
-        var steps = TemplateVersions.WhyNotUpgraded("2.6.1", "4.0.0", onSources: false)!;
-
-        steps.ShouldContain("--version 2.*, dotskit upgrade; then dotnet tool update -g SawKing.DotsKit.Tool --version 3.*, dotskit upgrade; then dotnet tool update -g SawKing.DotsKit.Tool, dotskit upgrade.");
+        // Any earlier base is taken: the majors between are the tool's to walk, not a person's to install one by one.
+        TemplateVersions.WhyNotUpgraded("2.6.1", "4.0.0", onSources: false).ShouldBeNull();
     }
 
     [Test]

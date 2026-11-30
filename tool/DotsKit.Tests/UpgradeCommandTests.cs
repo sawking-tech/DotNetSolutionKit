@@ -199,12 +199,12 @@ internal sealed class UpgradeCommandTests
     }
 
     [Test]
-    public async Task ASolutionOf1x_IsSentToTheNotes_NotToAToolThatWouldRefuseItAgain()
+    public async Task ASolutionOf1x_IsTaken_NotSentToTheNotes()
     {
-        var refused = await Should.ThrowAsync<InvalidOperationException>(() => new Fakes().RunAsync(Solution("1.4.0")));
+        // Any earlier base is taken: a 1.4.0 solution goes over a part at a time, as 2.9.2 led 1.0.0.
+        var result = await new Fakes().RunAsync(Solution("1.4.0"));
 
-        refused.Message.ShouldContain("docs/getting-started/upgrading.md");
-        refused.Message.ShouldNotContain("dotnet tool update");
+        result.ShouldNotBe(ExitCode.Failed);
     }
 
     [Test]
