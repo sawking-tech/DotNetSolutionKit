@@ -39,12 +39,14 @@ internal enum Compensation
 /// </summary>
 /// <param name="Split">How the file cuts the solution into stages.</param>
 /// <param name="Compensation">What the tool may do when the file is left broken.</param>
-internal sealed record FileStrategy(Split Split, Compensation Compensation)
+/// <param name="Name">The strategy's name, the word a report and a question address it by.</param>
+/// <param name="Offer">What the strategy proposes to do about a break, one sentence for the person it asks.</param>
+internal sealed record FileStrategy(Split Split, Compensation Compensation, string Name, string Offer)
 {
     /// <summary>
-    /// The compensation of a node (ADR-010): the strictest of the strategies of the registry files it holds. A repair
-    /// (Exact or Heuristic) outweighs a stub (None or Never); between two repairs the exact one is the node's. Null
-    /// when the node holds no registry file - an ordinary node, where the build decides and the inference still runs.
+    /// The compensation of a node (ADR-010): the strictest of the strategies of the registry files it holds. An exact
+    /// repair outweighs a stub (None or Never); null when the node holds no registry file - an ordinary node, where the
+    /// build decides and the inference still runs.
     /// </summary>
     public static Compensation? OfNode(IEnumerable<ProtectedFile> entries)
     {
@@ -52,7 +54,7 @@ internal sealed record FileStrategy(Split Split, Compensation Compensation)
         foreach (var entry in entries)
         {
             var compensation = Of(entry.Class).Compensation;
-            found = found is null || (found is Compensation.None or Compensation.Never && compensation is Compensation.Exact or Compensation.Heuristic)
+            found = found is null || (found is Compensation.None or Compensation.Never && compensation is Compensation.Exact)
                 ? compensation
                 : found;
         }
@@ -68,16 +70,22 @@ internal sealed record FileStrategy(Split Split, Compensation Compensation)
     {
         // A build import or a central file of package versions acts on every project below it, and moving a version into
         // the central file is determinable from the two texts; a version that differs is not, and is asked about.
-        FileClass.Composable => new(Split.Whole, Compensation.Exact),
+        FileClass.Composable => new(Split.Whole, Compensation.Exact, "central-version",
+            "move the version the team's project declares into the central file, and take the template's line"),
         // A solution file states the graph, which orders the projects of a stage; dotnet sln writes it, never a merge.
-        FileClass.StructuralAggregator => new(Split.Graph, Compensation.Exact),
+        FileClass.StructuralAggregator => new(Split.Graph, Compensation.Exact, "solution-graph",
+            "write the solution file by the projects the stage lists, dotnet sln does that"),
         // A cascade reaches every file of a folder, but its merge breaks no build: the stages are cut by the projects.
-        FileClass.Cascading => new(Split.None, Compensation.None),
+        FileClass.Cascading => new(Split.None, Compensation.None, "person-resolves",
+            "leave the conflict to a person: the file breaks no build, the merge cannot settle it alone"),
         // A file of its own: its content merges by line, and a conflict is a person's to settle.
-        FileClass.Mergeable => new(Split.None, Compensation.None),
+        FileClass.Mergeable => new(Split.None, Compensation.None, "person-resolves",
+            "leave the conflict to a person: a line-merged file settles by their own reading"),
         // Taken whole or not at all: no merge, no repair, a stop on the mismatch.
-        FileClass.Atomic => new(Split.None, Compensation.Never),
+        FileClass.Atomic => new(Split.None, Compensation.Never, "whole-or-stop",
+            "stop the run: the file is taken whole or not at all, and no repair of it is offered"),
         // A hub the template never shipped: no cut of its own, and no inference - only the reason it blocks the merge.
-        _ => new(Split.None, Compensation.None),
+        _ => new(Split.None, Compensation.None, "unknown-file",
+            "leave the file to a person: the tool has no reading of what it is"),
     };
 }

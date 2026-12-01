@@ -49,6 +49,12 @@ internal sealed partial class TypeIndex
     /// <summary>Every home of a type of this name: none when the template has no such type, more when the name is taken twice.</summary>
     public IReadOnlyList<TypeHome> Find(string name) => byName.TryGetValue(name, out var homes) ? homes : [];
 
+    /// <summary>The projects a namespace is declared in, each with one of its types: a namespace a build cannot
+    /// see is answered by the project that declares it, the same way a type not found is (ADR-010, the inferred
+    /// compensation). None when no source of the solution declares it - a namespace of a package.</summary>
+    public IReadOnlyList<TypeHome> Namespace(string name) => byName.Values
+        .SelectMany(homes => homes).Where(h => string.Equals(h.Namespace, name, StringComparison.Ordinal)).Distinct().ToList();
+
     public IEnumerable<TypeHome> All => byName.Values.SelectMany(h => h);
 
     private static IEnumerable<TypeHome> TypesOf(string project, string text)

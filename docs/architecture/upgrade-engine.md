@@ -188,10 +188,17 @@ destination or it names none, and on none the file is left alone. Nothing here a
 
 **2c. Check.** Build `All.sln` - the one solution that holds every project of the tree.
 
-**2d. Compensate what is inferred.** A build error names a type, not the project that declares it. The repair is
-inferred from the index of types, which knows where each public type of the target lives, and the inference may be
-wrong: a name declared in two projects, a type reached through a generated file, a reference that would close a
-cycle.
+**2d. Compensate what is inferred.** A build error names a type, not the project that declares it. Two repairs read
+from that name. Where the template moved the type, the map of moves answers: the using goes to the namespace the type
+lives in now, and the project takes the reference of its new home - determined, not inferred. Where nothing moved -
+a solution whose sight of the shared code was cut by a flag like `DisableTransitiveProjectReferences` - the index of
+the solution's own types answers: the one project that declares the name is its home, and the repair is that
+reference and the using beside it.
+
+The inferred repair may be wrong: a name declared in two projects, a type reached through a generated file, a
+reference that would close a cycle. A name with two homes and a wiring that closes a cycle are dropped before the
+question, so what a person is asked about is one reference per project, not one per error, and never a wiring that
+makes two projects depend on each other. The question names its inference.
 
 Each such repair is offered with the inference named, and lands as a commit of its own. A stage may hold several
 registry files, and one build may report failures of several kinds, so several repairs may apply. The repairs one build

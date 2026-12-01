@@ -1,0 +1,124 @@
+namespace DotsKit.Solutions;
+
+/// <summary>
+/// The repair of a type the build cannot see although nothing moved (ADR-010, the inferred compensation): a project
+/// that lost the transitive sight of a type names it by CS0246, CS0012 or a namespace by CS0234, and the index of the
+/// solution's own sources answers where it lives. The repair is a reference of the project to the home, a using added
+/// beside it, and it may be wrong: the name can live in two projects, or the reference would close a cycle - so it
+/// runs under <c>Agree</c>, with the inference named, and every candidate that closes a cycle is dropped before the
+/// question, not offered for a person to weed out.
+/// </summary>
+internal static class MissingReferenceRepairs
+{
+    private const string NamespaceCode = "CS0234";
+    private const string TypeCode = "CS0246";
+    private const string AssemblyCode = "CS0012";
+
+    /// <summary>
+    /// The repairs of every error the build wrote about a type nothing moved: the names grouped first, so one type
+    /// named by a hundred errors of a project asks one question, not a hundred. A name the TypeMap followed went
+    /// somewhere - that is <see cref="ReferenceRepairs"/>' case, not this one. A name with no home in the solution,
+    /// a package's or a generated type, says nothing the index could answer. A namespace the build cannot see is
+    /// answered by the project that declares it: the home is any type of it, one reference carries the whole namespace.
+    /// </summary>
+    /// <param name="errors">The build's errors, as <see cref="BuildErrors.Parse"/> gives them.</param>
+    /// <param name="map">The types the template moved: a name here is another strategy's case.</param>
+    /// <param name="index">The homes of the solution's own types.</param>
+    /// <param name="graph">The parts each part references, as <see cref="PartReferences.Read"/> gives them.</param>
+    /// <param name="root">The solution's root.</param>
+    public static IReadOnlyList<Repair> Of(IReadOnlyList<BuildError> errors, TypeMap map, TypeIndex index,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> graph, string root)
+    {
+        var moved = map.Moves.Select(m => m.To.Name).ToHashSet(StringComparer.Ordinal);
+        var typeRepairs = errors
+            .Where(e => e.Code is TypeCode or AssemblyCode)
+            .Select(e => (Error: e, Name: FirstQuoted(e.Message)))
+            .Where(e => e.Name is { } && !moved.Contains(e.Name))
+            .Select(e => (e.Error, e.Name, Homes: index.Find(e.Name!).Where(h => h.Project != e.Error.Project).Distinct().ToList()))
+            .Where(e => e.Homes.Count == 1)
+            .GroupBy(e => e.Error.Project + '|' + e.Homes[0].Project, StringComparer.Ordinal)
+            .SelectMany(g => g.Select(e => Repairs(e.Error, e.Error.File, e.Homes[0], graph, root)).SelectMany(r => r));
+        // A namespace a build cannot see: the message names the missing piece and the namespace it was looked
+        // in, so the namespace the home declares is the second one joined by the first: ST.Demo.Common + Contracts.
+        var namespaceRepairs = errors
+            .Where(e => e.Code == NamespaceCode)
+            .Select(e => (Error: e, Namespace: MissingNamespace(e.Message)))
+            .Where(e => e.Namespace is { })
+            .Select(e => (e.Error, Homes: index.Namespace(e.Namespace!).Where(h => h.Project != e.Error.Project).Distinct().ToList()))
+            .Where(e => e.Homes.Count == 1)
+            .GroupBy(e => e.Error.Project + '|' + e.Homes[0].Project, StringComparer.Ordinal)
+            .SelectMany(g => g.Select(e => Repairs(e.Error, e.Error.File, e.Homes[0], graph, root)).SelectMany(r => r));
+        return [.. typeRepairs.Concat(namespaceRepairs).Distinct()];
+    }
+
+    /// <summary>The reference the project needs, and the using the file needs of the namespace the type lives in.</summary>
+    private static IEnumerable<Repair> Repairs(BuildError error, string file, TypeHome home,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> graph, string root)
+    {
+        // The cycle check runs on parts, the units the upgrade orders: a reference the order of the upgrade could
+        // not carry is a cycle, whatever the folders name the folders. Both sides go in one form, relative to the
+        // root: the home the index names is relative already, the project of the error is made relative the same way.
+        var consumer = Relative(root, error.Project);
+        var homeRelative = RootedRelative(home.Project);
+        if (ClosesACycle(consumer, homeRelative, graph))
+        {
+            return [];
+        }
+
+        return [new AddReference(Path.GetFullPath(error.Project), Path.GetFullPath(Path.Combine(root, homeRelative))),
+            new AddUsing(file, home.Namespace)];
+    }
+
+    /// <summary>The home's path in the form the index and the graph hold: relative to the root with forward slashes,
+    /// whatever separator the caller wrote it with.</summary>
+    private static string RootedRelative(string homeProject) =>
+        homeProject.Replace('\\', '/');
+
+    /// <summary>Whether adding <paramref name="uses"/> to <paramref name="part"/> would close a cycle in the graph.</summary>
+    private static bool ClosesACycle(string part, string uses, IReadOnlyDictionary<string, IReadOnlySet<string>> graph)
+    {
+        if (part == uses)
+        {
+            return true;
+        }
+
+        var reach = new HashSet<string>(StringComparer.Ordinal) { uses };
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var (holder, referenced) in graph)
+            {
+                if (reach.Contains(holder) && referenced.Any(reach.Add))
+                {
+                    grew = true;
+                }
+            }
+        }
+
+        return reach.Contains(part);
+    }
+
+    /// <summary>The first name the message names in quotes: the type a code of a missing type speaks of.</summary>
+    private static string? FirstQuoted(string message)
+    {
+        var at = message.IndexOf('"');
+        var end = at < 0 ? -1 : message.IndexOf('"', at + 1);
+        return at < 0 || end < 0 ? null : message[(at + 1)..end];
+    }
+
+    /// <summary>The namespace a CS0234 speaks of: the first quoted name is the piece it misses, the second is
+    /// where it was looked in. The message is locale-independent here: both names are quoted, whatever the words
+    /// between them, and the missing one joins under the looked-in one, as any MSBuild writes this pair.</summary>
+    private static string? MissingNamespace(string message)
+    {
+        var first = message.IndexOf('"');
+        var second = first < 0 ? -1 : message.IndexOf('"', first + 1);
+        var third = second < 0 ? -1 : message.IndexOf('"', second + 1);
+        var fourth = third < 0 ? -1 : message.IndexOf('"', third + 1);
+        return first < 0 || second < 0 || third < 0 || fourth < 0
+            ? null
+            : message[(third + 1)..fourth] + '.' + message[(first + 1)..second];
+    }
+
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+}

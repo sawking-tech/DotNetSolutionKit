@@ -94,6 +94,14 @@ solution stays with it by one habit — `dotskit upgrade` after each release: th
 solution the team has not touched in the template's files upgrades without a single conflict. A solution
 left behind upgrades the same way, from any release since 2.0.0 in one leap.
 
+From 3.0 the upgrade goes by its own engine ([ADR-010](https://dotskit.sawking.tech/docs.html#adr-010)):
+the route is derived from the two template outputs and a registry the team answers, the plan is written
+beside the manifest before anything is merged, and a run the machine died in resumes where it stood - a
+later run never merges a node the run already merged. Where a build fails on a reference the template's
+change took away, the tool finds where the type lives in the solution and offers to wire it back, one
+question per project, and every wiring that would make two projects depend on each other is dropped
+before the question.
+
 ## Follow and support
 
 Follow where the template goes: [the roadmap](https://github.com/sawking-tech/DotNetSolutionKit/blob/dev/docs/roadmap.md).

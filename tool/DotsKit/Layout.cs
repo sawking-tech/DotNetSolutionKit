@@ -10,6 +10,7 @@ internal static class Layout
     public const string SolutionPattern = "*.All.sln";
     public const string SolutionSuffix = ".All.sln";
     public const string ManifestPath = ".dotskit/manifest.json";
+    public const string VersionJson = "version.json";
 
     /// <summary>
     /// The folder of the plan files of upgrades in progress (ADR-010): <c>.dotskit/plans/&lt;branch&gt;.&lt;hash4&gt;.json</c>

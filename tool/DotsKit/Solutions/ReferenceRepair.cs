@@ -112,7 +112,10 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
             // through a link or added by the team from elsewhere, is not the solution's to repair. A file of a part
             // not merged yet is repaired too: an error of it means the type's new home is merged already, and the
             // merge of its own part brings both sides in line with the repair.
-            var repairs = ReferenceRepairs.Decide(BuildErrors.Parse(build.Output), map, root, TextOf)
+            var parsed = BuildErrors.Parse(build.Output);
+            var repairs = ReferenceRepairs.Decide(parsed, map, root, TextOf)
+                .Concat(MissingReferenceRepairs.Of(parsed, map, TypeIndex.Read(root),
+                    PartReferences.Read(root, Folders.RelativeFiles(root)), root))
                 .Where(r => !made.Contains(r) && Folders.IsInside(root, RepairReport.FileOf(r)) && !HeldFiles.Holds(root, held, RepairReport.FileOf(r)))
                 .ToList();
             if (repairs.Count == 0)
