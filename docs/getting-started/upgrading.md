@@ -335,7 +335,7 @@ reference back would be a cycle, so the tool refuses to add it and says so.
   `-M false` is gone with `-M`: it was `--Solution` since 2.8, and the manifest keeps it as the template
   wrote it. `dotskit` itself takes either case (`--Storage` and `--storage` are one parameter) and passes
   the template of a version the names that version knows, so an upgrade needs no edit of the manifest.
-- The package of the template is `SawKing.DotsKit.Templates`: `dotnet tool` and `dotnet new install`
+- The package of the template is `SawKing.DotsKit.Template`: `dotnet tool` and `dotnet new install`
   take the new name. The whole 3.x line publishes to both ids, so a tool that still asks for
   `SawKing.DotNetSolutionKit` gets 3.x too; from 4.0 only the new id publishes, and the old one is
   deprecated with a pointer to the new.
