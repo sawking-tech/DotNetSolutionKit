@@ -31,11 +31,11 @@ internal static partial class TemplateVersions
         version == TemplateSource.SourcesVersion || Version.Parse(version.Split('-')[0]).Major >= 3;
 
     /// <summary>
-    /// The template's package on nuget.org: since 3.0 it is SawKing.DotsKit.Templates, in line with the tool's own
+    /// The template's package on nuget.org: since 3.0 it is SawKing.DotsKit.Template, in line with the tool's own
     /// package; a release before it is SawKing.DotNetSolutionKit, which 3.0 also publishes to as a bridge.
     /// </summary>
     public static string PackageIdOf(string version) =>
-        Version.Parse(version.Split('-')[0]).Major >= 3 ? "SawKing.DotsKit.Templates" : "SawKing.DotNetSolutionKit";
+        Version.Parse(version.Split('-')[0]).Major >= 3 ? "SawKing.DotsKit.Template" : "SawKing.DotNetSolutionKit";
 
     /// <summary>
     /// The other id a package may be found under while the bridge lasts: 3.0 publishes to both ids, so a local folder

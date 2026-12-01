@@ -17,8 +17,8 @@ internal sealed class TemplateVersionsTests
     /// <summary>The package the tool installs the template from: the new id since 3.0, the old one before it - the boundary is the major.</summary>
     [TestCase("1.0.0", "SawKing.DotNetSolutionKit")]
     [TestCase("2.9.2", "SawKing.DotNetSolutionKit")]
-    [TestCase("3.0.0-rc", "SawKing.DotsKit.Templates")]
-    [TestCase("3.0.0", "SawKing.DotsKit.Templates")]
+    [TestCase("3.0.0-rc", "SawKing.DotsKit.Template")]
+    [TestCase("3.0.0", "SawKing.DotsKit.Template")]
     public void TheTemplatesPackage_IsNamedByTheVersionsMajor(string version, string package) =>
         TemplateVersions.PackageIdOf(version).ShouldBe(package);
 

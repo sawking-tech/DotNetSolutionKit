@@ -167,12 +167,12 @@ jobs:
           PUBLISH: ${{ steps.what.outputs.publish }}
         run: |
           bash scripts/release-notes.sh "${TAG#v}" plain > "$RUNNER_TEMP/release-notes.txt"
-          dotnet pack DotsKit.Templates.csproj --configuration Release -o package \
+          dotnet pack DotsKit.Template.csproj --configuration Release -o package \
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
           dotnet pack tool/DotsKit --configuration Release -o package \
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
           case "${TAG#v}" in
-            3.*) dotnet pack DotsKit.Templates.csproj --configuration Release -o package \
+            3.*) dotnet pack DotsKit.Template.csproj --configuration Release -o package \
               -p:PackageId=SawKing.DotNetSolutionKit -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt" ;;
           esac
           ls package

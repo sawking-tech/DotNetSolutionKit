@@ -44,7 +44,7 @@ internal sealed class TemplatePackagesTests
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"), "");
 
-        TemplatePackages.PackageOrNuGet(folder, "SawKing.DotsKit.Templates", "3.0.0", TemplateVersions.BridgeIdOf("3.0.0"))
+        TemplatePackages.PackageOrNuGet(folder, "SawKing.DotsKit.Template", "3.0.0", TemplateVersions.BridgeIdOf("3.0.0"))
             .ShouldBe(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"));
     }
 }
