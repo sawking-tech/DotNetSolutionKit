@@ -114,7 +114,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             : StoredPlan.Migrated(
                 registry.Count == 0
                     ? [new PlanNode(UpgradeParts.Shared, [.. solutionFiles.Concat(nextFiles).Order(StringComparer.Ordinal)], []) { Gate = true }]
-                    : UpgradeParts.Nodes(solutionFiles.Concat(nextFiles), knownWide: null,
+                    : UpgradeParts.Nodes(solutionFiles.Concat(nextFiles), knownWide: path => registry.ContainsKey(path),
                         references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf),
                 next.Template, enriched.PausedNode, enriched.InConflictNode);
         // The plan is written here, on the first run of the upgrade, and every later run reads it: the file sits in the
@@ -214,7 +214,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
 
         // Every solution file the plan writes by dotnet sln (ADR-010): one of the structural-aggregator class, merged
         // beside the branch and listed by its projects. All.sln is one of them, not the only one.
-        var solutionFiles = registry.Where(kv => kv.Value.Class == FileClass.StructuralAggregator && Layout.IsSolutionName(kv.Key))
+        var solutionFiles = registry.Where(kv => kv.Value.Class == FileClass.StructuralAggregator && (Layout.IsSolutionName(kv.Key) || kv.Key == Layout.VersionJson))
             .Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
         var membership = SolutionProjects.MembershipOf(root, baseDir!, nextDir!, solutionFiles);
         return new Plan(root, next, [.. changes.Where(c => !solutionFiles.Contains(c.Path))], membership, packages, types,

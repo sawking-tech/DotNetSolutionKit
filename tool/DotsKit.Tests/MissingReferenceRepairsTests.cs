@@ -1,0 +1,117 @@
+using DotsKit.Solutions;
+
+namespace DotsKit.Tests;
+
+/// <summary>
+/// The missing-reference repair (ADR-010, the inferred compensation): a type the build cannot see although nothing
+/// moved - the solution lost its transitive sight of the type - gets its project referenced and the using added, the
+/// home taken from the index of the solution's own types. A name with two homes and a reference that would close a
+/// cycle are not offered: those are a person's to settle.
+/// </summary>
+[TestFixture]
+[Parallelizable(ParallelScope.All)]
+internal sealed class MissingReferenceRepairsTests
+{
+    private const string Root = @"C:\s";
+    private const string CommonProject = @"C:\s\src\common\ST.Demo.Common\ST.Demo.Common.csproj";
+    private const string ContractsProject = @"C:\s\src\common\ST.Demo.Common.Contracts\ST.Demo.Common.Contracts.csproj";
+    private const string OrdersProject = @"C:\s\src\services\ST.Demo.Orders\ST.Demo.Orders.Domain\ST.Demo.Orders.Domain.csproj";
+    private const string OrderFile = @"C:\s\src\services\ST.Demo.Orders\ST.Demo.Orders.Domain\Order.cs";
+    private const string MoneyFile = @"C:\s\src\common\ST.Demo.Common\ST.Demo.Common\Money.cs";
+
+    /// <summary>Paths as the code builds them, full ones, the separator the machine writes.</summary>
+    private static string Rooted(string relative) => Path.GetFullPath(Path.Combine(Root, relative));
+
+    /// <summary>The solution's own types: the unit of work in Common, the money type in Common.Contracts. The index
+    /// keys by the path relative to the root, the one form the strategy reads.</summary>
+    private static readonly TypeIndex Index = TypeIndex.Of([
+        ("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n"),
+        ("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "namespace ST.Demo.Common.Contracts;\n\npublic sealed record Money(decimal Amount);\n"),
+    ]);
+
+    private static BuildError Error(string code, string message) => new(OrderFile, code, message, OrdersProject);
+
+    private static TypeMap EmptyMap() => new([], new HashSet<string>(StringComparer.Ordinal));
+
+    private static Dictionary<string, IReadOnlySet<string>> Graph(params (string From, string To)[] edges) =>
+        edges.GroupBy(e => e.From, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.Select(e => e.To).ToHashSet(StringComparer.Ordinal));
+
+    private static string MissingTypeInRussian(string name) => $"Не удалось найти тип или имя \"{name}\" (возможно, отсутствует директива using или ссылка на сборку).";
+
+    private static string MissingTypeInEnglish(string name) => $"The type or namespace name \"{name}\" could not be found (are you missing a using directive or an assembly reference?)";
+
+    [Test]
+    public void TheMessageMayComeInAnyLocale_TheNameIsTakenFromTheQuotesEitherWay()
+    {
+        List<BuildError> russian = [Error("CS0246", MissingTypeInRussian("IUnitOfWork"))];
+        List<BuildError> english = [Error("CS0246", MissingTypeInEnglish("IUnitOfWork"))];
+
+        var fromRussian = MissingReferenceRepairs.Of(russian, EmptyMap(), Index, Graph(), Root);
+        var fromEnglish = MissingReferenceRepairs.Of(english, EmptyMap(), Index, Graph(), Root);
+
+        fromEnglish.ShouldBe(fromRussian);
+        fromEnglish.ShouldNotBeEmpty();
+    }
+
+    [Test]
+    public void ATypeNoMoveExplains_GetsItsProjectReferenced_AndItsUsingAdded()
+    {
+        List<BuildError> errors = [Error("CS0246", MissingTypeInRussian("IUnitOfWork"))];
+
+        var repairs = MissingReferenceRepairs.Of(errors, EmptyMap(), Index, Graph(), Root);
+
+        List<Repair> expected = [new AddReference(OrdersProject, CommonProject), new AddUsing(OrderFile, "ST.Demo.Common")];
+        repairs.ShouldBe(expected, ignoreOrder: false);
+    }
+
+    [Test]
+    public void ANamespaceTheBuildCannotSee_IsAnsweredByTheHomeOfTheTypesItHolds()
+    {
+        List<BuildError> errors = [Error("CS0234", "Тип или имя пространства имен \"Contracts\" не существует в пространстве имен \"ST.Demo.Common\" (возможно, отсутствует ссылка на сборку).")];
+
+        List<Repair> expected = [new AddReference(OrdersProject, ContractsProject), new AddUsing(OrderFile, "ST.Demo.Common.Contracts")];
+        MissingReferenceRepairs.Of(errors, EmptyMap(), Index, Graph(), Root).ShouldBe(expected);
+    }
+
+    [Test]
+    public void ANameTheTemplateMoved_IsLeftToTheMovedTypeStrategy_NotThisOne()
+    {
+        var index = TypeIndex.Of([("src/common/ST.Demo.Common.Events/ST.Demo.Common.Events.csproj", "namespace ST.Demo.Common.Events;\n\npublic sealed class DomainEvent;\n")]);
+        var map = new TypeMap([new TypeMove(new TypeHome("DomainEvent", "ST.Demo.Common.Events", "src/common/ST.Demo.Common.Events/ST.Demo.Common.Events.csproj"), new TypeHome("DomainEvent", "ST.Demo.Framework.Events", "src/framework/ST.Demo.Framework.Events/ST.Demo.Framework.Events.csproj"))],
+            new HashSet<string>(StringComparer.Ordinal));
+        List<BuildError> errors = [Error("CS0246", MissingTypeInRussian("DomainEvent"))];
+
+        MissingReferenceRepairs.Of(errors, map, index, Graph(), Root).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ANameWithTwoHomes_IsNotOffered_APersonSettlesIt()
+    {
+        var index = TypeIndex.Of([
+            ("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n"),
+            ("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "namespace ST.Demo.Common.Contracts;\n\npublic interface IUnitOfWork;\n"),
+        ]);
+        List<BuildError> errors = [Error("CS0246", MissingTypeInRussian("IUnitOfWork"))];
+
+        MissingReferenceRepairs.Of(errors, EmptyMap(), index, Graph(), Root).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AReferenceThatWouldCloseACycle_IsNotOffered()
+    {
+        // Contracts references Common; a repair of a Common project by Contracts would close that cycle. The error
+        // sits in the Common project itself, so the home it asks for is Contracts - the edge the graph has reversed.
+        var graph = Graph(("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "src/common/ST.Demo.Common/ST.Demo.Common.csproj"));
+        List<BuildError> errors = [new BuildError(MoneyFile, "CS0246", MissingTypeInRussian("Money"), CommonProject)];
+
+        MissingReferenceRepairs.Of(errors, EmptyMap(), Index, graph, Root).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ANameNoProjectOfTheSolutionDeclares_IsNotOffered_APackageTypeSaysNothingTheIndexAnswers()
+    {
+        List<BuildError> errors = [Error("CS0246", MissingTypeInRussian("JsonSerializer"))];
+
+        MissingReferenceRepairs.Of(errors, EmptyMap(), Index, Graph(), Root).ShouldBeEmpty();
+    }
+}
