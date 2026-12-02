@@ -12,21 +12,31 @@ namespace DotsKit.Tests;
 [Parallelizable(ParallelScope.All)]
 internal sealed class MissingReferenceRepairsTests
 {
-    private const string Root = @"C:\s";
-    private const string CommonProject = @"C:\s\src\common\ST.Demo.Common\ST.Demo.Common.csproj";
-    private const string ContractsProject = @"C:\s\src\common\ST.Demo.Common.Contracts\ST.Demo.Common.Contracts.csproj";
-    private const string OrdersProject = @"C:\s\src\services\ST.Demo.Orders\ST.Demo.Orders.Domain\ST.Demo.Orders.Domain.csproj";
-    private const string OrderFile = @"C:\s\src\services\ST.Demo.Orders\ST.Demo.Orders.Domain\Order.cs";
-    private const string MoneyFile = @"C:\s\src\common\ST.Demo.Common\ST.Demo.Common\Money.cs";
+    private const string CommonRelative = "src/common/ST.Demo.Common/ST.Demo.Common.csproj";
+    private const string ContractsRelative = "src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj";
+    private const string OrdersRelative = "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/ST.Demo.Orders.Domain.csproj";
+    private const string OrderFileRelative = "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs";
+    private const string MoneyFileRelative = "src/common/ST.Demo.Common/Money.cs";
 
-    /// <summary>Paths as the code builds them, full ones, the separator the machine writes.</summary>
+    /// <summary>The solution's root as the code builds it: a full path, whatever the machine's separator. Nothing is
+    /// read here, so the folder need not exist - the strategy works on strings alone.</summary>
+    private static readonly string Root = Path.GetFullPath("st-nothing-moved");
+
+    private static readonly string CommonProject = Rooted(CommonRelative);
+    private static readonly string ContractsProject = Rooted(ContractsRelative);
+    private static readonly string OrdersProject = Rooted(OrdersRelative);
+    private static readonly string OrderFile = Rooted(OrderFileRelative);
+    private static readonly string MoneyFile = Rooted(MoneyFileRelative);
+
+    /// <summary>A path as the code makes it: the root joined and made full, so a fixture written on one machine holds
+    /// on another.</summary>
     private static string Rooted(string relative) => Path.GetFullPath(Path.Combine(Root, relative));
 
     /// <summary>The solution's own types: the unit of work in Common, the money type in Common.Contracts. The index
     /// keys by the path relative to the root, the one form the strategy reads.</summary>
     private static readonly TypeIndex Index = TypeIndex.Of([
-        ("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n"),
-        ("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "namespace ST.Demo.Common.Contracts;\n\npublic sealed record Money(decimal Amount);\n"),
+        (CommonRelative, "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n"),
+        (ContractsRelative, "namespace ST.Demo.Common.Contracts;\n\npublic sealed record Money(decimal Amount);\n"),
     ]);
 
     private static BuildError Error(string code, string message) => new(OrderFile, code, message, OrdersProject);

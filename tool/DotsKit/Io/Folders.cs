@@ -123,14 +123,35 @@ internal static class Folders
     {
         try
         {
-            if (Directory.Exists(Run))
-            {
-                Directory.Delete(Run, recursive: true);
-            }
+            DeleteTree(Run);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    /// <summary>
+    /// Deletes a folder with everything under it, read-only entries included. git writes its object files read-only,
+    /// and a recursive delete stops at the first of them: a run's own folder then never goes, and every sweep that
+    /// tries it fails again, which is the delay a command pays before it starts.
+    /// </summary>
+    internal static void DeleteTree(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories))
+        {
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(entry, attributes & ~FileAttributes.ReadOnly);
+            }
+        }
+
+        Directory.Delete(path, recursive: true);
     }
 
     /// <summary>
@@ -163,7 +184,7 @@ internal static class Folders
 
             try
             {
-                Directory.Delete(run.FullName, recursive: true);
+                DeleteTree(run.FullName);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
             {
