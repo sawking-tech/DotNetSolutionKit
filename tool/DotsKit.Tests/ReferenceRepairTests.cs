@@ -253,7 +253,7 @@ internal sealed class ReferenceRepairTests
         var free = Put("src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Free.cs");
         var writer = new RecordingWriter();
 
-        await new ReferenceRepair(writer, new NoBuilder()).BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None,
+        await new ReferenceRepair(writer, new NoBuilder(), new SolutionTypesOnDisk()).BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None,
             held: new HashSet<string> { "src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs" });
 
         writer.Repairs.OfType<ReplaceUsing>().Select(r => r.File).ShouldBe([free]);
@@ -282,12 +282,73 @@ internal sealed class ReferenceRepairTests
         }
 
         var writer = new RecordingWriter();
-        var repair = new ReferenceRepair(writer, new NoBuilder());
+        var repair = new ReferenceRepair(writer, new NoBuilder(), new SolutionTypesOnDisk());
 
         await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
 
         writer.Repairs.ShouldBeEmpty("no project names the file, so no using of it is written");
         repair.Notes.ShouldHaveSingleItem().ShouldContain("holds ST.Demo.Orders.Domain.csproj and ST.Demo.Orders.Domain.net8.csproj");
+    }
+
+    /// <summary>
+    /// The index and the graph of the solution come through the seam, not from the tree (ADR-010, the inferred
+    /// compensation): a type the tree has nowhere is repaired by the data the caller supplies, and the disk reading
+    /// stays behind the one class that does it.
+    /// </summary>
+    [Test]
+    public async Task TheTypesACompensationDecidesBy_ComeThroughTheSeam_NotFromTheTree()
+    {
+        var root = Io.Folders.NewTemp("repair-seam");
+        var project = Path.Combine(root, Orders[3..]);
+        var file = Path.Combine(root, OrderFile[3..]);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "namespace X;\n");
+        File.WriteAllText(project, "<Project />");
+        var failed = new Io.ProcessResult(1, $"{file}(1,7): error CS0246: The type or namespace name \"IUnitOfWork\" could not be found [{project}]\n", "");
+        var seam = new TypesFrom([(Common, "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n")]);
+        var writer = new RecordingWriter();
+
+        await new ReferenceRepair(writer, new Builds(), seam).RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None);
+
+        seam.Asked.ShouldBe(root, "the repair asks the seam for the solution's types, whatever the tree holds");
+        seam.Times.ShouldBe(1, "read once, before the first round: the index does not change and the graph grows in memory");
+        writer.Repairs.ShouldContain(new AddReference(Path.GetFullPath(project), Path.GetFullPath(Path.Combine(root, Common))));
+    }
+
+    /// <summary>
+    /// A round's reference joins the graph the next round checks cycles against, without the tree being read again:
+    /// the rounds after the first see the edge the first wrote.
+    /// </summary>
+    [Test]
+    public void AReferenceARoundWrote_JoinsTheGraph_TheNextRoundChecksAgainst()
+    {
+        var graph = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+        {
+            ["src/a/a.csproj"] = new HashSet<string>(StringComparer.Ordinal) { "src/b/b.csproj" },
+        };
+        List<Repair> round = [new AddReference(Path.Combine(Root, "src/c/c.csproj"), Path.Combine(Root, "src/a/a.csproj"))];
+
+        var grown = SolutionGraph.With(graph, round, Root);
+
+        grown["src/c/c.csproj"].ShouldBe(["src/a/a.csproj"]);
+        grown["src/a/a.csproj"].ShouldBe(["src/b/b.csproj"]);
+        graph.ContainsKey("src/c/c.csproj").ShouldBeFalse();
+    }
+
+    /// <summary>The types of the solution as a caller supplies them, recording the root it was asked for and how many
+    /// times it was asked: the index and the graph are read once, not per round.</summary>
+    private sealed class TypesFrom((string Project, string Text)[] sources) : ISolutionTypes
+    {
+        public string? Asked { get; private set; }
+
+        public int Times { get; private set; }
+
+        public SolutionTypes Of(string root)
+        {
+            Asked = root;
+            Times++;
+            return new(TypeIndex.Of(sources), new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal), []);
+        }
     }
 
     private sealed class RecordingWriter : IRepairWriter
@@ -323,7 +384,7 @@ internal sealed class ReferenceRepairTests
         Put("src/services/ST.Demo.Orders/ST.Demo.Orders.Twin/Twin.cs", given);
         var writer = new RecordingWriter();
 
-        await new ReferenceRepair(writer, new NoBuilder()).BeforeBuildAsync(root, TypeMap.Between(Before, After),
+        await new ReferenceRepair(writer, new NoBuilder(), new SolutionTypesOnDisk()).BeforeBuildAsync(root, TypeMap.Between(Before, After),
             ["src/services/ST.Demo.Orders/ST.Demo.Orders.Domain/Order.cs", "src/services/ST.Demo.Orders/ST.Demo.Orders.Api/ST.Demo.Orders.Api.csproj"],
             CancellationToken.None);
 
@@ -417,7 +478,7 @@ internal sealed class ReferenceRepairTests
 
         // An error of a file of a part not merged yet means the type's new home is merged already: the repair
         // retargets the file, and the merge of its own part brings both sides in line with it.
-        await new ReferenceRepair(writer, new Builds()).RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None);
+        await new ReferenceRepair(writer, new Builds(), new SolutionTypesOnDisk()).RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None);
 
         var files = writer.Repairs.Select(RepairReport.FileOf).ToList();
         files.ShouldContain(teams);
@@ -434,7 +495,7 @@ internal sealed class ReferenceRepairTests
         File.WriteAllText(file, "using ST.Demo.Common.Events;\n");
         var failed = new Io.ProcessResult(1, $"{file}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{Path.Combine(root, Orders[3..])}]\n", "");
 
-        var result = await new ReferenceRepair(new FailingWriter(), new NoBuilder()).RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None);
+        var result = await new ReferenceRepair(new FailingWriter(), new NoBuilder(), new SolutionTypesOnDisk()).RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None);
 
         result.Build.ShouldBe(failed);
         result.Applied.ShouldBeEmpty();
@@ -491,7 +552,7 @@ internal sealed class ReferenceRepairTests
         var failedSecond = new Io.ProcessResult(1, $"{second}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]" + "\n", "");
         var commits = new List<(int Round, int Repairs)>();
 
-        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(failedSecond))
+        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(failedSecond), new SolutionTypesOnDisk())
             .RunAsync(root, TypeMap.Between(Before, After), failedFirst, CancellationToken.None,
                 commit: (repairs, round) =>
                 {
@@ -525,7 +586,7 @@ internal sealed class ReferenceRepairTests
             File.WriteAllText(full, path.EndsWith(".csproj", StringComparison.Ordinal) ? "<Project />" : "using ST.Demo.Common.Events;\n");
         }
 
-        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder());
+        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder(), new SolutionTypesOnDisk());
         await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
 
         var note = repair.Notes.ShouldHaveSingleItem();
@@ -553,7 +614,7 @@ internal sealed class ReferenceRepairTests
             File.WriteAllText(full, path.EndsWith(".csproj", StringComparison.Ordinal) ? "<Project />" : "using ST.Demo.Common.Events;\n");
         }
 
-        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder());
+        var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder(), new SolutionTypesOnDisk());
         await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
         var first = repair.Notes.Distinct(StringComparer.Ordinal).ToList();
         repair.Notes.Clear();
@@ -583,7 +644,7 @@ internal sealed class ReferenceRepairTests
         var secondError = new Io.ProcessResult(1, $"{second}(1,7): error CS0246: The type or namespace name 'DomainEvent' could not be found [{project}]\n", "");
         var commits = new List<int>();
 
-        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(secondError))
+        var result = await new ReferenceRepair(new ApplyingWriter(), new FailsOnce(secondError), new SolutionTypesOnDisk())
             .RunAsync(root, TypeMap.Between(Before, After), failed, CancellationToken.None,
                 commit: (_, round) =>
                 {

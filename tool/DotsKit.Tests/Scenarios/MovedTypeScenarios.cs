@@ -81,7 +81,7 @@ internal sealed class MovedTypeScenarios
         failed.Code.ShouldNotBe(0);
 
         var map = TypeMap.Between(TypeIndex.Read(before), TypeIndex.Read(root));
-        var (build, repaired, stopped) = await new ReferenceRepair(new RepairWriter(), builder).RunAsync(root, map, failed, CancellationToken.None);
+        var (build, repaired, stopped) = await new ReferenceRepair(new RepairWriter(), builder, new SolutionTypesOnDisk()).RunAsync(root, map, failed, CancellationToken.None);
 
         build.Code.ShouldBe(0, build.Output + build.Error);
         repaired.ShouldNotBeEmpty();
@@ -109,7 +109,7 @@ internal sealed class MovedTypeScenarios
         await Runner.RunCheckedAsync("dotnet", ["add", Orders, "reference", Common], root, CancellationToken.None);
         var map = TypeMap.Between(TypeIndex.Read(before), TypeIndex.Read(root));
 
-        var repaired = await new ReferenceRepair(new RepairWriter(), new DotnetBuilder(Runner)).BeforeBuildAsync(root, map, [], CancellationToken.None);
+        var repaired = await new ReferenceRepair(new RepairWriter(), new DotnetBuilder(Runner), new SolutionTypesOnDisk()).BeforeBuildAsync(root, map, [], CancellationToken.None);
         var build = await new DotnetBuilder(Runner).BuildAsync(root, CancellationToken.None);
 
         repaired.Count.ShouldBe(2);
@@ -140,7 +140,7 @@ internal sealed class MovedTypeScenarios
         await Runner.RunCheckedAsync("dotnet", ["add", Orders, "reference", Common], root, CancellationToken.None);
         var map = TypeMap.Between(TypeIndex.Read(before), TypeIndex.Read(root));
 
-        var repaired = await new ReferenceRepair(new RepairWriter(), new DotnetBuilder(Runner)).BeforeBuildAsync(root, map, [], CancellationToken.None);
+        var repaired = await new ReferenceRepair(new RepairWriter(), new DotnetBuilder(Runner), new SolutionTypesOnDisk()).BeforeBuildAsync(root, map, [], CancellationToken.None);
         var build = await new DotnetBuilder(Runner).BuildAsync(root, CancellationToken.None);
 
         RepairReport.ByProject(repaired).ShouldBe(["  ST.Demo.Orders.Domain: ST.Demo.Common.Events.DomainEvent -> ST.Demo.Framework.Events.DomainEvent; reference to ST.Demo.Framework.Events"]);

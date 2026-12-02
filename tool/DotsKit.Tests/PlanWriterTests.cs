@@ -84,7 +84,7 @@ internal sealed class PlanWriterTests
         await File.WriteAllTextAsync(Path.Combine(root, Domain, "Order.cs"), "using ST.Demo.Common.Events;\n");
         var manifest = new Manifest { Template = "2.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
         var plan = new Plan(root, manifest, [], MembershipChange.None, Types: Moved);
-        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), new NoGit(), new ReferenceRepair(new Cancelled(), new NoBuild()));
+        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), new NoGit(), new ReferenceRepair(new Cancelled(), new NoBuild(), new SolutionTypesOnDisk()));
 
         var stopped = await Should.ThrowAsync<InvalidOperationException>(() => writer.WriteAsync(plan, mergeStands: false, CancellationToken.None));
 
@@ -117,7 +117,7 @@ internal sealed class PlanWriterTests
         var plan = new Plan(root, manifest, [], MembershipChange.None, Types: Moved, NextTree: next, Ignore: ignore,
             ByGit: (new TemplateCommit(Folders.NewTemp("plan-writer-base"), "2.9.0"), new TemplateCommit(next, "3.0.0")));
         var git = new RecordingMerge();
-        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild()));
+        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild(), new SolutionTypesOnDisk()));
 
         await writer.WriteAsync(plan, mergeStands: false, CancellationToken.None);
 
@@ -143,7 +143,7 @@ internal sealed class PlanWriterTests
         var plan = new Plan(root, manifest, [], MembershipChange.None, OnConflicts: open,
             ByGit: (new TemplateCommit(Folders.NewTemp("plan-writer-stands-base"), "2.9.0"), new TemplateCommit(Folders.NewTemp("plan-writer-stands-next"), "3.0.0")));
         var git = new RecordingMerge();
-        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild()));
+        var writer = new PlanWriter(new SolutionProjects(new ProcessRunner()), git, new ReferenceRepair(new RepairWriter(), new NoBuild(), new SolutionTypesOnDisk()));
 
         var result = await writer.WriteAsync(plan, mergeStands: true, CancellationToken.None);
 

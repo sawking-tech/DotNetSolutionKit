@@ -35,6 +35,27 @@ internal sealed class FoldersTests
         Directory.Exists(fresh).ShouldBeTrue();
     }
 
+    /// <summary>
+    /// A run holds a git repository, and git writes its object files read-only. A recursive delete stops at the first
+    /// of them, so the folder survived every sweep and every sweep failed again on it: a command paid that walk before
+    /// it started, on each run, for good.
+    /// </summary>
+    [Test]
+    public void ARunHoldingGitObjects_WentReadOnly_IsRemovedWhole()
+    {
+        var runs = Folders.NewTemp("runs");
+        var dead = Run(runs, "dead", pid: DeadPid());
+        var objects = Directory.CreateDirectory(Path.Combine(dead, ".git", "objects", "9e")).FullName;
+        var packed = Path.Combine(objects, "26dfeeb6e641a33dae4961196235bdb965b21b");
+        File.WriteAllText(packed, "object");
+        File.SetAttributes(packed, FileAttributes.ReadOnly);
+        Directory.SetCreationTimeUtc(dead, DateTime.UtcNow.AddHours(-1));
+
+        Folders.RemoveStaleRunFolders(runs);
+
+        Directory.Exists(dead).ShouldBeFalse();
+    }
+
     /// <summary>A pid no live process has: far above what the systems hand out.</summary>
     private static int DeadPid() => int.MaxValue - 1;
 

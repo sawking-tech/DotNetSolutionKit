@@ -68,7 +68,7 @@ internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> A
 /// that use it show their own errors in the next round (#117). It runs after the plan is written, so a write that
 /// fails stops the repair and is reported, and what is written stays for git to show.
 /// </summary>
-internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
+internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, ISolutionTypes solutionTypes)
 {
     /// <summary>
     /// What the repair could not do and a person has to settle, gathered as it runs: a file whose folder holds two
@@ -100,11 +100,16 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
     {
         var made = new HashSet<Repair>();
         var applied = new List<Repair>();
+        // The solution is read once, before the first round: the index of its types does not change with a repair, and
+        // the graph changes only by the references the rounds write - added to it in memory (SolutionGraph.With), not
+        // read again from the tree. Reading both per round cost 1.9 s on a 34-project solution, every round.
+        var types = solutionTypes.Of(root);
+        var graph = types.Graph;
         // A round can only open the errors of the projects below the one it repaired, so no solution needs more
         // rounds than it has projects: the bound is derived, not guessed. Never below two, though: one repair can
         // uncover a second error in the same project - a namespace fault hiding a type fault - and stopping after
         // one round would report a solution a second round settles.
-        var rounds = Math.Max(2, ProjectCount(root));
+        var rounds = Math.Max(2, types.Files.Count(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)));
         var round = 0;
         for (; round < rounds && build.Code != 0; round++)
         {
@@ -114,8 +119,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
             // merge of its own part brings both sides in line with the repair.
             var parsed = BuildErrors.Parse(build.Output);
             var repairs = ReferenceRepairs.Decide(parsed, map, root, TextOf)
-                .Concat(MissingReferenceRepairs.Of(parsed, map, TypeIndex.Read(root),
-                    PartReferences.Read(root, Folders.RelativeFiles(root)), root))
+                .Concat(MissingReferenceRepairs.Of(parsed, map, types.Index, graph, root))
                 .Where(r => !made.Contains(r) && Folders.IsInside(root, RepairReport.FileOf(r)) && !HeldFiles.Holds(root, held, RepairReport.FileOf(r)))
                 .ToList();
             if (repairs.Count == 0)
@@ -137,6 +141,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
                 return new(build, applied, e.Message.Split('\n')[0].Trim());
             }
             made.UnionWith(repairs);
+            graph = SolutionGraph.With(graph, repairs, root);
             build = await builder.BuildAsync(root, ct);
             if (commit is not null && applied.Count > 0)
             {
@@ -156,10 +161,6 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder)
 
         return new(build, applied, stopped);
     }
-
-    /// <summary>The projects of the solution, which bound the rounds of the repair: <paramref name="root"/>'s tree.</summary>
-    private static int ProjectCount(string root) =>
-        Math.Max(1, Folders.RelativeFiles(root).Count(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)));
 
     private static string TextOf(string file) => File.Exists(file) ? File.ReadAllText(file) : "";
 
