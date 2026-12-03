@@ -20,6 +20,9 @@ internal interface ITemplate
 internal interface ITemplateSource
 {
     ITemplate Of(string version);
+
+    /// <summary>A new template of the version with its own hive, for a generation that runs beside another.</summary>
+    ITemplate New(string version);
 }
 
 /// <summary>
@@ -129,11 +132,13 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : 
         }
     }
 
+    public ITemplate New(string version) => new DotnetNewTemplate(ct => PackageOfAsync(version, ct), TemplateVersions.AddsServiceToSolution(version), runner);
+
     private ITemplate OfLocked(string version)
     {
         if (!_templates.TryGetValue(version, out var template))
         {
-            _templates[version] = template = new DotnetNewTemplate(ct => PackageOfAsync(version, ct), TemplateVersions.AddsServiceToSolution(version), runner);
+            _templates[version] = template = New(version);
         }
 
         return template;

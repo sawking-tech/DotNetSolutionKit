@@ -37,16 +37,39 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             await projects.RemoveMissingAsync(root, ct);
         }
 
-        foreach (var service in services)
+        // Parallel: each service generated into its own folder by its own template instance, then the trees merged one by one.
+        var serviceFolders = new List<(string Name, string Folder)>();
+        try
         {
-            await template.GenerateAsync(TemplateArgs.ForService(manifest.SolutionArgs, service).ForVersion(manifest.Template), manifest.Template, root, ct);
-            // Before 2.8 the template left this to manual-add-projects.sh. Goes in 3.0
-            // (TemplateVersions.AddsServiceToSolution).
-            if (withSolutionFile && !TemplateVersions.AddsServiceToSolution(manifest.Template))
+            var tasks = services.Select(async service =>
             {
-                await projects.AddMissingAsync(root, ct);
+                var name = service.Service ?? "service";
+                var folder = Path.Combine(Folders.NewTemp("staging-service"), "solution");
+                var ownTemplate = templates.New(manifest.Template);
+                await ownTemplate.GenerateAsync(TemplateArgs.ForService(manifest.SolutionArgs, service).ForVersion(manifest.Template), manifest.Template, folder, ct);
+                return (name, folder);
+            });
+            serviceFolders.AddRange(await Task.WhenAll(tasks));
+
+            foreach (var (name, folder) in serviceFolders)
+            {
+                Folders.Copy(folder, root);
+                // Before 2.8 the template left this to manual-add-projects.sh. Goes in 3.0
+                // (TemplateVersions.AddsServiceToSolution).
+                if (withSolutionFile && !TemplateVersions.AddsServiceToSolution(manifest.Template))
+                {
+                    await projects.AddMissingAsync(root, ct);
+                }
             }
         }
+        finally
+        {
+            foreach (var (_, folder) in serviceFolders)
+            {
+                Folders.DeleteTree(folder);
+            }
+        }
+
         return root;
     }
 

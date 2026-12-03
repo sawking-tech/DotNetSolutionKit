@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using DotsKit.Generation;
 using DotsKit.Ignoring;
+using DotsKit.Io;
 using DotsKit.Merging;
 using DotsKit.Solutions;
 
@@ -15,9 +17,13 @@ internal interface IPlanner
     Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false);
 }
 
+/// <param name="terminal">The console the phases of the plan are reported to when DOTSKIT_PHASES is set; the rest of the time they are not measured.</param>
+/// <param name="report">Takes the measured phases as one line; null writes them to the terminal's stderr. A test reads the line here.</param>
 internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, ReferenceRepair repair,
-    IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns) : IPlanner
+    IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null) : IPlanner
 {
+    private static readonly bool Phases = Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
+
     /// <param name="root">The solution's root, or the folder a new solution is made in.</param>
     /// <param name="current">The solution's manifest; null when there is no solution yet, and the base is empty.</param>
     /// <param name="next">The manifest the solution will have.</param>
@@ -34,13 +40,42 @@ internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles 
     public async Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
     {
         var builder = new PlanBuilder(staging, renames, ignored, repair, rules, style, patterns, root, current, next, mode, step, ct, readPlan);
-        await builder.From();
-        await builder.To();
-        await builder.WithRegistry();
+        var phases = new List<(string Name, long Ms)>();
+        async Task Step(string name, Func<Task> run)
+        {
+            if (!Phases)
+            {
+                await run();
+                return;
+            }
+
+            var watch = Stopwatch.StartNew();
+            await run();
+            phases.Add((name, watch.ElapsedMilliseconds));
+        }
+
+        await Step("From", builder.From);
+        await Step("To", builder.To);
+        await Step("WithRegistry", builder.WithRegistry);
         // Split derives the nodes and their order together: the reference graph is what orders them (ADR-010), so a
         // step of its own would have nothing left to name.
-        await builder.Split();
-        await builder.Covered();
-        return await builder.Build();
+        await Step("Split", builder.Split);
+        await Step("Covered", builder.Covered);
+        Plan? plan = null;
+        await Step("Build", async () => plan = await builder.Build());
+        if (Phases)
+        {
+            var line = string.Join("; ", phases.Select(p => $"{p.Name} {p.Ms} ms"));
+            if (report is null)
+            {
+                terminal.Error($"phases: {line}");
+            }
+            else
+            {
+                report(line);
+            }
+        }
+
+        return plan!;
     }
 }
