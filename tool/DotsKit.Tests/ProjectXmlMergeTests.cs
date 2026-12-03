@@ -1,0 +1,143 @@
+using DotsKit.Merging;
+using NUnit.Framework;
+using Shouldly;
+
+namespace DotsKit.Tests;
+
+[TestFixture]
+public class ProjectXmlMergeTests
+{
+    private const string Base = """
+        <Project Sdk="Microsoft.NET.Sdk">
+          <ItemGroup>
+            <ProjectReference Include="..\A\A.csproj" />
+            <ProjectReference Include="..\B\B.csproj" />
+          </ItemGroup>
+          <ItemGroup>
+            <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+              <_Parameter1>ST.Product.Common.Tests</_Parameter1>
+            </AssemblyAttribute>
+          </ItemGroup>
+        </Project>
+        """;
+
+    [Test]
+    public void AReferenceTheTemplateAdded_Joins()
+    {
+        var template = Base.Replace("</ItemGroup>\n  <ItemGroup>",
+            "<ProjectReference Include=\"..\\C\\C.csproj\" />\n  </ItemGroup>\n  <ItemGroup>");
+
+        var merged = ProjectXmlMerge.Of(Base, Base, template, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("C.csproj");
+    }
+
+    [Test]
+    public void AReferenceTheTemplateRemoved_Leaves()
+    {
+        var template = Base.Replace("    <ProjectReference Include=\"..\\B\\B.csproj\" />\n", "");
+
+        var merged = ProjectXmlMerge.Of(Base, Base, template, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldNotContain("B.csproj");
+    }
+
+    [Test]
+    public void AnInternalsVisibleToTheTemplateAdded_Joins()
+    {
+        var template = Base.Replace("    </AssemblyAttribute>",
+            """
+                </AssemblyAttribute>
+                <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+                  <_Parameter1>ST.Product.Capabilities.Messaging.RabbitMQ</_Parameter1>
+                </AssemblyAttribute>
+            """);
+
+        var merged = ProjectXmlMerge.Of(Base, Base, template, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("ST.Product.Capabilities.Messaging.RabbitMQ");
+        merged.ShouldContain("ST.Product.Common.Tests");
+    }
+
+    [Test]
+    public void AnInternalsVisibleToTheTemplateRemoved_Leaves()
+    {
+        var template = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <ProjectReference Include="..\A\A.csproj" />
+                <ProjectReference Include="..\B\B.csproj" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        var merged = ProjectXmlMerge.Of(Base, Base, template, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldNotContain("InternalsVisibleTo");
+    }
+
+    [Test]
+    public void AnInternalsVisibleToBothChangedDifferently_IsAConflict()
+    {
+        var withKey = Base.Replace("<_Parameter1>ST.Product.Common.Tests</_Parameter1>",
+            "<_Parameter1>ST.Product.Common.Tests</_Parameter1><_Parameter2>full</_Parameter2>");
+        var solution = withKey.Replace("<_Parameter2>full</_Parameter2>", "<_Parameter2>public</_Parameter2>");
+        var template = withKey.Replace("<_Parameter2>full</_Parameter2>", "<_Parameter2>internal</_Parameter2>");
+
+        var merged = ProjectXmlMerge.Of(solution, withKey, template, out var conflicts);
+
+        merged.ShouldBeNull();
+        conflicts.ShouldBe(1);
+    }
+
+    [Test]
+    public void APermutationOfReferences_IsNoChange()
+    {
+        var permuted = Base.Replace(
+            """
+                <ProjectReference Include="..\A\A.csproj" />
+                <ProjectReference Include="..\B\B.csproj" />
+            """,
+            """
+                <ProjectReference Include="..\B\B.csproj" />
+                <ProjectReference Include="..\A\A.csproj" />
+            """);
+
+        var merged = ProjectXmlMerge.Of(Base, Base, permuted, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("A.csproj");
+        merged.ShouldContain("B.csproj");
+    }
+
+    [Test]
+    public void AReferenceBothChangedDifferently_IsAConflict()
+    {
+        var withCondition = Base.Replace("<ProjectReference Include=\"..\\A\\A.csproj\" />",
+            "<ProjectReference Include=\"..\\A\\A.csproj\" Condition=\"'$(Configuration)' == 'Debug'\" />");
+        var solution = withCondition.Replace("== 'Debug'", "== 'Release'");
+        var template = withCondition.Replace("== 'Debug'", "== 'Staging'");
+
+        var merged = ProjectXmlMerge.Of(solution, withCondition, template, out var conflicts);
+
+        merged.ShouldBeNull();
+        conflicts.ShouldBe(1);
+    }
+
+    [Test]
+    public void XmlThatDoesNotParse_IsNoMerge()
+    {
+        var merged = ProjectXmlMerge.Of("<Project>", Base, Base, out _);
+
+        merged.ShouldBeNull();
+    }
+}

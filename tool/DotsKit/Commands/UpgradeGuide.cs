@@ -18,6 +18,19 @@ internal static class UpgradeGuide
     public static string Of(string from, string to) =>
         $"What a solution may have to change by hand, from {Minor(from)} to {Minor(to)}: the sections for these versions of {(IsRelease(to) ? Released : Developed)}";
 
+    /// <summary>
+    /// The line an upgrade across majors says before it starts: the run is taken, but the clean-run guarantee of
+    /// upgrading.md covers the last minor of the major it leaves, not an earlier one. A team that wants the
+    /// guarantee goes through that minor first, --to it, and builds there.
+    /// </summary>
+    public static string? CrossingMajors(string from, string to) =>
+        MajorOf(from) is { } fromMajor && MajorOf(to) is { } toMajor && fromMajor != toMajor
+            ? $"This crosses from v{fromMajor} to v{toMajor}: taken, but the clean-run guarantee is for the last minor of v{fromMajor} - --to it first, build and test there, then come here."
+            : null;
+
+    private static int? MajorOf(string version) =>
+        Version.TryParse(version.Split('-')[0], out var parsed) ? parsed.Major : null;
+
     private static bool IsRelease(string version) => version != TemplateSource.SourcesVersion && !version.Contains('-');
 
     private static string Minor(string version) =>

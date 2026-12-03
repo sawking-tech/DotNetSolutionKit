@@ -54,12 +54,13 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             foreach (var (name, folder) in serviceFolders)
             {
                 Folders.Copy(folder, root);
-                // Before 2.8 the template left this to manual-add-projects.sh. Goes in 3.0
-                // (TemplateVersions.AddsServiceToSolution).
-                if (withSolutionFile && !TemplateVersions.AddsServiceToSolution(manifest.Template))
-                {
-                    await projects.AddMissingAsync(root, ct);
-                }
+            }
+
+            // All.sln must list every service's projects: the membership of an existing solution is read from it,
+            // and a new solution takes it as it is. Before 2.8 the template left this to manual-add-projects.sh.
+            if (!TemplateVersions.AddsServiceToSolution(manifest.Template) || !withSolutionFile)
+            {
+                await projects.AddMissingAsync(root, ct);
             }
         }
         finally

@@ -28,6 +28,13 @@ internal sealed class SolutionMembershipTests
         var tree = Path.Combine(Root, name);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(tree, Solution))!);
         File.WriteAllText(Path.Combine(tree, Solution), SolutionText(projects));
+        foreach (var project in projects)
+        {
+            var file = Path.Combine(tree, Path.GetDirectoryName(Solution)!, project, project + ".csproj");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "<Project />");
+        }
+
         return tree;
     }
 
@@ -36,12 +43,27 @@ internal sealed class SolutionMembershipTests
     public void AProjectTheTemplateAdded_IsAdded_AndTheTeamsOwnStaysOut()
     {
         var (tree, @base, next) = (Tree("root-a", "Common", "Team"), Tree("base-a", "Common"), Tree("next-a", "Common", "Contracts"));
+        // The merge wrote the project's file into the tree; the solution does not list it yet.
+        var file = Path.Combine(tree, Path.GetDirectoryName(Solution)!, "Contracts", "Contracts.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "<Project />");
 
         var change = SolutionProjects.MembershipOf(tree, @base, next, [Solution]).Solutions.Single();
 
         change.SolutionFile.ShouldBe(Solution);
         change.Change.Add.ShouldBe(["Contracts/Contracts.csproj"]);
         change.Change.Remove.ShouldBeEmpty("a project of the team's own is never removed");
+    }
+
+    /// <summary>A project of the target whose folder is not in the tree yet belongs to an unmerged part and waits for it.</summary>
+    [Test]
+    public void AProjectTheTreeDoesNotHoldYet_WaitsForItsPart()
+    {
+        var (tree, @base, next) = (Tree("root-d", "Common"), Tree("base-d", "Common"), Tree("next-d", "Common", "Contracts"));
+
+        var change = SolutionProjects.MembershipOf(tree, @base, next, [Solution]).Solutions.Single().Change;
+
+        change.Add.ShouldBeEmpty("dotnet sln cannot add a project no folder holds");
     }
 
     /// <summary>A project the template gave up leaves the list when the solution still has it; a team's project stays.</summary>
@@ -64,6 +86,9 @@ internal sealed class SolutionMembershipTests
         var tree = Tree("root-c", "Common");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(tree, all))!);
         File.WriteAllText(Path.Combine(tree, all), SolutionText("ST.Demo.Orders.API"));
+        var api = Path.Combine(tree, "src/services", "ST.Demo.Orders.API", "ST.Demo.Orders.API.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(api)!);
+        File.WriteAllText(api, "<Project />");
 
         var files = SolutionProjects.MembershipOf(tree, tree, tree, [all, Solution]);
 

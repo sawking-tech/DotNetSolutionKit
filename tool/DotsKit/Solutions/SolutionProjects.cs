@@ -202,14 +202,16 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
     /// The membership of every solution file in <paramref name="solutionFiles"/>, in the form the file itself lists
     /// projects: the three texts - the tree's, the base output's and the target's - are read the same way, so a project
     /// the template added is seen once, and a project of the team's own stays out. A path either output lacks makes no
-    /// entry, and the file's own list decides nothing there: it keeps what it has.
+    /// entry, and the file's own list decides nothing there: it keeps what it has. A project of the target whose file
+    /// is not in the tree yet belongs to a part not merged - <c>dotnet sln add</c> cannot take a project that no
+    /// folder holds - so it waits for its part, as its file does.
     /// </summary>
     public static MembershipChange MembershipOf(string root, string baseDir, string nextDir, IReadOnlyList<string> solutionFiles) =>
         new([.. solutionFiles.Select(file => new SolutionMembership(file,
             ProjectChange.Of(
                 Listed(root, file),
                 Listed(baseDir, file),
-                Listed(nextDir, file))))]);
+                Listed(nextDir, file).Where(p => File.Exists(Path.Combine(root, Path.GetDirectoryName(file)!, p))).ToHashSet(StringComparer.OrdinalIgnoreCase))))]);
 
     /// <summary>The projects a solution file of the tree lists; a file a tree does not have lists nothing.</summary>
     private static HashSet<string> Listed(string tree, string solutionFile)

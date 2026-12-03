@@ -48,6 +48,17 @@ internal sealed class StyleMergeDriver(ITextMerger merger)
         }
 
         (@base, solution, template) = (TextFinish.Of(path, @base), TextFinish.Of(path, solution), TextFinish.Of(path, template));
+        // A project file merges by its XML, not by its lines: a permutation of two blocks of ProjectReference, which a
+        // line merge cannot settle, is no conflict when the XML one can (ADR-010, composable).
+        if (path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            if (ProjectXmlMerge.Of(LineEndings.ToLf(solution.Text), LineEndings.ToLf(@base.Text), LineEndings.ToLf(template.Text), out var xmlConflicts) is { } merged)
+            {
+                await File.WriteAllBytesAsync(args[1], (solution with { Text = LineEndings.Apply(merged, LineEndings.Of(solution.Text)) }).ToBytes(), ct);
+                return xmlConflicts == 0 ? Merged : Conflicted;
+            }
+        }
+
         var result = await merger.MergeAsync(LineEndings.ToLf(solution.Text), LineEndings.ToLf(@base.Text), LineEndings.ToLf(template.Text),
             flags.Contains(TheirsFlag), flags.Contains(Zdiff3Flag), ct);
         if (result.Failure is not null)

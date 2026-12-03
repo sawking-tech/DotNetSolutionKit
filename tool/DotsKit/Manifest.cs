@@ -129,6 +129,10 @@ internal sealed record Manifest
 
     public Manifest WithTemplate(string version) => this with { Template = version };
 
+    /// <summary>The manifest with the values in the form of <paramref name="to"/>: the Messaging value names the transport since 3.0.</summary>
+    public Manifest InWordsOf(string to) =>
+        this with { Solution = ValuesOf(SolutionArgs, to), Services = [.. ServiceArgs.Select(service => ValuesOf(service, to))] };
+
     /// <summary>
     /// The manifest with the solution's arguments widened by every service: the flags the services share, since a
     /// capability a service uses lives outside its folder and must be generated with the solution. The base of an
@@ -142,12 +146,20 @@ internal sealed record Manifest
 
     /// <summary>
     /// The upgrade a part at a time this solution is in, with <paramref name="part"/> merged; the last part ends it.
-    /// <paramref name="parts"/> are the parts of the upgrade in their order, kept from its first run.
+    /// <paramref name="parts"/> are the parts of the upgrade in their order, kept from its first run. The last part
+    /// moves the template to <paramref name="to"/> and the values to the form of <paramref name="to"/>: the tool
+    /// writes the rename, so the team never edits the manifest for one.
     /// </summary>
     public Manifest WithPartMerged(string to, string part, bool last, IReadOnlyList<string> parts) =>
         last
-            ? this with { Template = to, Upgrade = null }
+            ? this with { Template = to, Upgrade = null, Solution = ValuesOf(SolutionArgs, to), Services = [.. ServiceArgs.Select(service => ValuesOf(service, to))] }
             : this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. (Upgrade?.Done ?? []).Append(part).Distinct(StringComparer.Ordinal)] } };
+
+    /// <summary>The arguments with the Messaging value in the form of <paramref name="to"/>; the arguments as they are when they name no Messaging.</summary>
+    private static List<string> ValuesOf(TemplateArgs args, string to) =>
+        args["Messaging"] is { } messaging
+            ? args.With("Messaging", Generation.TemplateVersions.TransportValueFor(to, messaging)).ToArgs()
+            : args.ToArgs();
 
     /// <summary>
     /// The manifest with the files the merge of the current part left in conflict: the stopping run writes the set, and

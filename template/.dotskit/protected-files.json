@@ -74,6 +74,13 @@
       "rationale": "A solution file states a build graph, which no line-by-line merge can keep whole: the tool writes it by dotnet sln from the projects it lists, whatever folder it sits in."
     },
     {
+      "pattern": "**/*.csproj",
+      "class": "composable",
+      "gate": true,
+      "allowForce": false,
+      "rationale": "A project states its references, and a merge that permutes two blocks of ProjectReference lines settles nothing line by line: the tool merges it by its XML, keeping the solution's order and the template's references."
+    },
+    {
       "pattern": ".github/workflows/*.yml",
       "class": "mergeable",
       "gate": true,

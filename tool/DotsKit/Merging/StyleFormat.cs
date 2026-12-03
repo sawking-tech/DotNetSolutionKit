@@ -4,8 +4,10 @@ namespace DotsKit.Merging;
 
 /// <summary>
 /// Lays out a tree of the template's output by the team's style, in a copy of its own; the solution's files are never
-/// written. Two passes, both needed: <c>whitespace</c> for the indent and the brace, <c>style</c> at
-/// <c>--severity info</c> for the usings, the namespace and the blank lines.
+/// written. The formatter reads a file named <c>.editorconfig</c> and no other name, and finds it from the folder of
+/// each file, so the union takes that name in the copy - never in the solution, whose file is the team's. Two passes,
+/// both needed: <c>whitespace</c> for the indent and the brace, <c>style</c> for the usings, the namespace and the
+/// blank lines, applied at the formatter's default threshold because the union raised the layout rules to it.
 /// </summary>
 internal interface IStyleFormat
 {
@@ -36,12 +38,6 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
     /// <summary>The code rules: the usings, the namespace, the blank lines, and a rewrite where a rule is one.</summary>
     private const string Style = "style";
 
-    /// <summary>The threshold a rule at <c>suggestion</c> is applied at, the severity the template's own file states.</summary>
-    private const string Info = "info";
-
-    /// <summary>The union's name in the copy: not the team's file name, so a copy that carries one keeps it.</summary>
-    private const string UnionName = "dotskit.editorconfig";
-
     public int Formatted { get; private set; }
 
     public async Task<string> LaidOutAsync(string root, string tree, IReadOnlyCollection<string> paths, CancellationToken ct)
@@ -64,28 +60,30 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
         var styled = Folders.NewTemp("styled");
         Folders.Copy(tree, styled);
         var wroteSolution = !Folders.RelativeFiles(tree).Any(IsSolution);
-        // Beside the output's own .editorconfig, never over it: a file the merge expects must not vanish.
-        var union = Path.Combine(styled, UnionName);
-        await File.WriteAllTextAsync(union, StyleUnion.Of(style(), await File.ReadAllTextAsync(team, ct)), ct);
+        // The formatter reads .editorconfig and no other name, so the union takes that name in the copy and the
+        // output's own file is put back after the run: the merge must see the tree as the template wrote it.
+        var formatterFile = Path.Combine(styled, TeamFile);
+        var own = File.Exists(formatterFile) ? await File.ReadAllBytesAsync(formatterFile, ct) : null;
+        await File.WriteAllTextAsync(formatterFile, StyleUnion.Of(style(), await File.ReadAllTextAsync(team, ct)), ct);
         // The files read through the projects that compile them; the formatter restores them, or it changes nothing.
         var solution = await SolutionOfAsync(styled, include, ct);
         if (solution is null)
         {
-            File.Delete(union);
+            await PutBackAsync(formatterFile, own);
             return tree;
         }
 
         // Two passes, and both are needed: whitespace applies the indent and the brace and leaves the usings, the
-        // namespace and the blank lines; style applies those and not the indent. --severity info is the threshold at
-        // which a rule at suggestion applies, which is what the template's file states.
+        // namespace and the blank lines; style applies those and not the indent. No --severity: the union raised every
+        // rule the layout needs to warning, the threshold the formatter applies by default, and the flags below it
+        // make it throw on a change instead of writing one.
         var format = await runner.RunAsync("dotnet",
             ["format", solution, Layout, "--include", .. include, "--verbosity", "quiet"], styled, ct);
         format = format.Code == 0
             ? await runner.RunAsync("dotnet",
-                ["format", solution, Style, "--include", .. include, "--severity", Info, "--verbosity", "quiet"], styled, ct)
+                ["format", solution, Style, "--include", .. include, "--verbosity", "quiet"], styled, ct)
             : format;
-        // Both are the tool's: left in, the merge would report them as files the template added.
-        File.Delete(union);
+        await PutBackAsync(formatterFile, own);
         if (wroteSolution)
         {
             File.Delete(Path.Combine(styled, solution));
@@ -93,6 +91,18 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
         // A formatter that cannot run leaves the side by its bytes; the build after the merge is the real check.
         Formatted = format.Code == 0 ? Count(include, tree, styled) : 0;
         return format.Code == 0 ? styled : tree;
+    }
+
+    /// <summary>The copy's own .editorconfig put back after the formatter read the union; removed when the tree had none.</summary>
+    private static async Task PutBackAsync(string file, byte[]? own)
+    {
+        if (own is null)
+        {
+            File.Delete(file);
+            return;
+        }
+
+        await File.WriteAllBytesAsync(file, own);
     }
 
     /// <summary>The files whose bytes the formatter changed.</summary>

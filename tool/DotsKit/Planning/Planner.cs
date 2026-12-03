@@ -17,6 +17,13 @@ internal interface IPlanner
     Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false);
 }
 
+/// <param name="staging">Generates the template's output, the base and the target of the merge.</param>
+/// <param name="renames">The files the template moved between its versions, from git's rename detection.</param>
+/// <param name="ignored">The files the solution's git ignores: they are no part of the plan.</param>
+/// <param name="repair">Repairs the references the merge leaves broken: the moved types and the missing projects.</param>
+/// <param name="rules">The ignore rules of the solution, for the files the plan leaves alone.</param>
+/// <param name="style">The format of the solution's files, for the merge to write in it.</param>
+/// <param name="patterns">Matches the registry's masks, as git reads them.</param>
 /// <param name="terminal">The console the phases of the plan are reported to when DOTSKIT_PHASES is set; the rest of the time they are not measured.</param>
 /// <param name="report">Takes the measured phases as one line; null writes them to the terminal's stderr. A test reads the line here.</param>
 internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, ReferenceRepair repair,

@@ -71,7 +71,12 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
 
             terminal.Info($"Upgrading the solution from the template {current.Template} to {target}.");
             terminal.Info(UpgradeGuide.Of(current.Template, target));
-            var plan = await planner.BuildAsync(root, current, current.WithTemplate(target).Widened(), new Merging.MergeMode(options.Force, options.MarkBase), ct);
+            if (UpgradeGuide.CrossingMajors(current.Template, target) is { } crossing)
+            {
+                terminal.Info(crossing);
+            }
+
+            var plan = await planner.BuildAsync(root, current, current.InWordsOf(target).WithTemplate(target).Widened(), new Merging.MergeMode(options.Force, options.MarkBase), ct);
             return await execution.RunAsync(plan, options, start, ct);
         }, ct);
     }
@@ -124,17 +129,6 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         if (to != DefaultTarget && TemplateVersions.WhyNotTarget(from, to, toolVersion, onSources) is { } whyNotTo)
         {
             throw new InvalidOperationException(whyNotTo);
-        }
-
-        var messaging = current.ServiceArgs
-            .Select(service => (Line: $"of the service {service.Service}", Value: service["Messaging"]))
-            .Append((Line: "of the solution", Value: current.SolutionArgs["Messaging"]));
-        foreach (var (line, value) in messaging)
-        {
-            if (TemplateVersions.WhyNotATransport(value, to) is { } whyNotATransport)
-            {
-                throw new InvalidOperationException($"{whyNotATransport} The line {line} in {Layout.ManifestPath}: edit it, then run dotskit upgrade again.");
-            }
         }
     }
 
@@ -378,11 +372,15 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     private async Task<(ExitCode Code, string? Merged)> RunPartAsync(string root, Manifest current, UpgradeInProgress upgrade, IReadOnlyList<string> parts, Options options, CancellationToken ct)
     {
         var start = await TreeStart.OfAsync(git, root, options, ct);
-        var target = (current.WithTemplate(upgrade.To).Widened()) with { Upgrade = null };
+        var target = (current.InWordsOf(upgrade.To).WithTemplate(upgrade.To).Widened()) with { Upgrade = null };
         var part = UpgradeParts.Next(parts, upgrade.Done, options.Part);
         if (upgrade.Done.Count == 0)
         {
             terminal.Info(UpgradeGuide.Of(current.Template, upgrade.To));
+            if (UpgradeGuide.CrossingMajors(current.Template, upgrade.To) is { } crossing)
+            {
+                terminal.Info(crossing);
+            }
         }
 
         // The plan is read only when this run goes on with the upgrade the file belongs to: the call above takes the

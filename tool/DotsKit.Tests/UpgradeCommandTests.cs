@@ -1,4 +1,5 @@
 using DotsKit.Commands;
+using DotsKit.Generation;
 using DotsKit.Io;
 using DotsKit.Planning;
 using DotsKit.Solutions;
@@ -55,9 +56,14 @@ internal sealed class UpgradeCommandTests
         /// <summary>What each write was told about the node's merge: true when the merge stands in the tree already.</summary>
         public List<bool> MergeStands { get; } = [];
 
+        public bool OnSources { get; init; }
+
+        /// <summary>The tool's version; the default is the fixture's, a test of a newer tool names its own.</summary>
+        public string Tool { get; init; } = ToolVersion;
+
         public UpgradeCommand Command() =>
             new(new Planner(this), new PlanExecution(new PlanReport(new Terminal(this)), new Writer(this), new Builder(this), new ReferenceRepair(new RepairWriter(), new Builder(this), new SolutionTypesOnDisk()), new Terminal(this), new Git(this)),
-                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), ToolVersion, onSources: false);
+                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), Tool, onSources: OnSources);
 
         /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>
         private sealed class NoStaging : Generation.IStaging
@@ -199,6 +205,19 @@ internal sealed class UpgradeCommandTests
         fakes.Lines.ShouldContain(UpgradeGuide.Of("2.7.0", ToolVersion));
     }
 
+    /// <summary>An upgrade across majors is taken, and the run says the guarantee is for the last minor of the major it leaves; inside one major there is no such line.</summary>
+    [TestCase("2.7.0", "3.0.0-rc", true)]
+    [TestCase("2.7.0", "2.8.0", false)]
+    [TestCase("1.4.0", "3.0.0-rc", true)]
+    public async Task AnUpgradeAcrossMajors_SaysTheGuaranteeIsForTheLastMinor(string from, string to, bool crossing)
+    {
+        var fakes = new Fakes { Tool = "3.0.0-rc" };
+
+        (await fakes.Command().RunAsync(Options.Parse(["--yes", "--to", to]), Solution(from), CancellationToken.None)).ShouldBe(ExitCode.Done);
+
+        fakes.Lines.Any(l => l.Contains("clean-run guarantee is for the last minor", StringComparison.Ordinal)).ShouldBe(crossing);
+    }
+
     [Test]
     public async Task ANewerSolution_NamesTheToolUpdate()
     {
@@ -244,6 +263,31 @@ internal sealed class UpgradeCommandTests
 
             (await Should.ThrowAsync<InvalidOperationException>(() => fakes.RunAsync(Solution("2.7.0")))).Message.ShouldContain("changed after the command started");
         }
+    }
+
+    /// <summary>
+    /// The upgrade reads the Messaging value as the release that wrote it left it - no refusal on the way - and the
+    /// manifest it ends with says the value in the form of the version it moved to: the tool writes the rename, the
+    /// team never edits the manifest for one.
+    /// </summary>
+    [Test]
+    public async Task AMessagingValueOf2x_PassesTheUpgrade_AndEndsInTheFormOfTheTarget()
+    {
+        var root = Solution("2.7.0");
+        var manifest = Manifest.Load(root)! with
+        {
+            Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo", "--Messaging", "outbox"],
+            Services = [["--ServiceNameOrCustom", "Orders", "--Messaging", "direct"]],
+        };
+        File.WriteAllText(Path.Combine(root, Layout.ManifestPath), manifest.Serialize());
+        var fakes = new Fakes { OnSources = true };
+
+        (await fakes.Command().RunAsync(Options.Parse(["--yes"]), root, CancellationToken.None)).ShouldBe(ExitCode.Done);
+
+        var after = Manifest.Load(root)!;
+        after.Template.ShouldBe(TemplateSource.SourcesVersion);
+        after.SolutionArgs["Messaging"].ShouldBe("rabbitmq:outbox");
+        after.ServiceArgs[0]["Messaging"].ShouldBe("rabbitmq:direct");
     }
 
     [Test]
