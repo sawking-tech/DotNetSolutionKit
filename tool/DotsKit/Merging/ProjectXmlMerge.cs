@@ -39,6 +39,13 @@ internal static class ProjectXmlMerge
             return null;
         }
 
+        // The merge knows the references and the assembly attributes; a change of the template anywhere else - a
+        // property, an import, a target - is not its to settle: the line merge reads it, and its conflict stays.
+        if (!DiffersOnlyInKnownKinds(baseDoc, templateDoc))
+        {
+            return null;
+        }
+
         var merged = new XDocument(solutionDoc);
         MergeKind(merged, baseDoc, templateDoc, ProjectReference, IncludeOf, conflicts: ref conflicts);
         MergeKind(merged, baseDoc, templateDoc, AssemblyAttribute, ParameterOf, conflicts: ref conflicts);
@@ -49,6 +56,24 @@ internal static class ProjectXmlMerge
 
         Sort(merged, ProjectReference, IncludeOf);
         return merged.ToString(SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>
+    /// Whether the template's document differs from the base only in the kinds this merge settles: with the
+    /// references and the assembly attributes taken out, the two documents are the same tree.
+    /// </summary>
+    private static bool DiffersOnlyInKnownKinds(XDocument baseDoc, XDocument templateDoc) =>
+        WithoutKnownKinds(baseDoc).Equals(WithoutKnownKinds(templateDoc));
+
+    /// <summary>The document with every reference and assembly attribute removed, as text without formatting.</summary>
+    private static string WithoutKnownKinds(XDocument document)
+    {
+        var copy = new XDocument(document);
+        copy.Descendants(ProjectReference).Remove();
+        copy.Descendants(AssemblyAttribute).Remove();
+        // A group that held nothing else is the kinds' own, and its blank element says nothing.
+        copy.Descendants().Where(e => !e.HasElements && !e.HasAttributes && string.IsNullOrWhiteSpace(e.Value) && e.Name.Namespace == XNamespace.None && e.Name.LocalName == "ItemGroup").Remove();
+        return copy.ToString(SaveOptions.DisableFormatting);
     }
 
     /// <summary>

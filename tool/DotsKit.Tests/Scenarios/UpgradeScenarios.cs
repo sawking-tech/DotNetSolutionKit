@@ -86,15 +86,19 @@ internal sealed class UpgradeScenarios
         added.Code.ShouldBe(0, added.Output + added.Error);
     }
 
+    /// <summary>
+    /// A 2.x Messaging value passes the upgrade, since TemplateArgs.ForVersion translates it for either side, and
+    /// the manifest it ends with says the value in the form of the version it moved to.
+    /// </summary>
     [Test]
-    public async Task ASolutionOfAnEarlierMinor_WithTheOldDelivery_IsRefusedUntilItsManifestNamesTheTransport()
+    public async Task ASolutionOfAnEarlierMinor_WithTheOldDelivery_Upgrades_AndTheManifestNamesTheTransport()
     {
         var solution = await SolutionOfAsync("2.9.1");
 
-        var refused = await solution.DotskitAsync("upgrade", "--yes", "--all-at-once");
+        var upgraded = await solution.DotskitAsync("upgrade", "--yes", "--all-at-once");
 
-        refused.Code.ShouldNotBe(0);
-        refused.Error.ShouldContain("--messaging rabbitmq:outbox");
-        refused.Error.ShouldContain(Layout.ManifestPath);
+        upgraded.Code.ShouldBe(0, upgraded.Output + upgraded.Error);
+        var manifest = Manifest.Load(solution.Root)!;
+        manifest.SolutionArgs["Messaging"].ShouldBe("rabbitmq:outbox");
     }
 }

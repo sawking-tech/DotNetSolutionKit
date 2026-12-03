@@ -1,11 +1,11 @@
 using DotsKit.Merging;
-using NUnit.Framework;
-using Shouldly;
 
 namespace DotsKit.Tests;
 
+/// <summary>The XML merge of a project file: the references and the InternalsVisibleTo of both sides, settled by key.</summary>
 [TestFixture]
-public class ProjectXmlMergeTests
+[Parallelizable(ParallelScope.All)]
+internal sealed class ProjectXmlMergeTests
 {
     private const string Base = """
         <Project Sdk="Microsoft.NET.Sdk">
@@ -137,6 +137,22 @@ public class ProjectXmlMergeTests
     public void XmlThatDoesNotParse_IsNoMerge()
     {
         var merged = ProjectXmlMerge.Of("<Project>", Base, Base, out _);
+
+        merged.ShouldBeNull();
+    }
+
+    /// <summary>
+    /// The XML merge settles the references and the assembly attributes alone: a template change anywhere else - a
+    /// property the team also changed - is the line merge's to read, and its conflict stays.
+    /// </summary>
+    [Test]
+    public void AChangeOutsideTheKnownKinds_IsNoMerge()
+    {
+        const string project = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>";
+        var solution = project.Replace("net8.0", "net8.0\"><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><PropertyGroup><_>");
+        var template = project.Replace("net8.0", "net8.0\"><LangVersion>latest</LangVersion></PropertyGroup><PropertyGroup><_>");
+
+        var merged = ProjectXmlMerge.Of(solution, project, template, out _);
 
         merged.ShouldBeNull();
     }
