@@ -270,7 +270,7 @@ internal sealed partial class TemplateArgs
 
     /// <summary>
     /// The command that generates the solution - Common, the root, All.sln - with this service as its first, in
-    /// the words of the version that runs it: <c>--Solution</c>, or <c>-M false</c> before 2.8
+    /// the form the version that runs it takes: <c>--Solution</c>, or <c>-M false</c> before 2.8
     /// (<see cref="Generation.TemplateVersions.HasSolutionFlag"/>, which says when that branch goes).
     /// </summary>
     public static TemplateArgs ForSolution(TemplateArgs solution, TemplateArgs firstService, string version) =>
@@ -303,12 +303,12 @@ internal sealed partial class TemplateArgs
     /// <summary>The arguments as stored and as passed to dotnet new: every parameter by its long name.</summary>
     /// <param name="version">
     /// The version of the template that reads them: from 3.0 the long names are in lower case, before it in
-    /// PascalCase; a name the template does not know is refused, so the tool says each in the words of its version.
+    /// PascalCase; a name the template does not know is refused, so the tool names each as its version does.
     /// </param>
     public List<string> ToArgs(string? version = null) =>
         [.. _values.SelectMany(v => new[] { "--" + LongNameOf(v.Key, version), v.Value })];
 
-    /// <summary>The long name of a parameter in the words of a version of the template; the name as written before 3.0 when no version is given.</summary>
+    /// <summary>The long name of a parameter as a version of the template takes it; the name as written before 3.0 when no version is given.</summary>
     private static string LongNameOf(string name, string? version) =>
         version is not null && Generation.TemplateVersions.NamesFlagsInLowerCase(version)
             ? Generation.TemplateVersions.LowerCaseNameOf(name)

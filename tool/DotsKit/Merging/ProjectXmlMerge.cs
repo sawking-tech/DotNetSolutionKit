@@ -1,0 +1,160 @@
+using System.Xml.Linq;
+
+namespace DotsKit.Merging;
+
+/// <summary>
+/// The merge of a project file (<c>.csproj</c>): three texts of the same XML, where a line merge settles nothing when
+/// the template permutes two blocks of <c>ProjectReference</c> and comments move with them. The result is the
+/// solution's document with its references replaced by the merged set: a reference the template added joins, one it
+/// removed leaves, one both kept but wrote differently takes the side that changed it. Every group's references are
+/// sorted, so a permutation is no change at all. <c>AssemblyAttribute</c> merges the same way by its
+/// <c>_Parameter1</c>: an <c>InternalsVisibleTo</c> the template added joins, or the solution's internals stay
+/// invisible to the capability the template moved them for. Anything the XML cannot settle - a parse that fails, an
+/// entry both sides changed differently - is a conflict, as a line merge would leave it.
+/// </summary>
+internal static class ProjectXmlMerge
+{
+    private static readonly XName ProjectReference = "ProjectReference";
+    private static readonly XName AssemblyAttribute = "AssemblyAttribute";
+    private static readonly XName Include = "Include";
+    private static readonly XName Parameter = "_Parameter1";
+
+    /// <summary>The merged text of a project, or null when the XML merge cannot settle it.</summary>
+    /// <param name="solution">The solution's side.</param>
+    /// <param name="base">The base both sides changed from.</param>
+    /// <param name="template">The template's side.</param>
+    /// <param name="conflicts">The entries both sides changed the way a person has to settle.</param>
+    public static string? Of(string solution, string @base, string template, out int conflicts)
+    {
+        conflicts = 0;
+        XDocument solutionDoc, baseDoc, templateDoc;
+        try
+        {
+            solutionDoc = XDocument.Parse(solution);
+            baseDoc = XDocument.Parse(@base);
+            templateDoc = XDocument.Parse(template);
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
+
+        var merged = new XDocument(solutionDoc);
+        MergeKind(merged, baseDoc, templateDoc, ProjectReference, IncludeOf, conflicts: ref conflicts);
+        MergeKind(merged, baseDoc, templateDoc, AssemblyAttribute, ParameterOf, conflicts: ref conflicts);
+        if (conflicts > 0)
+        {
+            return null;
+        }
+
+        Sort(merged, ProjectReference, IncludeOf);
+        return merged.ToString(SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>
+    /// One kind of entry merged into the solution's document: added by the template joins, removed by it leaves
+    /// unless the solution changed it meanwhile, kept by both but written differently takes the side that changed it.
+    /// </summary>
+    private static void MergeKind(XDocument merged, XDocument baseDoc, XDocument templateDoc, XName kind,
+        Func<XElement, string> keyOf, ref int conflicts)
+    {
+        var solutionDoc = new XDocument(merged);
+        var result = EntriesOf(solutionDoc, kind, keyOf);
+        var baseEntries = EntriesOf(baseDoc, kind, keyOf);
+        var templateEntries = EntriesOf(templateDoc, kind, keyOf);
+
+        foreach (var (key, element) in templateEntries)
+        {
+            if (!baseEntries.ContainsKey(key) && !result.ContainsKey(key))
+            {
+                result[key] = new XElement(element);
+            }
+        }
+
+        foreach (var (key, baseElement) in baseEntries)
+        {
+            if (templateEntries.ContainsKey(key) || !result.TryGetValue(key, out var own))
+            {
+                continue;
+            }
+
+            if (!XNode.DeepEquals(own, baseElement))
+            {
+                conflicts++;
+                continue;
+            }
+
+            result.Remove(key);
+        }
+
+        foreach (var (key, baseElement) in baseEntries)
+        {
+            if (!templateEntries.TryGetValue(key, out var templateElement) || !result.TryGetValue(key, out var own))
+            {
+                continue;
+            }
+
+            var solutionChanged = !XNode.DeepEquals(own, baseElement);
+            var templateChanged = !XNode.DeepEquals(templateElement, baseElement);
+            if (solutionChanged && templateChanged && !XNode.DeepEquals(own, templateElement))
+            {
+                conflicts++;
+                continue;
+            }
+
+            if (templateChanged && !solutionChanged)
+            {
+                result[key] = new XElement(templateElement);
+            }
+        }
+
+        var anchor = merged.Descendants().FirstOrDefault(e => e.Elements(kind).Any());
+        foreach (var group in merged.Descendants().Where(e => e.Elements(kind).Any()).ToList())
+        {
+            foreach (var element in group.Elements(kind).ToList())
+            {
+                if (!result.ContainsKey(keyOf(element)))
+                {
+                    element.Remove();
+                }
+            }
+        }
+
+        foreach (var (key, element) in result)
+        {
+            if (merged.Descendants(kind).Any(e => keyOf(e) == key))
+            {
+                continue;
+            }
+
+            anchor?.Add(new XElement(element));
+        }
+    }
+
+    /// <summary>Every group's entries of the kind in the order of their key, so a permutation of the source is no change.</summary>
+    private static void Sort(XDocument document, XName kind, Func<XElement, string> keyOf)
+    {
+        foreach (var group in document.Descendants().Where(e => e.Elements(kind).Any()))
+        {
+            var ordered = group.Elements(kind).OrderBy(keyOf, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var element in group.Elements(kind).ToList())
+            {
+                element.Remove();
+            }
+
+            foreach (var element in ordered)
+            {
+                group.Add(element);
+            }
+        }
+    }
+
+    private static Dictionary<string, XElement> EntriesOf(XContainer document, XName kind, Func<XElement, string> keyOf) =>
+        document.Descendants(kind)
+            .GroupBy(keyOf, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private static string IncludeOf(XElement element) => element.Attribute(Include)?.Value ?? "";
+
+    private static string ParameterOf(XElement element) => element.Element(Parameter)?.Value ?? "";
+}

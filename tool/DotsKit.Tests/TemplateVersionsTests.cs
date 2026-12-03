@@ -2,7 +2,7 @@ using DotsKit.Generation;
 
 namespace DotsKit.Tests;
 
-/// <summary>The Messaging value in the words of each version: since 3.0 the value names the transport too.</summary>
+/// <summary>The Messaging value as each version states it: since 3.0 the value names the transport too.</summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
 internal sealed class TemplateVersionsTests

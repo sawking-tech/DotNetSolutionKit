@@ -148,7 +148,7 @@ internal sealed class IgnoreRulesTests
 
     /// <summary>
     /// ADR-009: a file in any directory holds its own subtree. A rule of <c>src/x/.dotskitignore</c> names the paths
-    /// under <c>src/x</c>, in the words of that folder, and never reaches out of it.
+    /// under <c>src/x</c>, relative to that folder, and never reaches out of it.
     /// </summary>
     [Test]
     public async Task ARuleOfADeeperFile_HoldsTheSubtreeOfItsFolder_AndNeverOutside()

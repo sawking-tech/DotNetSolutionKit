@@ -24,6 +24,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     private int formatted;
     private IgnoreDecision ignore = IgnoreDecision.None;
     private TypeMap? types;
+    private IReadOnlyDictionary<string, string> fileRenames = new Dictionary<string, string>();
     private IReadOnlyDictionary<string, ProtectedFile> registry = new Dictionary<string, ProtectedFile>();
     private StoredPlan? stored;
     private PartMap? map;
@@ -100,6 +101,9 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         var solutionFiles = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
         var nextFiles = Folders.RelativeFiles(nextDir!).ToList();
         map = PartMap.Of(solutionFiles.Concat(nextFiles));
+        // The template's file moves, read before the order is built: a move is an edge of the part graph, as a type
+        // move is - the part a file leaves stays broken until the part it goes to has brought it (ADR-010).
+        fileRenames = await renames.FindAsync(baseDir, nextDir!, ct);
         bool GateOn(string path) => registry.TryGetValue(path, out var entry) && entry.Gate;
         // The class of a path, as the registry states it (ADR-010): the strategy of a class may cut the plan before the
         // structure does - a file that reaches every project below it goes first, whatever folder it sits in.
@@ -156,7 +160,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         var moves = types!;
         var before = baseDir;
         var movedTo = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (to, from) in await renames.FindAsync(baseDir, nextDir!, ct))
+        foreach (var (to, from) in fileRenames)
         {
             movedTo.TryAdd(from, to);
         }
@@ -248,7 +252,12 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             .Select(m => (From: map.OrderablePartOf(m.From.Project), To: map.OrderablePartOf(m.To.Project)))
             .Where(m => m.From is not null && m.To is not null && m.From != m.To)
             .Select(m => (m.From!, m.To!));
-        return PartReferences.WithMoves(graph, moves).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        // A file the template moves is the same edge: the part it leaves keeps its old text until the part it goes to
+        // has the new files, or the source builds against types the destination has not brought yet (ADR-010).
+        var fileMoves = fileRenames
+            .Select(m => (From: map.PartOf(m.Key), To: map.PartOf(m.Value)))
+            .Where(m => m.From != m.To);
+        return PartReferences.WithMoves(graph, moves.Concat(fileMoves)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
     }
 
     /// <summary>

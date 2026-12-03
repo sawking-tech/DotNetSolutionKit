@@ -27,13 +27,37 @@ internal sealed class StyleUnionTests
         StyleUnion.Of(Template, "# our style\n[*.cs]\nindent_size = 2\n").ShouldContain("# our style");
 
     /// <summary>
-    /// Every line of the team's file goes in as written. A severity is not raised: the formatter that applies the union
-    /// reads the option's value, and a raised severity on an analyzer rule makes the formatter rewrite the code.
+    /// The formatter applies a rule at the default threshold - <c>warning</c> and above - and a rule at
+    /// <c>suggestion</c> is not applied at all. The union raises the layout rules to <c>warning</c>, whichever side
+    /// stated them lower, so the merge settles the layout instead of leaving the two sides to disagree on it.
     /// </summary>
     [Test]
-    public void Should_ChangeNoSeverity_TheTeamWrites() =>
-        StyleUnion.Of(Template, "dotnet_diagnostic.IDE0011.severity = suggestion\ncsharp_prefer_braces = true:suggestion\n")
-            .ShouldContain("dotnet_diagnostic.IDE0011.severity = suggestion\ncsharp_prefer_braces = true:suggestion");
+    public void Should_RaiseALayoutRule_ToWarning() =>
+        StyleUnion.Of("root = true\n", "[*.cs]\ndotnet_diagnostic.IDE0005.severity = suggestion\n")
+            .ShouldContain("dotnet_diagnostic.IDE0005.severity = warning");
+
+    [Test]
+    public void Should_RaiseTheLayoutRule_OfTheTemplateToo() =>
+        StyleUnion.Of("root = true\n[*.cs]\ndotnet_diagnostic.IDE0011.severity = suggestion\n", null)
+            .ShouldContain("dotnet_diagnostic.IDE0011.severity = warning");
+
+    /// <summary>
+    /// A team's rule that already applies at <c>warning</c> or <c>error</c> stays as it is: it is the team's word on
+    /// its own code, and the union is no place to lower it.
+    /// </summary>
+    [Test]
+    public void Should_KeepATeamRule_ThatAlreadyApplies() =>
+        StyleUnion.Of("root = true\n", "[*.cs]\ndotnet_diagnostic.CA2007.severity = error\n")
+            .ShouldContain("dotnet_diagnostic.CA2007.severity = error");
+
+    /// <summary>
+    /// A team's rule below the threshold that the tool does not know is left out: it would be the last word on a rule
+    /// the merge does not read, and the union is the tool's file, not a copy of the team's.
+    /// </summary>
+    [Test]
+    public void Should_LeaveOutAProposedRule_TheToolDoesNotKnow() =>
+        StyleUnion.Of("root = true\n", "[*.cs]\ndotnet_diagnostic.SOME9001.severity = suggestion\n")
+            .ShouldNotContain("SOME9001");
 
     /// <summary>
     /// An option that takes a list of values - `all`, `before_and_after` - accepts no `:severity` suffix: appending one

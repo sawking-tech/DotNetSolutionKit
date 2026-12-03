@@ -46,14 +46,24 @@ only.
    merge then reports a conflict on each. Laid out on both sides, the two agree on the style and differ only
    by what the template actually changed.
 3. **The formatter runs twice.** `dotnet format whitespace` applies the layout - the braces, the indent, the
-   spacing. `dotnet format style --severity info` applies the code rules a layout pass leaves alone - the
-   usings, the namespace, the blank lines. Neither pass covers the other; a single pass leaves half the style
-   in the template's shape.
-4. **The union lives beside the team's file, not over it.** It is written as `dotskit.editorconfig` next to
-   the output's own `.editorconfig`, and deleted after the run: a file the merge expects must not vanish, and
-   the team's file is theirs.
-5. **A rule at `none` stays off.** The formatter is given `--severity info`, the threshold at which a rule at
-   `suggestion` applies. A team that turned a rule off in its own file keeps it off.
+   spacing. `dotnet format style` applies the code rules a layout pass leaves alone - the usings, the
+   namespace, the blank lines. Neither pass covers the other; a single pass leaves half the style in the
+   template's shape.
+4. **The union is the file the formatter reads, in the copy.** `dotnet format` reads a file named
+   `.editorconfig` and finds it from the folder of each file; it takes no path to another name. So the union
+   is written as `.editorconfig` inside the copy the run formats, over the copy's own file, which is put back
+   after the run. The solution's file and the tree the merge reads are never touched: the copy is the tool's.
+5. **The layout rules are raised to `warning` in the union.** The formatter applies a rule at its default
+   threshold, `warning` and above; a rule at `suggestion` is reported and not applied. A union that copied the
+   severities as stated would apply only the rules already at `warning`, and the two sides of the merge would
+   disagree on the layout the union exists to settle. A union raised to `warning` applies the layout to the
+   template's side, so the code that arrives is in the team's style and conflicts with nothing the team
+   wrote. The raise changes no file of the solution and no rule of its build: it lives in the copy and is
+   deleted with it.
+6. **A team's rule keeps its level.** A rule the team states at `warning` or `error` is copied as it is:
+   lowering it would undo the team's decision about its own build. A rule it states below the threshold that
+   the tool does not know is left out, since it would override the template's line while the merge never
+   applies it.
 
 Only the files both sides changed are formatted. A file the team alone touched is the team's, and the merge
 never writes it.
