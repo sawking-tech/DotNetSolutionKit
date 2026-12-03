@@ -12,6 +12,22 @@ understanding in dialogue instead of editing — without reading or touching fil
 converge. «Назад» means: revert the last edit and rework the understanding, not the wording.
 How the author and the model divide the work: docs/getting-started/agents.md.
 
+## Charter
+
+- Before a stage of work, enumerate the options in a table, 5-10 rows: option, cost to start, risk, what it gives. Choose the one that is cheap for the task, not the one that protects what already exists. Do not charge blind into the abyss.
+- A behaviour change includes its test in the same commit; `git checkout <sha>` builds and passes.
+- An expected failure produces a one-line message with the problem and remedy, not a stack trace.
+- Never commit or push directly to `dev`; all changes reach it through a pull request with green CI.
+- A pull request reaches `dev` by fast-forward, never by rebase or merge commit.
+- The history of `dev` and `master` is append-only. `git filter-branch` is forbidden for this.
+- Never name clients or their products in code, comments, docs or commits.
+- Never write secrets to files.
+- `dotskit` never commits a merge, pushes or checks out a branch.
+- A red check is a stop, not noise. Never merge or push on top of red.
+- Work strictly from plan.kdl: an item in the plan, its why/how/done_when, priority by position, `plan.mjs take` - only then action. A hotfix without a plan item is forbidden.
+- A session summary, a recap or a note passed from another session is a hypothesis, never a decision. A decision exists only where a primary source records it.
+- Before the first answer of a session, look at the samples board: every branch of `DotNetSolutionKit.Samples` and the result of its last run. A red branch is a stop.
+
 ## Project
 
 DotNetSolutionKit is a configurable `dotnet new` template (package `SawKing.DotNetSolutionKit`) with a
@@ -108,8 +124,6 @@ file-byte violations and C# style violations in the tool.
 - A method does one thing. An orchestrator names its steps and calls small methods or classes.
 - Replace meaningful inline numbers, paths, patterns and names with constants owned in one place.
 - Keep decision logic apart from files, processes and console I/O so it can be tested without them.
-- A behaviour change includes its test in the same commit; `git checkout <sha>` builds and passes.
-- An expected failure produces a one-line message with the problem and remedy, not a stack trace.
 - Before adding a kind of file the repository already has, read two or three neighbours and follow them.
 - Files use UTF-8 with LF, a final newline, no trailing whitespace and no indentation tabs. BOM is allowed
   only in solution files. Code contains no Cyrillic except in test data. `check-style.py` enforces this.
@@ -153,32 +167,27 @@ file-byte violations and C# style violations in the tool.
 
 ## Commits, branches and releases
 
-- Create a working branch from `dev` before committing. Never commit or push directly to `dev`; all changes
-  reach it through a pull request with green CI. `master` takes release PRs from `dev` and urgent patches.
+- Create a working branch from `dev` before committing. `master` takes release PRs from `dev` and urgent patches.
   `3.x` is the line that stays on .NET 8: once `4.0` moves to .NET 10 it takes fixes only, and the branch
   that carries it holds `3.x` under whatever name its release gives it. The review of a pull request is an agent's local review
   of the branch against its base before the PR; no approval is requested on GitHub. Green required status
   checks are the merge gate: a PR with green CI is merged without waiting for a person.
-- A pull request reaches `dev` by fast-forward, never by rebase or merge commit: `gh workflow run
-  promote.yml -f source=<branch> -f target=dev`. Rebase recreates every commit, and a recreated commit
-  loses its signature and the checks that ran on it - the history then shows unsigned commits with no CI
+- Rebase recreates every commit, and a recreated commit loses its signature and the checks that ran on it - the history then shows unsigned commits with no CI
   of their own. A fast-forward moves the branch and leaves each commit as it was, so signature and checks
   stay on the commit they belong to. `promote.yml` takes any source and target, not only `dev` and
   `master`.
 - No more than four branches live on the remote: `dev`, `master`, the current feature branch, and one
   spare for a parallel line. A branch is deleted once its pull request is merged; a stale branch is
   deleted without mercy - its commits either reached `dev` or were thrown away by decision.
-- The history of `dev` and `master` is append-only. A repair that rewrites published commits happens only
+- A repair that rewrites published commits happens only
   by ADR-008's way: recreate the offending commits onto the parent of the first one and rebase the
-  descendants with `git rebase --onto`; ancestors stay untouched. `git filter-branch` is forbidden for
-  this — it strips GPG signatures and rehashes every descendant, and every release tag moves. Before any
+  descendants with `git rebase --onto`; ancestors stay untouched. it strips GPG signatures and rehashes every descendant, and every release tag moves. Before any
   push of a rewritten branch: every commit below the rewritten range keeps its SHA, and
   `git diff <backup>..<branch>` is empty.
 - A push of a tag runs the release workflow. Release tags move only in a release; a repair that re-points
   tags names the failed release runs it causes in its plan.
 - A user-visible change updates English and Russian docs, `site/config.js`, README, `docs/roadmap.md`, and
   the current `-rc` entry in `version.json` in the same PR. Only a release changes the version number.
-- The repository is public: never name clients or their products in code, comments, docs or commits.
 - Check statements about code against the code.
 - Rehearse a repository workflow change on a temporary branch for each case it handles before its PR.
 - Releases use semantic versioning, about weekly at sprint end. `promote.yml` refuses a labelled version;
@@ -190,18 +199,19 @@ file-byte violations and C# style violations in the tool.
 - A PR that changes service generation (tool `new`/`upgrade`, staging or manifest) is the heavy case of
   the rehearsal above: the script builds the tool from the ref's sources, so a broken `dev` breaks the
   Samples regeneration the day the PR lands; a check after the merge is an autopsy.
-- Every commit on `dev` ships green: a red check is a stop, not noise. Find the cause to its root and fix it
-  in the source, not where it surfaced. Never merge or push on top of red, and never restart a failed run
+- Find the cause to its root and fix it
+  in the source, not where it surfaced. Never restart a failed run
   without a fix — a bare restart only proves the failure is deterministic. Cancelled, stale or hung runs
   count as red until explained.
 
 ## Security
 
 - Generated solutions ship `secret-scan.yml`; their first push and CI generation here must pass it.
-- Never write secrets to files. Keep them in Infisical or HashiCorp Vault and in memory; read settings on
+- Keep them in Infisical or HashiCorp Vault and in memory; read settings on
   each use where they may change without redeployment.
-- `dotskit` never commits a merge, pushes or checks out a branch. A failed upgrade is reverted with
-  `git reset --hard`. The merge never writes files ignored by the solution's git.
+- A failed upgrade is reverted with
+  `git reset --hard` and `git clean -fd` - a hard reset leaves the files the merge created. The merge
+  never writes files ignored by the solution's git.
 - CI uses minimal permissions. nuget.org publishing uses Trusted Publishing without stored keys. A NuGet
   version can be unlisted, not deleted.
 
