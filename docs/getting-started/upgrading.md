@@ -262,7 +262,7 @@ dotskit upgrade
 Every file of the template - `Common`, the capabilities, the root, `deploy`,
 the scripts, the workflows, the test servers, the package versions - is merged by the tool, whatever release
 the solution comes from. The releases before 3.0 ask nothing of a team that uses the template as it is; 3.0
-asks for one thing in the manifest - the value of `Messaging` in every line (below).
+renames the `Messaging` value, and the upgrade writes the new name into the manifest itself.
 
 What stays with the team - its own code and its own call:
 
@@ -273,7 +273,7 @@ What stays with the team - its own code and its own call:
 | `v2.8.0` | A service of the team's own added to `deploy/compose/infrastructure.yml` moves into `deploy/compose/infra/`, a file per part. |
 | `v2.8.0` | `Infisical__SnapshotPath` and `Vault__SnapshotPath` are gone: remove the key where it is set and delete the snapshot file, which holds secrets nothing updates any more. |
 | `v2.8.0` | A service of the team's that writes files in its container writes them to `/tmp`, or to object storage when they must outlive the container: the root filesystem is read-only. |
-| `v3.0.0` | The `Messaging` value names the transport: edit every `--messaging` line in `.dotskit/manifest.json`, the solution's and each service's, from `outbox` to `rabbitmq:outbox` or from `direct` to `rabbitmq:direct`; the upgrade refuses until it is done. |
+| `v3.0.0` | The `Messaging` value names the transport: the upgrade reads a 2.x value (`outbox`, `direct`) as it is and writes the new form (`rabbitmq:outbox`, `rabbitmq:direct`) into the manifest it ends with, so the team edits nothing. |
 | `v3.0.0` | The secret store is the configuration store: `ISecretStore` is `IConfigurationStore`, `SecretStoreOptions` is `ConfigurationStoreOptions`, `SecretsConfigurationProvider` is `ConfigurationStoreProvider`, and `AddPlatformSecrets` is `AddPlatformConfiguration`. Code of the team's that names them takes the new names; `dotskit upgrade` rewrites its `using` lines and references, and a name it does not recognise the tool leaves for a person. Kept as they were: the `Secrets:ReloadError` configuration key and the `appsettings.Secrets.json` file. |
 
 Everything else these releases changed - where a file lives, which project references which, how the
@@ -306,10 +306,9 @@ reference back would be a cycle, so the tool refuses to add it and says so.
 ## The changes of 3.0
 
 - The `Messaging` value names the transport: `none`, `rabbitmq:outbox`, `rabbitmq:direct`. A solution of
-  2.x says `outbox` or `direct`, where the value named the delivery alone; the upgrade refuses it and
-  names what it needs. Edit every `--messaging` line in `.dotskit/manifest.json`, the solution's and each
-  service's, from `--messaging outbox` to `--messaging rabbitmq:outbox`, or from `direct` to
-  `rabbitmq:direct`, then run `dotskit upgrade`.
+  2.x says `outbox` or `direct`, where the value named the delivery alone; the upgrade reads it as it is
+  and writes the new form into the manifest it ends with, so the team edits nothing. A `dotskit new` of the
+  team's own still takes only the new form, since there the value is the team's to type.
 - The flags are written in lower case, as `dotnet` writes its own options, and a few words are split by a
   hyphen. A command or a script of the team's that names a flag takes the new name; the old one stops
   working, because `dotnet new` tells case apart.

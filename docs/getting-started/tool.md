@@ -154,19 +154,20 @@ git, the same three-way merge:
   two `.editorconfig` files are merged, the solution's root one last, so a rule both name is the team's; a solution
   without the file gets the template's rules alone, and its own files, the `.editorconfig` among them, are never
   written. Two passes apply the merged file to a copy of the template's output: `whitespace` for the bytes and the layout,
-  `style --severity info` for every code-style rule the file names - the braces, the usings, the namespace, the
-  blank lines, an expression body. `--severity info` is the
-  threshold at which a rule held at `suggestion` applies, the severity the template's file states. The file then
-  differs from the team's by what the template changed in the code. A formatter that cannot run leaves the merge as
-  it was in 2.9, by bytes alone.
+  `style` for every code-style rule the file names - the braces, the usings, the namespace, the blank lines, an
+  expression body. The merged file raises the layout rules to `warning`, the threshold the formatter applies by
+  default: a rule left at `suggestion` is reported and not applied, and the two sides of the merge would disagree
+  on the layout the union exists to settle. A rule the team states at `warning` or `error` keeps its level. The
+  file then differs from the team's by what the template changed in the code. A formatter that cannot run leaves
+  the merge as it was in 2.9, by bytes alone.
 
 ```
 template/.editorconfig   ┐
                          ├─►  merged, the team's rules last and winning
 solution/.editorconfig   ┘         │
                                    ├─►  dotnet format whitespace              the bytes and the layout
-                                   └─►  dotnet format style --severity info   every code-style rule the file names
-                                        on a copy of the template's output
+                                   └─►  dotnet format style                   every code-style rule the file names
+                                        on a copy of the template's output, the layout rules raised to warning
 ```
 
 `whitespace` alone applies no code-style rule, so a team that writes braces or usings otherwise still sees those
