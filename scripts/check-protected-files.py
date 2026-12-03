@@ -50,11 +50,12 @@ def shipped(template):
             for file in files:
                 path = os.path.relpath(os.path.join(folder, file), template).replace(os.sep, "/")
                 yield path
-    # A solution file states the build graph; its name carries the solution's, so it is a mask's to cover.
+    # A solution file states the build graph and a project states its references; both reach beyond their own
+    # path in a merge, so a mask covers them, and the walk names them.
     for folder in ("gateway", "src/common", "src/services"):
         for child, _, files in os.walk(os.path.join(template, folder)):
             for file in files:
-                if file.endswith(".sln"):
+                if file.endswith((".sln", ".csproj")):
                     yield os.path.relpath(os.path.join(child, file), template).replace(os.sep, "/")
 
 

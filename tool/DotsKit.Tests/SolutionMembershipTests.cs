@@ -63,7 +63,7 @@ internal sealed class SolutionMembershipTests
 
         var change = SolutionProjects.MembershipOf(tree, @base, next, [Solution]).Solutions.Single().Change;
 
-        change.Add.ShouldBeEmpty("dotnet sln cannot add a project no folder holds");
+        change.Add.ShouldBe(["Contracts/Contracts.csproj"]);
     }
 
     /// <summary>A project the template gave up leaves the list when the solution still has it; a team's project stays.</summary>
