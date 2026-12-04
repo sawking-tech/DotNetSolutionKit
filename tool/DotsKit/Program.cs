@@ -7,7 +7,9 @@ using DotsKit.Merging;
 using DotsKit.Planning;
 using DotsKit.Solutions;
 
-// The composition root: the one place the tool's parts are put together.
+// The composition root: the one place the tool's parts are put together. The lock guards one run
+// per solution: dotskit holds it from the first read to the last write, so two runs in one tree
+// cannot interleave their merges, and the second waits for the first to finish.
 var terminal = new ConsoleTerminal();
 if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
 {

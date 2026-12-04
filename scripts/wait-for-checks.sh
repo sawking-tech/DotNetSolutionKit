@@ -49,9 +49,15 @@ mapfile -t commits < <(git rev-list --reverse "origin/$target..origin/$source")
 echo "$source brings ${#commits[@]} commit(s) into $target"
 
 # The checks the protection names, read before any judgement: without them "green" cannot be told from
-# "half the checks never ran".
+# "half the checks never ran". The protection of a branch is a classic rule or a ruleset: the classic
+# endpoint answers for the first, the rulesets endpoint for the second - dev and master are rulesets
+# here, so the classic 404 or 403 falls through to the ruleset the branch belongs to.
 required=$(gh api "repos/$repository/branches/$target/protection/required_status_checks" \
     --jq '.contexts[]' 2>/dev/null || true)
+if [ -z "$required" ]; then
+    required=$(gh api "repos/$repository/rulesets" --paginate \
+        --jq ".[] | select(.enforcement == \"active\") | select(.conditions.ref_name.include | index(\"refs/heads/$target\")) | .rules[] | select(.type == \"required_status_checks\") | .parameters.required_status_checks[].context" 2>/dev/null || true)
+fi
 [ -n "$required" ] || fail "the protection of $target names no required status checks: a green head cannot be told from a red one"
 echo "the protection of $target names $(grep -c . <<< "$required") check(s)"
 
