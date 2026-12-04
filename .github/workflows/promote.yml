@@ -84,28 +84,33 @@ jobs:
           sha=$(git rev-parse "origin/$SOURCE")
           echo "source $SOURCE at ${sha:0:7}"
 
-          # 1. version.json names a version above the last release of the line, without the label -rc that the
-          # source carries while work goes on (CONTRIBUTING.md): the label comes off on the source first.
+          # 1. For master, version.json names a version above the last release of the line, without the label -rc
+          # that the source carries while work goes on (CONTRIBUTING.md): the label comes off on the source first.
+          # For dev, the label stays: dev is the working branch, and -rc is its normal state.
           version=$(git show "origin/$SOURCE:version.json" | jq -r .version)
-          case "$version" in *-*)
-            echo "::error::version.json on $SOURCE says $version, a version with a label: take it off on $SOURCE first (${version%%-*}), with its notes"
-            exit 1 ;;
-          esac
-          # Its notes are there, in both languages: a release without them tags the version and then fails
-          # to publish it, or publishes empty notes nuget.org keeps for good.
-          git show "origin/$SOURCE:version.json" | jq -e --arg v "$version" '
-              .releaseNotes[$v] as $n
-              | $n != null and ($n.headline | length > 0) and ($n.ru.headline | length > 0)
-                and ($n.ru.highlights | length) == ($n.highlights | length)' >/dev/null             || { echo "::error::version.json on $SOURCE has no notes for $version in English and Russian: write them first"; exit 1; }
-          case "$TARGET" in 2.x) pattern='v2.*' ;; *) pattern='v*' ;; esac
-          last=$(git tag -l "$pattern" --sort=-v:refname | grep -v -- - | head -1 || true)
-          echo "version $version, last release ${last:-none}"
-          if [ -n "$last" ]; then
-            higher=$(printf '%s\n%s\n' "${last#v}" "$version" | sort -V | tail -1)
-            if [ "$version" = "${last#v}" ] || [ "$higher" != "$version" ]; then
-              echo "::error::version.json on $SOURCE says $version, not above the last release $last: raise it on $SOURCE first, with its notes"
-              exit 1
+          if [ "$TARGET" = "master" ]; then
+            case "$version" in *-*)
+              echo "::error::version.json on $SOURCE says $version, a version with a label: take it off on $SOURCE first (${version%%-*}), with its notes"
+              exit 1 ;;
+            esac
+            # Its notes are there, in both languages: a release without them tags the version and then fails
+            # to publish it, or publishes empty notes nuget.org keeps for good.
+            git show "origin/$SOURCE:version.json" | jq -e --arg v "$version" '
+                .releaseNotes[$v] as $n
+                | $n != null and ($n.headline | length > 0) and ($n.ru.headline | length > 0)
+                  and ($n.ru.highlights | length) == ($n.highlights | length)' >/dev/null             || { echo "::error::version.json on $SOURCE has no notes for $version in English and Russian: write them first"; exit 1; }
+            case "$TARGET" in 2.x) pattern='v2.*' ;; *) pattern='v*' ;; esac
+            last=$(git tag -l "$pattern" --sort=-v:refname | grep -v -- - | head -1 || true)
+            echo "version $version, last release ${last:-none}"
+            if [ -n "$last" ]; then
+              higher=$(printf '%s\n%s\n' "${last#v}" "$version" | sort -V | tail -1)
+              if [ "$version" = "${last#v}" ] || [ "$higher" != "$version" ]; then
+                echo "::error::version.json on $SOURCE says $version, not above the last release $last: raise it on $SOURCE first, with its notes"
+                exit 1
+              fi
             fi
+          else
+            echo "target $TARGET: version $version (label allowed for dev)"
           fi
 
           # 2. Every commit this move would bring into $TARGET is checked, not only the last one: a red check,
