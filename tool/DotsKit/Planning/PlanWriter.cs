@@ -240,16 +240,24 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
     private async Task ApplyMembershipAsync(Plan plan, CancellationToken ct)
     {
         // Every solution file the plan touches, each by dotnet sln in its own folder (ADR-010): the projects it lists
-        // change in parts of their own, and a merge of its GUID lines settles nothing.
-        foreach (var (solutionFile, change) in plan.Membership.Solutions.Select(s => (Path.Combine(plan.Root, s.SolutionFile), s.Change)))
+        // change in parts of their own, and a merge of its GUID lines settles nothing. The plan's membership covers the
+        // whole upgrade, while a stage brings the projects of its own part alone: dotnet sln takes the projects this
+        // stage has just written and drops the ones its merge has just removed (ADR-010, phase 2b) - a project of a part
+        // not merged yet is no part of this graph, and the stage that brings it adds it then.
+        foreach (var (relative, change) in plan.Membership.Solutions.Select(s => (s.SolutionFile, s.Change)))
         {
-            if (change.IsEmpty)
+            var folder = Path.GetDirectoryName(relative)?.Replace('\\', '/') ?? "";
+            var solutionFile = Path.Combine(plan.Root, relative);
+            bool InTree(string project) => File.Exists(Path.GetFullPath(Path.Combine(plan.Root, folder, project)));
+            var added = change.Add.Where(InTree).ToList();
+            var removed = change.Remove.Where(p => !InTree(p)).ToList();
+            if (added.Count == 0 && removed.Count == 0)
             {
                 continue;
             }
 
-            await projects.AddAsync(solutionFile, change.Add, ct);
-            await projects.RemoveAsync(solutionFile, change.Remove, ct);
+            await projects.AddAsync(solutionFile, added, ct);
+            await projects.RemoveAsync(solutionFile, removed, ct);
         }
     }
 }
