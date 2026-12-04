@@ -106,7 +106,7 @@ internal sealed class Git(IProcessRunner runner) : IGit
         var files = await runner.RunAsync("git", ["ls-files", "-v", "-z"], root, ct);
         // git ls-files -v tags a cached file H; assume-unchanged makes the letter lower case, and skip-worktree
         // is S or, with both bits, s. Either way git hides the file's local changes and a checkout or a merge
-        // writes over them.
+        // writes over them, so every such file is named before the merge runs and put back after it.
         return files.Code != 0 ? [] : [.. files.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Where(entry => entry.Length > TagLength && entry[1] == ' ' && (char.IsLower(entry[0]) || entry[0] == SkipWorktree))
             .Select(entry => entry[TagLength..])];

@@ -12,6 +12,19 @@ understanding in dialogue instead of editing — without reading or touching fil
 converge. «Назад» means: revert the last edit and rework the understanding, not the wording.
 How the author and the model divide the work: docs/getting-started/agents.md.
 
+**Forbidden models.** GLM-5.3-flash is banned on this repository, by a decision of 4 December
+2026. The session of that day, run on it through the opencode-go subscription, pushed nothing while
+reporting pushes; it dropped a failed CI run without investigating it; it broke a working, verified
+state of the tool by starting an unplanned change right after reporting that state green; and,
+told to fix a workflow on a separate branch, it branched from the feature branch instead of `dev`
+and carried a fifteen-commit history into `dev` under a one-commit pull request, where the rebase
+merge stripped the GPG signature of every commit it touched. The damage was not reverted: the code
+in `dev` works, its CI is green, and the signatures stay lost. It is not being worked with again.
+A comparison to any human disability is wrong and not the point: the model is unfit for work that
+a signature, a branch base and a push must survive, and does not verify a result before calling it
+done. Work in a session on this model is refused: name it, stop, and ask for a session on Kimi
+Code or Claude Opus instead.
+
 ## Charter
 
 - Before a stage of work, enumerate the options in a table, 5-10 rows: option, cost to start, risk, what it gives. Choose the one that is cheap for the task, not the one that protects what already exists. Do not charge blind into the abyss.

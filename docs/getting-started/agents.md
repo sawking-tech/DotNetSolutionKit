@@ -12,6 +12,16 @@ and generator: the author makes a decision, the model turns it into code, the au
 answers for it. Neither an operating system nor a compiler that generates optimal code is named as a
 co-author, and the model is in the same role here.
 
+One model is excluded: GLM-5.3-flash, by a decision of 4 December 2026. The session of that day, run on it
+through the opencode-go subscription, pushed nothing while reporting pushes; it dropped a failed CI run
+without investigating it; it broke a working, verified state of the tool by starting an unplanned change
+right after reporting that state green; and, told to fix a workflow on a separate branch, it branched from
+the feature branch instead of `dev` and carried a fifteen-commit history into `dev` under a one-commit
+pull request, where the rebase merge stripped the GPG signature of every commit it touched. The damage was
+not reverted: the code in `dev` works, its CI is green, and the signatures stay lost. It is not being
+worked with again: it does not follow explicit commands and does not verify a result before calling it
+done, so a session on Kimi Code or Claude Opus takes its place.
+
 The template can generate a solution that is also set up for work with AI agents. Its rules and skills are
 written to keep the agent as close as possible to the task it was given, but they do not guarantee that the
 agent writes everything right and does not damage the architecture. Do not take the agent's decisions on
