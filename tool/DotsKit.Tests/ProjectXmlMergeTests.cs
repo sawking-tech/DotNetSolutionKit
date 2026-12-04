@@ -156,4 +156,29 @@ internal sealed class ProjectXmlMergeTests
 
         merged.ShouldBeNull();
     }
+
+    [Test]
+    public void ACommentBesideAReferenceTheTemplateKept_IsNoChange()
+    {
+        // The template permutes two references and writes a TODO beside them, as 3.0 does to the kernel's references
+        // to the capabilities it carved out: the comment travels with the block, and its presence alone is no change.
+        var template = Base.Replace(
+            """
+                <ProjectReference Include="..\A\A.csproj" />
+                <ProjectReference Include="..\B\B.csproj" />
+            """,
+            """
+                <!-- TODO(#228): the kernel takes the contracts from the capability. -->
+                <ProjectReference Include="..\B\B.csproj" />
+                <ProjectReference Include="..\A\A.csproj" />
+                <!-- The handlers live elsewhere; either the ADR names it mandatory or it moves out. -->
+            """);
+
+        var merged = ProjectXmlMerge.Of(Base, Base, template, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("A.csproj");
+        merged.ShouldContain("B.csproj");
+    }
 }

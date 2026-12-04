@@ -7,7 +7,8 @@ namespace DotsKit.Merging;
 /// the template permutes two blocks of <c>ProjectReference</c> and comments move with them. The result is the
 /// solution's document with its references replaced by the merged set: a reference the template added joins, one it
 /// removed leaves, one both kept but wrote differently takes the side that changed it. Every group's references are
-/// sorted, so a permutation is no change at all. <c>AssemblyAttribute</c> merges the same way by its
+/// sorted, so a permutation is no change at all. A <c>PackageReference</c> merges by the same rule, since 3.0 moves a
+/// package's use to the capability or the framework that owns it. <c>AssemblyAttribute</c> merges the same way by its
 /// <c>_Parameter1</c>: an <c>InternalsVisibleTo</c> the template added joins, or the solution's internals stay
 /// invisible to the capability the template moved them for. Anything the XML cannot settle - a parse that fails, an
 /// entry both sides changed differently - is a conflict, as a line merge would leave it.
@@ -15,6 +16,7 @@ namespace DotsKit.Merging;
 internal static class ProjectXmlMerge
 {
     private static readonly XName ProjectReference = "ProjectReference";
+    private static readonly XName PackageReference = "PackageReference";
     private static readonly XName AssemblyAttribute = "AssemblyAttribute";
     private static readonly XName Include = "Include";
     private static readonly XName Parameter = "_Parameter1";
@@ -48,6 +50,10 @@ internal static class ProjectXmlMerge
 
         var merged = new XDocument(solutionDoc);
         MergeKind(merged, baseDoc, templateDoc, ProjectReference, IncludeOf, conflicts: ref conflicts);
+        // A package the template moved to a capability or a framework leaves this project: its reference here goes, and
+        // the reference on the target's side joins - the same rule as a project reference, and the version lives in the
+        // central file, so the name is all this merge reads.
+        MergeKind(merged, baseDoc, templateDoc, PackageReference, IncludeOf, conflicts: ref conflicts);
         MergeKind(merged, baseDoc, templateDoc, AssemblyAttribute, ParameterOf, conflicts: ref conflicts);
         if (conflicts > 0)
         {
@@ -55,6 +61,7 @@ internal static class ProjectXmlMerge
         }
 
         Sort(merged, ProjectReference, IncludeOf);
+        Sort(merged, PackageReference, IncludeOf);
         return merged.ToString(SaveOptions.DisableFormatting);
     }
 
@@ -65,12 +72,19 @@ internal static class ProjectXmlMerge
     private static bool DiffersOnlyInKnownKinds(XDocument baseDoc, XDocument templateDoc) =>
         WithoutKnownKinds(baseDoc).Equals(WithoutKnownKinds(templateDoc));
 
-    /// <summary>The document with every reference and assembly attribute removed, as text without formatting.</summary>
+    /// <summary>
+    /// The document with every reference and assembly attribute removed, and the comments with them, as text without
+    /// formatting. A comment travels with the block it explains - the template writes a TODO beside a reference it
+    /// adds or keeps - so a comment left behind after its reference is gone would make the two documents differ where
+    /// the merge settles everything.
+    /// </summary>
     private static string WithoutKnownKinds(XDocument document)
     {
         var copy = new XDocument(document);
         copy.Descendants(ProjectReference).Remove();
+        copy.Descendants(PackageReference).Remove();
         copy.Descendants(AssemblyAttribute).Remove();
+        copy.DescendantNodes().OfType<XComment>().Remove();
         // A group that held nothing else is the kinds' own, and its blank element says nothing.
         copy.Descendants().Where(e => !e.HasElements && !e.HasAttributes && string.IsNullOrWhiteSpace(e.Value) && e.Name.Namespace == XNamespace.None && e.Name.LocalName == "ItemGroup").Remove();
         return copy.ToString(SaveOptions.DisableFormatting);
