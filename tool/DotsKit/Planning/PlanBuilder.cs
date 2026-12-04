@@ -100,7 +100,17 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         var leftAlone = await ignored.InAsync(root, ct);
         var solutionFiles = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
         var nextFiles = Folders.RelativeFiles(nextDir!).ToList();
-        map = PartMap.Of(solutionFiles.Concat(nextFiles));
+        // The paths the plan cuts, each once and without the files a structural command writes: a file of the solution
+        // and of the target is one path of these two sides, not two, and a solution file is written by dotnet sln from
+        // the projects it lists - it enters no node and no merge (ADR-010, phase 1).
+        bool WrittenByTheTool(string path) =>
+            registry.TryGetValue(path, out var entry) && entry.Class == FileClass.StructuralAggregator;
+        var planFiles = solutionFiles.Concat(nextFiles)
+            .Where(p => !WrittenByTheTool(p))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        map = PartMap.Of(planFiles);
         // The template's file moves, read before the order is built: a move is an edge of the part graph, as a type
         // move is - the part a file leaves stays broken until the part it goes to has brought it (ADR-010).
         fileRenames = await renames.FindAsync(baseDir, nextDir!, ct);
@@ -117,8 +127,8 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             ? onDisk
             : StoredPlan.Migrated(
                 registry.Count == 0
-                    ? [new PlanNode(UpgradeParts.Shared, [.. solutionFiles.Concat(nextFiles).Order(StringComparer.Ordinal)], []) { Gate = true }]
-                    : UpgradeParts.Nodes(solutionFiles.Concat(nextFiles), knownWide: path => registry.ContainsKey(path),
+                    ? [new PlanNode(UpgradeParts.Shared, [.. planFiles], []) { Gate = true }]
+                    : UpgradeParts.Nodes(planFiles, knownWide: path => registry.ContainsKey(path),
                         references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf),
                 next.Template, enriched.PausedNode, enriched.InConflictNode);
         // The plan is written here, on the first run of the upgrade, and every later run reads it: the file sits in the
