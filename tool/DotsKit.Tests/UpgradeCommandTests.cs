@@ -66,7 +66,7 @@ internal sealed class UpgradeCommandTests
                 new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), Tool, onSources: OnSources);
 
         /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>
-        private sealed class NoStaging : Generation.IStaging
+        private sealed class NoStaging : IStaging
         {
             public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct) =>
                 Task.FromResult(Folders.NewTemp("no-staging"));
