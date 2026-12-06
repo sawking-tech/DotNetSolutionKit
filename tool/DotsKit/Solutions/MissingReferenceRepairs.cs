@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace DotsKit.Solutions;
 
 /// <summary>
@@ -8,10 +10,11 @@ namespace DotsKit.Solutions;
 /// runs under <c>Agree</c>, with the inference named, and every candidate that closes a cycle is dropped before the
 /// question, not offered for a person to weed out.
 /// </summary>
-internal static class MissingReferenceRepairs
+internal static partial class MissingReferenceRepairs
 {
     private const string NamespaceCode = "CS0234";
     private const string TypeCode = "CS0246";
+    private const string NameCode = "CS0103";
     private const string AssemblyCode = "CS0012";
 
     /// <summary>
@@ -51,10 +54,42 @@ internal static class MissingReferenceRepairs
         return [.. typeRepairs.Concat(namespaceRepairs).Distinct()];
     }
 
+    /// <summary>
+    /// The one-line advice for what the build misses and the template dropped: a type deleted is said by its name -
+    /// a compatibility copy beside the solution's own code or the template's replacement; a namespace the template
+    /// gave up, which the solution's own types still declare, is named as the place the errors come from - move the
+    /// types beside the solution's own domain code or keep the namespace declared. One line per name, whatever the
+    /// count of errors. The advice is not a repair: the tool writes no line of a file the next version dropped.
+    /// </summary>
+    public static IReadOnlyList<string> Advise(IReadOnlyList<BuildError> errors, TypeMap map)
+    {
+        var deleted = errors
+            .Where(e => e.Code is TypeCode or AssemblyCode or NameCode)
+            .Select(e => DeletedName(e.Message))
+            .Where(n => n is { } && map.RemovedByName(n!))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select(n => $"the template deleted {n}: no version after carries it - keep a compatibility copy beside the solution's own code, or take the template's replacement; the errors name the files that use it");
+        var gaveUp = errors
+            .Where(e => e.Code == NamespaceCode)
+            .Select(e => MissingNamespace(e.Message))
+            .Where(ns => ns is { } && map.GaveUp(ns!))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Select(ns => $"the template gave up namespace {ns}, and the solution's own types still declare it: move them beside the solution's own domain code, or keep the namespace declared - the errors from its files are this, named");
+        return [.. deleted, .. gaveUp];
+    }
+
+    /// <summary>The name a missing-type error quotes, single quotes in English, double in others.</summary>
+    [GeneratedRegex(@"['""](?<name>[\w.]+)['""]")]
+    private static partial Regex Deleted();
+
+    private static string? DeletedName(string message) =>
+        Deleted().Match(message) is { Success: true } m ? m.Groups["name"].Value : null;
+
     /// <summary>The reference the project needs, and the using the file needs of the namespace the type lives in.</summary>
     private static IEnumerable<Repair> Repairs(BuildError error, string file, TypeHome home,
-        IReadOnlyDictionary<string, IReadOnlySet<string>> graph, string root)
-    {
+        IReadOnlyDictionary<string, IReadOnlySet<string>> graph, string root)    {
         // The cycle check runs on parts, the units the upgrade orders: a reference the order of the upgrade could
         // not carry is a cycle, whatever the folders name the folders. Both sides go in one form, relative to the
         // root: the home the index names is relative already, the project of the error is made relative the same way.

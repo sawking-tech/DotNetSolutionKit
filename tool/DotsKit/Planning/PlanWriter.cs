@@ -110,9 +110,12 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
         // between its projects as its next version has them.
         var held = plan.Ignore?.Held ?? new HashSet<string>();
         var left = conflicts.Concat(held).ToHashSet(StringComparer.Ordinal);
+        // Central package management reads the solution's own projects and the central file, not the template's
+        // trees: a version a project names goes to the central file on every run, a resumed one included.
+        var central = await repair.ApplyAsync(PackageUpdates.CentralVersions.Decide(plan.Root, left), ct);
         IReadOnlyList<Repair> frame = plan.NextTree is null || plan.BaseTree is null
-            ? []
-            : await repair.ApplyAsync([.. TemplateReferences.Decide(plan.Root, plan.BaseTree, plan.NextTree, left), .. PackageUpdates.CentralVersions.Decide(plan.Root, left)], ct);
+            ? central
+            : [.. central, .. await repair.ApplyAsync(TemplateReferences.Decide(plan.Root, plan.BaseTree, plan.NextTree, left), ct)];
         return plan.Types is null ? frame : [.. frame, .. await repair.BeforeBuildAsync(plan.Root, plan.Types, conflicts, ct, held: held)];
     }
 

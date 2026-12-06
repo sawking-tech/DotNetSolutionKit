@@ -124,4 +124,58 @@ internal sealed class MissingReferenceRepairsTests
 
         MissingReferenceRepairs.Of(errors, EmptyMap(), Index, Graph(), Root).ShouldBeEmpty();
     }
+
+    [Test]
+    public void ATypeTheTemplateDeleted_IsAdvisedWithTheTwoWaysOut_OneLinePerName()
+    {
+        // IRepositoryBase is the template's: the base had it, the next has none, and the build misses it.
+        var map = TypeMap.Between(
+            TypeIndex.Of([("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common.Domain.Persistence;\n\npublic interface IRepositoryBase;\n")]),
+            TypeIndex.Of([("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common.Domain.Persistence;\n\npublic interface ISpecificationRepository;\n")]));
+        List<BuildError> errors =
+        [
+            Error("CS0246", MissingTypeInRussian("IRepositoryBase")),
+            Error("CS0246", MissingTypeInRussian("IRepositoryBase")),
+            Error("CS0103", MissingTypeInRussian("IRepositoryBase")),
+        ];
+
+        var advice = MissingReferenceRepairs.Advise(errors, map);
+
+        advice.Count.ShouldBe(1);
+        advice[0].ShouldStartWith("the template deleted IRepositoryBase");
+        advice[0].ShouldContain("compatibility copy");
+        advice[0].ShouldContain("template's replacement");
+
+        // A name the template kept is no deletion, and asks no advice.
+        var kept = TypeMap.Between(
+            TypeIndex.Of([("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n")]),
+            TypeIndex.Of([("src/common/ST.Demo.Common/ST.Demo.Common.csproj", "namespace ST.Demo.Common;\n\npublic interface IUnitOfWork;\n")]));
+        List<BuildError> unit = [Error("CS0246", MissingTypeInRussian("IUnitOfWork"))];
+
+        MissingReferenceRepairs.Advise(unit, kept).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ANamespaceTheTemplateGaveUp_IsAdvisedWithTheTwoWaysOut_OneLinePerNamespace()
+    {
+        // Contracts.Shared is the base's namespace the next output declares not; the solution's own types keep it.
+        var map = TypeMap.Between(
+            TypeIndex.Of([("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "namespace ST.Demo.Common.Contracts.Shared;\n\npublic enum PartnerType;\n")]),
+            TypeIndex.Of([("src/common/ST.Demo.Common.Contracts/ST.Demo.Common.Contracts.csproj", "namespace ST.Demo.Common.Contracts;\n\npublic enum PartnerKind;\n")]));
+        List<BuildError> errors =
+        [
+            new BuildError(MoneyFile, "CS0234", MissingNamespaceInRussian("Shared", "ST.Demo.Common.Contracts"), CommonProject),
+            new BuildError(MoneyFile, "CS0234", MissingNamespaceInRussian("Shared", "ST.Demo.Common.Contracts"), CommonProject),
+        ];
+
+        var advice = MissingReferenceRepairs.Advise(errors, map);
+
+        advice.Count.ShouldBe(1);
+        advice[0].ShouldStartWith("the template gave up namespace ST.Demo.Common.Contracts.Shared");
+        advice[0].ShouldContain("move them beside the solution's own domain code");
+        advice[0].ShouldContain("keep the namespace declared");
+    }
+
+    private static string MissingNamespaceInRussian(string piece, string lookedIn) =>
+        $"Тип или имя пространства имен \"{piece}\" не существует в пространстве имен \"{lookedIn}\"";
 }

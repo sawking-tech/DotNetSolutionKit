@@ -111,6 +111,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
         // one round would report a solution a second round settles.
         var rounds = Math.Max(2, types.Files.Count(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)));
         var round = 0;
+        var advised = new HashSet<string>(StringComparer.Ordinal);
         for (; round < rounds && build.Code != 0; round++)
         {
             // The build names the files of every project of All.sln: one of them outside the solution, reached
@@ -118,6 +119,14 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
             // not merged yet is repaired too: an error of it means the type's new home is merged already, and the
             // merge of its own part brings both sides in line with the repair.
             var parsed = BuildErrors.Parse(build.Output);
+            foreach (var note in MissingReferenceRepairs.Advise(parsed, map))
+            {
+                if (advised.Add(note))
+                {
+                    Notes.Add(note);
+                }
+            }
+
             var repairs = ReferenceRepairs.Decide(parsed, map, root, TextOf)
                 .Concat(MissingReferenceRepairs.Of(parsed, map, types.Index, graph, root))
                 .Where(r => !made.Contains(r) && Folders.IsInside(root, RepairReport.FileOf(r)) && !HeldFiles.Holds(root, held, RepairReport.FileOf(r)))

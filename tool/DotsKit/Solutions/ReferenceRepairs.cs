@@ -11,11 +11,17 @@ internal sealed record TypeMove(TypeHome From, TypeHome To);
 /// another service's: in its own project first, else the only type of the name in the area. A type with two homes
 /// there is not followed.
 /// </summary>
-internal sealed record TypeMap(IReadOnlyList<TypeMove> Moves, IReadOnlySet<string> NextNamespaces)
+internal sealed record TypeMap(IReadOnlyList<TypeMove> Moves, IReadOnlySet<string> NextNamespaces, IReadOnlySet<string>? Removed = null,
+    IReadOnlySet<string>? DeadNamespaces = null)
 {
+    private static readonly IReadOnlySet<string> NoNames = new HashSet<string>(StringComparer.Ordinal);
+
     public static TypeMap Between(TypeIndex before, TypeIndex after) =>
         new([.. before.All.Select(t => (From: t, To: NextHomeOf(t, before, after))).Where(m => m.To is not null && m.To != m.From).Select(m => new TypeMove(m.From, m.To!))],
-            after.All.Select(t => t.Namespace).ToHashSet(StringComparer.Ordinal));
+            after.All.Select(t => t.Namespace).ToHashSet(StringComparer.Ordinal),
+            new HashSet<string>(before.All.Where(t => after.Find(t.Name).Count == 0).Select(t => t.Name), StringComparer.Ordinal),
+            new HashSet<string>(
+                before.All.Select(t => t.Namespace).Except(after.All.Select(t => t.Namespace)), StringComparer.Ordinal));
 
     /// <summary>
     /// The moves a step of an upgrade a part at a time follows: those that go to a merged project. The old files of
@@ -29,8 +35,14 @@ internal sealed record TypeMap(IReadOnlyList<TypeMove> Moves, IReadOnlySet<strin
         var waiting = Moves.Where(m => !merged(m.To.Project)).ToList();
         return waiting.Count == 0
             ? this
-            : new([.. Moves.Except(waiting)], NextNamespaces.Union(waiting.Select(m => m.From.Namespace)).ToHashSet(StringComparer.Ordinal));
+            : new([.. Moves.Except(waiting)], NextNamespaces.Union(waiting.Select(m => m.From.Namespace)).ToHashSet(StringComparer.Ordinal), Removed, DeadNamespaces);
     }
+
+    /// <summary>Whether the template deleted the type of this name: the base had it, the next has none.</summary>
+    public bool RemovedByName(string name) => (Removed ?? NoNames).Contains(name);
+
+    /// <summary>Whether the template gave the namespace up: the base output declared it, the next declares it not.</summary>
+    public bool GaveUp(string ns) => (DeadNamespaces ?? NoNames).Contains(ns);
 
     /// <summary>The service folder a project is in, or null for the code the services share.</summary>
     public static string? AreaOf(string project) => Layout.ServiceFolderOf(project);
