@@ -18,8 +18,31 @@ internal sealed class PlanReport(ITerminal terminal)
 
         ShowRules(plan.Ignore);
         ShowProtected(plan.Protected);
+        ShowDeletions(plan.Changes);
         terminal.Info($"  manifest  {Layout.ManifestPath}");
         ShowCounts(plan.Changes);
+    }
+
+    /// <summary>
+    /// The deletions the upgrade carries, said before anything is written: a file the team left unchanged is
+    /// deleted with no conflict, so this line is the only place the fact is named before the errors of the build
+    /// name it again. A file the team's code still needs, the person keeps - by resolving the conflict of its
+    /// clone to their side, or by returning it beside the solution's own code after the merge.
+    /// </summary>
+    private void ShowDeletions(IReadOnlyList<Change> changes)
+    {
+        var deleted = changes.Where(c => c.Kind == ChangeKind.Delete).ToList();
+        if (deleted.Count == 0)
+        {
+            return;
+        }
+
+        terminal.Info($"  deleted   {deleted.Count} file(s) the next version drops and the merge will take from the tree:"
+            + " a file your code still needs you keep - take your side at the conflict, or return the file beside your own code after the merge.");
+        foreach (var change in deleted.Where(c => c.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).OrderBy(c => c.Path, StringComparer.Ordinal))
+        {
+            terminal.Info($"              {change.Path}");
+        }
     }
 
     /// <summary>

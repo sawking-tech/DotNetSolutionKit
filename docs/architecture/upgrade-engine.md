@@ -209,7 +209,9 @@ A partial repair is a result: a build that goes from hundreds of errors to a doz
 named.
 
 **2e. Advise.** What neither knowledge nor inference covers is said as a known hint - comment this line out, the
-error goes away - for a person to take.
+error goes away - for a person to take. A type the template deleted is said by its name with the two honest ways
+out - keep a compatibility copy beside the solution's own code, or take the template's replacement - one line per
+name, and the build's errors point at the files that use it.
 
 **2f. Stop or go on.** Green: commit the stage, next one. Red after 2e: `pausedOnGate` in the manifest, the tree
 keeps what was written, and the run ends with the files still in conflict and the errors by project.
