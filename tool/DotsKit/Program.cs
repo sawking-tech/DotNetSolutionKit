@@ -23,7 +23,9 @@ if (args[0] is "--version" or "version")
 var runner = new ProcessRunner();
 var projects = new SolutionProjects(runner);
 using var http = new HttpClient();
-var staging = new CachedStaging(new Staging(new TemplateSource(runner, new TagArchive(http)), projects), ToolVersion.Current, () => TemplateSource.SourcesFolder);
+// The cooldown is read when a template is installed: the options and the manifest are known by then, not here.
+Cooldown? cooldown = null;
+var staging = new CachedStaging(new Staging(new TemplateSource(runner, new TagArchive(http), new ReleaseAge(http), () => cooldown ??= new Cooldown(null, null)), projects), ToolVersion.Current, () => TemplateSource.SourcesFolder);
 var builder = new DotnetBuilder(runner);
 var repair = new ReferenceRepair(new RepairWriter(), builder, new SolutionTypesOnDisk());
 var ignoredFiles = new GitIgnoredFiles(runner);
@@ -58,6 +60,8 @@ try
 
     var options = Options.Parse(args[0], args[1..]);
     var folder = Folders.RealPath(Directory.GetCurrentDirectory());
+    // ADR-011: the manifest may raise the cooldown and never lower the tool's own; --cooldown 0 is the stated skip.
+    cooldown = new Cooldown(Manifest.ReadCooldown(SolutionRoot.Find(folder)), options.CooldownHours);
     using var solutionLock = SolutionLock.TryTake(SolutionRoot.Find(folder) ?? folder)
         ?? throw new InvalidOperationException("Another dotskit is running in this solution: wait for it to finish, then run the command again.");
     var code = args[0] switch

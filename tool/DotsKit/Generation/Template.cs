@@ -111,7 +111,7 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     }
 }
 
-internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : ITemplateSource
+internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, ReleaseAge age, Func<Cooldown> cooldown) : ITemplateSource
 {
     private const string SourcesVariable = "DOTSKIT_TEMPLATE_SOURCE";
 
@@ -151,8 +151,24 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : 
             return Task.FromResult(SourcesFolder ?? throw new InvalidOperationException($"The solution was generated from the template's sources: set {SourcesVariable} to their folder."));
         }
 
-        return TemplateVersions.IsPublished(version)
-            ? Task.FromResult(TemplatePackages.PackageOrNuGet(TemplatePackages.Folder, TemplateVersions.PackageIdOf(version), version, TemplateVersions.BridgeIdOf(version)))
-            : tags.FolderOfAsync(version, ct);
+        return InstallAsync(version, ct);
+    }
+
+    private async Task<string> InstallAsync(string version, CancellationToken ct)
+    {
+        if (TemplateVersions.IsPublished(version))
+        {
+            // ADR-011, section 3: a release younger than the cooldown is not taken; a local feed is exempt, and
+            // --cooldown 0 is the stated way to skip the wait.
+            var wait = cooldown();
+            if (await age.WhyTooYoungAsync(TemplateVersions.PackageIdOf(version), version, wait.Hours, wait.FromManifest, ct) is { } why)
+            {
+                throw new InvalidOperationException(why);
+            }
+
+            return TemplatePackages.PackageOrNuGet(TemplatePackages.Folder, TemplateVersions.PackageIdOf(version), version, TemplateVersions.BridgeIdOf(version));
+        }
+
+        return await tags.FolderOfAsync(version, ct);
     }
 }
