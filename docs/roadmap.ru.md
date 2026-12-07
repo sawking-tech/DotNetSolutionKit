@@ -19,6 +19,7 @@ gantt
     v2.6 NUnit or xUnit                                   :done, s8, after s7, 1000ms
     v2.7 site, samples, nuget.org, major check, gateway (#5), Vault, settings reloaded, SQL Server :done, s9, after s8, 4000ms
     v2.8 dotskit new, init and upgrade; a service adds itself to All.sln; MongoDB, email, read-only containers, coverage on demand :done, s10, after s9, 4000ms
+    v3.0 3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case (#101, #105, #106) :done, s15, after s10, 3000ms
 
     section Now
     2.9 - dotskit upgrade adds the project references and using lines of types the template moved (#117) :done, s32, after s10, 1500ms
@@ -28,7 +29,6 @@ gantt
     Samples - a branch that lives a product's life, upgraded by dotskit (#104) :s36, after s10, 1500ms
 
     section Next
-    3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case (#101, #105, #106) :s15, after s32, 3000ms
     4.0 on .NET 10; 3.x stays on .NET 8 until 10 November 2026 :s31, after s15, 3000ms
 ```
 
