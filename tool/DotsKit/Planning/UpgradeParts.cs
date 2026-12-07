@@ -42,6 +42,7 @@ internal static class UpgradeParts
     /// </param>
     /// <param name="projectGraph">The projects each project references, each as its own folder: a node's children
     /// order by it, the used project before its user (ADR-010, Split.Graph). Null orders by the name.</param>
+    /// <param name="map">The structure the paths are placed by: the whole tree's, not the diff's. Null builds it from the paths.</param>
     public static IReadOnlyList<PlanNode> Nodes(IEnumerable<string> paths, Func<string, bool>? knownWide = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null, Func<string, bool>? gateOn = null,
         Func<string, FileClass>? classOf = null, IReadOnlyDictionary<string, IReadOnlySet<string>>? projectGraph = null,
