@@ -122,7 +122,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         map = PartMap.Of(solutionFiles.Concat(nextFiles));
         // The template's file moves, read before the order is built: a move is an edge of the part graph, as a type
         // move is - the part a file leaves stays broken until the part it goes to has brought it (ADR-010).
-        fileRenames = await renames.FindAsync(baseDir, nextDir!, ct);
+        fileRenames = baseDir is null ? new Dictionary<string, string>() : await renames.FindAsync(baseDir, nextDir!, ct);
         bool GateOn(string path) => registry.TryGetValue(path, out var entry) && entry.Gate;
         // The class of a path, as the registry states it (ADR-010): the strategy of a class may cut the plan before the
         // structure does - a file that reaches every project below it goes first, whatever folder it sits in.
