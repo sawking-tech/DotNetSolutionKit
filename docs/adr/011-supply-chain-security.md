@@ -1,6 +1,8 @@
 # ADR-011: Supply chain - publishing, quarantine, and what the tool trusts
 
-**Status:** Proposed, 2026-11-28
+**Status:** Proposed, 2026-11-28. Sections 1 and 5 are in the code. Section 2 is half in: `release.yml`
+attaches the SHA-256 of every package to the GitHub Release from 3.0, and `dotskit` does not compare it yet.
+Sections 3 and 4 are not in the code.
 
 **Author:** Vladimir Savkin, the creator of DotNetSolutionKit
 
@@ -57,6 +59,10 @@ hashes: one channel was modified, and which one cannot be told from the two alon
 
 This catches a compromise of either channel on its own: a poisoned package on nuget.org no longer matches the
 attestation on GitHub, and a poisoned GitHub Release no longer matches what nuget.org serves.
+
+The release side is in place since 3.0: `release.yml` writes `<package>.sha256` beside each `.nupkg` and uploads
+both. A run again never rebuilds a package the release already carries - a rebuild is not the bytes nuget.org
+took, and a fresh hash over them would accuse a clean release. The comparison in `dotskit` follows in 3.1.
 
 ### 3. A release is not taken young
 
