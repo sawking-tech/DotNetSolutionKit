@@ -11,8 +11,8 @@ internal sealed class TemplatePackagesTests
     private const string PackageId = "SawKing.DotNetSolutionKit";
 
     [Test]
-    public void ANoFolder_GivesTheNuGetForm() =>
-        TemplatePackages.PackageOrNuGet(null, PackageId, "2.8.0").ShouldBe($"{PackageId}::2.8.0");
+    public void ANoFolder_GivesNoFile_SoTheCallerTakesItFromNuGet() =>
+        TemplatePackages.PackageInFolder(null, PackageId, "2.8.0").ShouldBeNull();
 
     [Test]
     public void AFolderWithThePackage_GivesTheNupkg()
@@ -21,7 +21,7 @@ internal sealed class TemplatePackagesTests
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, $"{PackageId}.2.8.0.nupkg"), "");
 
-        TemplatePackages.PackageOrNuGet(folder, PackageId, "2.8.0").ShouldBe(Path.Combine(folder, $"{PackageId}.2.8.0.nupkg"));
+        TemplatePackages.PackageInFolder(folder, PackageId, "2.8.0").ShouldBe(Path.Combine(folder, $"{PackageId}.2.8.0.nupkg"));
     }
 
     [Test]
@@ -30,7 +30,7 @@ internal sealed class TemplatePackagesTests
         var folder = Folders.NewTemp("packages");
         Directory.CreateDirectory(folder);
 
-        var error = Should.Throw<InvalidOperationException>(() => TemplatePackages.PackageOrNuGet(folder, PackageId, "2.8.0"));
+        var error = Should.Throw<InvalidOperationException>(() => TemplatePackages.PackageInFolder(folder, PackageId, "2.8.0"));
         error.Message.ShouldContain("SawKing.DotNetSolutionKit.2.8.0.nupkg is not in DOTSKIT_TEMPLATE_PACKAGES");
         error.Message.ShouldContain("dotnet pack");
         error.Message.ShouldContain("nuget.org");
@@ -44,7 +44,7 @@ internal sealed class TemplatePackagesTests
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"), "");
 
-        TemplatePackages.PackageOrNuGet(folder, "SawKing.DotsKit.Template", "3.0.0", TemplateVersions.BridgeIdOf("3.0.0"))
+        TemplatePackages.PackageInFolder(folder, "SawKing.DotsKit.Template", "3.0.0", TemplateVersions.BridgeIdOf("3.0.0"))
             .ShouldBe(Path.Combine(folder, "SawKing.DotNetSolutionKit.3.0.0.nupkg"));
     }
 }

@@ -109,6 +109,12 @@ internal sealed class ReleaseAge(HttpClient http)
         {
             return null;
         }
+        catch (JsonException)
+        {
+            // A version nuget.org has nothing on answers with an XML error page, not JSON: it is no fact, not a failure
+            // of the run. The cooldown and the flag are checks on what is known; what is unknown is not refused for it.
+            return null;
+        }
     }
 
     /// <summary>
