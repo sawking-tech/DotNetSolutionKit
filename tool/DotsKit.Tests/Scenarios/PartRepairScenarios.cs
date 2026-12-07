@@ -352,7 +352,7 @@ internal sealed class PartRepairScenarios
         var repair = new ReferenceRepair(new RepairWriter(), builder, new SolutionTypesOnDisk());
         var planner = new Planner(outputs ?? new Outputs(), new GitRenames(Runner), new GitIgnoredFiles(Runner), repair, new IgnoreRules(new GitIgnorePatterns(Runner)), new NoStyleFormat(), new GitPatterns(Runner), terminal);
         var writer = new PlanWriter(projects, new GitTemplateMerge(Runner, Sandbox.Self), repair);
-        return new UpgradeCommand(planner, new PlanExecution(new PlanReport(terminal), writer, builder, repair, terminal, git), git, new GitIgnoredFiles(Runner), builder, outputs ?? new Outputs(), new GitPatterns(Runner), terminal, To, onSources: false);
+        return new UpgradeCommand(planner, new PlanExecution(new PlanReport(terminal), writer, builder, repair, terminal, git), git, new GitIgnoredFiles(Runner), builder, outputs ?? new Outputs(), new GitPatterns(Runner), terminal, new Random(1), To, onSources: false);
     }
 
     /// <summary>A solution of the template 2.7.0 in git: Common with its event, the service's file of the template and the team's own.</summary>

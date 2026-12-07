@@ -63,7 +63,7 @@ internal sealed class UpgradeCommandTests
 
         public UpgradeCommand Command() =>
             new(new Planner(this), new PlanExecution(new PlanReport(new Terminal(this)), new Writer(this), new Builder(this), new ReferenceRepair(new RepairWriter(), new Builder(this), new SolutionTypesOnDisk()), new Terminal(this), new Git(this)),
-                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), Tool, onSources: OnSources);
+                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), new Random(1), Tool, onSources: OnSources);
 
         /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>
         private sealed class NoStaging : IStaging

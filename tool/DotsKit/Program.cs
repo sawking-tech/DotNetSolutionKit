@@ -57,13 +57,14 @@ try
     Folders.RemoveStaleRunFolders();
 
     var options = Options.Parse(args[0], args[1..]);
+    var random = new Random();
     var folder = Folders.RealPath(Directory.GetCurrentDirectory());
     using var solutionLock = SolutionLock.TryTake(SolutionRoot.Find(folder) ?? folder)
         ?? throw new InvalidOperationException("Another dotskit is running in this solution: wait for it to finish, then run the command again.");
     var code = args[0] switch
     {
         "new" => await new NewCommand(planner, execution, git, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
-        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, builder, staging, patterns, terminal, ToolVersion.Current,
+        "upgrade" => await new UpgradeCommand(planner, execution, git, ignoredFiles, builder, staging, patterns, terminal, random, ToolVersion.Current,
             TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         "init" => await new InitCommand(staging, projects, new GitTemplateReleases(runner), terminal, ToolVersion.Current, TemplateSource.SourcesFolder is not null).RunAsync(options, folder, cts.Token),
         _ => throw new ArgumentException($"Unknown command {args[0]}.\n{Options.Usage}"),
