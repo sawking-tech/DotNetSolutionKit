@@ -34,6 +34,7 @@ internal sealed class Options
     private const string TemplateVersionOption = "--template-version";
     private const string ToOption = "--to";
     private const string ConflictStyleOption = "--conflict-style";
+    private const string CooldownOption = "--cooldown";
     private const string AllAtOnceOption = "--all-at-once";
     private const string PartOption = "--part";
     private const string ContinueOption = "--continue";
@@ -58,6 +59,12 @@ internal sealed class Options
 
     /// <summary>--conflict-style zdiff3: a conflict is marked with its base, as zdiff3 writes it; plain is the default.</summary>
     public bool MarkBase { get; private init; }
+
+    /// <summary>
+    /// --cooldown: ADR-011, section 3. 0 skips the wait for a young release, and the run says what it skips; any other
+    /// value is a floor the manifest may raise but never lower. Null leaves the manifest in charge.
+    /// </summary>
+    public int? CooldownHours { get; private init; }
 
     public List<string> TemplateArgs { get; private init; } = [];
 
@@ -104,7 +111,12 @@ internal sealed class Options
         var (templateVersion, afterVersion) = Valued(args, TemplateVersionOption);
         var (to, afterTo) = Valued(afterVersion, ToOption);
         var (part, afterPart) = Valued(afterTo, PartOption);
-        var (style, rest) = Valued(afterPart, ConflictStyleOption);
+        var (style, afterStyle) = Valued(afterPart, ConflictStyleOption);
+        var (cooldown, rest) = Valued(afterStyle, CooldownOption);
+        if (cooldown is not null && (!int.TryParse(cooldown, out var hours) || hours < 0))
+        {
+            throw new ArgumentException($"{CooldownOption} {cooldown}: name the hours a release waits, or 0 to take it once published.");
+        }
         if (style is not null and not (Zdiff3Style or "plain"))
         {
             throw new ArgumentException($"{ConflictStyleOption} {style}: name plain or {Zdiff3Style}.");
@@ -122,6 +134,7 @@ internal sealed class Options
             AllAtOnce = rest.Any(a => Is(a, AllAtOnceOption)),
             Continue = rest.Any(a => Is(a, ContinueOption)),
             MarkBase = style == Zdiff3Style,
+            CooldownHours = cooldown is null ? null : int.Parse(cooldown),
             TemplateArgs = [.. rest.Where(a => !flags.Any(f => Is(a, f)))],
         };
     }

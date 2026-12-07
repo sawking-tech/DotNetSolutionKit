@@ -111,7 +111,7 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     }
 }
 
-internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : ITemplateSource
+internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, ReleaseAge age, PackageTrust trust, Func<Cooldown> cooldown) : ITemplateSource
 {
     private const string SourcesVariable = "DOTSKIT_TEMPLATE_SOURCE";
 
@@ -151,8 +151,36 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags) : 
             return Task.FromResult(SourcesFolder ?? throw new InvalidOperationException($"The solution was generated from the template's sources: set {SourcesVariable} to their folder."));
         }
 
-        return TemplateVersions.IsPublished(version)
-            ? Task.FromResult(TemplatePackages.PackageOrNuGet(TemplatePackages.Folder, TemplateVersions.PackageIdOf(version), version, TemplateVersions.BridgeIdOf(version)))
-            : tags.FolderOfAsync(version, ct);
+        return InstallAsync(version, ct);
+    }
+
+    private async Task<string> InstallAsync(string version, CancellationToken ct)
+    {
+        if (TemplateVersions.IsPublished(version))
+        {
+            // ADR-011, section 3: a release younger than the cooldown is not taken; --cooldown 0 is the stated way to
+            // skip the wait.
+            var wait = cooldown();
+            var packageId = TemplateVersions.PackageIdOf(version);
+            if (await age.WhyTooYoungAsync(packageId, version, wait.Hours, wait.FromManifest, ct) is { } why)
+            {
+                throw new InvalidOperationException(why);
+            }
+
+#if DEBUG
+            // A Debug-only path for a package built on the machine but not published: its bytes are checked against the
+            // same hash any other install is, so the folder cannot carry a package the release does not name.
+            if (TemplatePackages.PackageInFolder(TemplatePackages.Folder, packageId, version, TemplateVersions.BridgeIdOf(version)) is { } local)
+            {
+                return await trust.VerifiedLocalAsync(local, version, ct);
+            }
+#endif
+
+            // ADR-011, section 2: the package from nuget.org is checked against the hash its release carries, and a
+            // mismatch stops the run. A release with no hash to compare against is noted and taken as it always was.
+            return await trust.VerifiedAsync(packageId, version, Path.Combine(Path.GetTempPath(), "dotskit-packages"), ct);
+        }
+
+        return await tags.FolderOfAsync(version, ct);
     }
 }
