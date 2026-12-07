@@ -124,8 +124,8 @@ internal sealed class RollbackScenarios
         public IReadOnlyList<string> Taken => git.Taken;
 
         public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
-            git.MergeAsync(root, @base, next, preferTemplate, markBase, ct, protectedFromForce);
+            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null) =>
+            git.MergeAsync(root, @base, next, preferTemplate, markBase, ct, protectedFromForce, atomic: atomic);
 
         public async Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false)
         {

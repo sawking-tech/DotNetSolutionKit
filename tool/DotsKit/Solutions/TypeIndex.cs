@@ -27,12 +27,6 @@ internal sealed partial class TypeIndex
     [GeneratedRegex(@"^\s*public\s+(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe|new)\s+)*(?:class|struct|interface|enum|record(?:\s+(?:class|struct))?)\s+(?<name>\w+)", RegexOptions.Multiline)]
     private static partial Regex PublicType();
 
-    [GeneratedRegex(@"^\s*public\s+(?:(?:sealed|abstract|partial|readonly)\s+)*class\s+(?<name>\w+)[^\n:]*:\s*(?<bases>[^\n{]+)", RegexOptions.Multiline)]
-    private static partial Regex Inheritance();
-
-    [GeneratedRegex(@"^[^<]*<\s*(?<argument>[\w.]+)\s*>")]
-    private static partial Regex BaseArgument();
-
     /// <summary>The types of every project under <paramref name="root"/>, build output and git left out.</summary>
     public static TypeIndex Read(string root)
     {
@@ -51,7 +45,6 @@ internal sealed partial class TypeIndex
     /// <summary>The index of sources given as the project each belongs to and its text.</summary>
     public static TypeIndex Of(IEnumerable<(string Project, string Text)> sources) =>
         new(sources.SelectMany(s => TypesOf(s.Project, s.Text)));
-
 
     /// <summary>Every home of a type of this name: none when the template has no such type, more when the name is taken twice.</summary>
     public IReadOnlyList<TypeHome> Find(string name) => byName.TryGetValue(name, out var homes) ? homes : [];

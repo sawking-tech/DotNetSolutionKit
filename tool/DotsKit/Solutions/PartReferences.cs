@@ -7,8 +7,9 @@ namespace DotsKit.Solutions;
 /// The parts the shared code references, read from the ProjectReference items of the projects: the order of an
 /// upgrade a part at a time puts a part before those that use it (<see cref="UpgradeParts.Nodes"/>). Every project
 /// that is a part is read, whatever its folder is called; a service's projects are its node's children and merge
-/// with it, so they take no part in the order. A solution file is no part here: it states the graph, it does not
-/// order the projects of one.
+/// with it, and the references they name still order their service's node against the others - a service the
+/// project of another service uses comes before that one, from the same .csproj lines every other edge comes from.
+/// A solution file is no part here: it states the graph, it does not order the projects of one.
 /// </summary>
 internal static partial class PartReferences
 {
@@ -20,10 +21,32 @@ internal static partial class PartReferences
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> Read(string root, IEnumerable<string> files)
     {
         var map = PartMap.Of(files);
-        return files.Where(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase) && map.OrderablePartOf(f) is not null)
-            .GroupBy(f => map.OrderablePartOf(f)!, StringComparer.Ordinal)
+        return files.Where(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase) && PartOf(f, map) is not null)
+            .GroupBy(f => PartOf(f, map)!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.SelectMany(f => ReferencedParts(root, f, map)).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
     }
+
+    /// <summary>The part a project orders: its service when the project sits under src/services - the references
+    /// its projects name order the services among themselves - else the project's own part, as the shared code's is.
+    /// One reading, the map's: the structure already names a service's files after the service.</summary>
+    private static string? PartOf(string project, PartMap map) => map.ModuleOf(project);
+
+    /// <summary>The projects each project references, each as its own folder: the graph a node's children order by,
+    /// the solution file's own word read from the same lines every other edge comes from (ADR-010, Split.Graph).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlySet<string>> Projects(string root, IEnumerable<string> files)
+    {
+        var projects = files.Where(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+        return projects.ToDictionary(
+            f => f[..f.LastIndexOf('/')],
+            f => (IReadOnlySet<string>)ReferencedFolders(root, f).ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal);
+    }
+
+    private static IEnumerable<string> ReferencedFolders(string root, string project) =>
+        Reference().Matches(File.ReadAllText(Path.Combine(root, project)))
+            .Select(m => Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(project)!, m.Groups["path"].Value.Replace('\\', '/'))))
+            .Select(full => Path.GetRelativePath(root, full).Replace('\\', '/'))
+            .Select(relative => relative[..relative.LastIndexOf('/')]);
 
     /// <summary>
     /// The graph with the template's type moves added as edges: a project a type leaves goes after the one it goes
@@ -83,6 +106,6 @@ internal static partial class PartReferences
     private static IEnumerable<string> ReferencedParts(string root, string project, PartMap map) =>
         Reference().Matches(File.ReadAllText(Path.Combine(root, project)))
             .Select(m => Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(project)!, m.Groups["path"].Value.Replace('\\', '/'))))
-            .Select(full => map.OrderablePartOf(Path.GetRelativePath(root, full).Replace('\\', '/')))
+            .Select(full => PartOf(Path.GetRelativePath(root, full).Replace('\\', '/'), map))
             .OfType<string>();
 }
