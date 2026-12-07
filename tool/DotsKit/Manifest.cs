@@ -52,6 +52,13 @@ internal sealed record Manifest
     /// <summary>How much of the template's package versions the solution takes; the template's default when the manifest has none.</summary>
     public PackagePolicy Packages { get; init; } = new();
 
+    [SuppressMessage(Suppressions.Performance, "CA1822", Justification = Suppressions.JsonMetadataKey)]
+    [JsonPropertyName("_comment_cooldownHours")]
+    public string CooldownComment => "The hours a release of the template waits before this solution takes it; at least the tool's own 48, and a higher value here is the team's choice";
+
+    /// <summary>ADR-011: the cooldown this solution holds a release for; null takes the tool's own, and a value below it is raised to the tool's.</summary>
+    public int? CooldownHours { get; init; }
+
     [JsonPropertyName("_comment_upgrade")]
     public string? UpgradeComment => Upgrade is null ? null : "An upgrade made a part at a time (dotskit upgrade, unless --all-at-once): the release it goes to and the parts merged so far; the next dotskit upgrade takes the next part, and the last one moves template to that release";
 
@@ -62,6 +69,10 @@ internal sealed record Manifest
         var path = Path.Combine(root, Layout.ManifestPath);
         return File.Exists(path) ? Parse(File.ReadAllText(path)) : null;
     }
+
+    /// <summary>The cooldown a solution's manifest states (ADR-011), or null when there is no manifest or it states none.</summary>
+    public static int? ReadCooldown(string? root) =>
+        root is null ? null : Load(root) is { CooldownHours: { } hours } ? hours : null;
 
     /// <summary>A manifest from its text, refused with the reason when the solution could not be rebuilt from it.</summary>
     public static Manifest Parse(string text)
