@@ -187,7 +187,7 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
         run: |
-          for package in package/SawKing.DotsKit.Tool.*.nupkg package/SawKing.DotsKit.Templates.*.nupkg package/SawKing.DotNetSolutionKit.*.nupkg; do
+          for package in package/SawKing.DotsKit.Tool.*.nupkg package/SawKing.DotsKit.Template.*.nupkg package/SawKing.DotNetSolutionKit.*.nupkg; do
             [ -f "$package" ] || continue
             dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
