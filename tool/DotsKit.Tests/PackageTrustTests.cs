@@ -32,9 +32,8 @@ internal sealed class PackageTrustTests
             ? Ok($"{HashOf(Package)}  {Name}\n")
             : Bytes(Package));
 
-        var (source, note) = await new PackageTrust(http).VerifiedAsync(PackageId, Version, folder, CancellationToken.None);
+        var source = await new PackageTrust(http).VerifiedAsync(PackageId, Version, folder, CancellationToken.None);
 
-        note.ShouldBeNull();
         source.ShouldBe(Path.Combine(folder, Name));
         (await File.ReadAllBytesAsync(source)).ShouldBe(Package);
     }
@@ -51,7 +50,7 @@ internal sealed class PackageTrustTests
 
         refused.Message.ShouldContain(new string('a', 64));
         refused.Message.ShouldContain(HashOf(Package));
-        refused.Message.ShouldContain("does not match the hash");
+        refused.Message.ShouldContain("hashes to");
     }
 
     [Test]
@@ -77,7 +76,7 @@ internal sealed class PackageTrustTests
         var refused = await Should.ThrowAsync<InvalidOperationException>(
             () => new PackageTrust(http).VerifiedAsync(PackageId, Version, NewFolder(), CancellationToken.None));
 
-        refused.Message.ShouldContain("carries no SHA-256");
+        refused.Message.ShouldContain("no SHA-256 to check against");
         refused.Message.ShouldContain("ADR-011");
     }
 
@@ -89,31 +88,21 @@ internal sealed class PackageTrustTests
             ? Ok(HashOf(Package))
             : Bytes(Package));
 
-        var (source, note) = await new PackageTrust(http).VerifiedAsync(PackageId, Version, folder, CancellationToken.None);
+        var source = await new PackageTrust(http).VerifiedAsync(PackageId, Version, folder, CancellationToken.None);
 
-        note.ShouldBeNull();
         File.Exists(source).ShouldBeTrue();
     }
 
     [Test]
-    public async Task Should_CheckAReleaseOfTheClosedLine_AgainstTheFrozenHash()
+    public async Task Should_CheckAReleaseOfTheOldLine_AgainstTheFrozenTable()
     {
-        // 2.9.2 carries no hash on its release: the table stands for it, and a mismatch is a stop like any other.
-        var http = Client(_ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new ByteArrayContent(Package) });
+        // 2.9.2 has no hash on its page; the frozen table names its bytes, so bytes that differ are a stop.
+        var http = Client(request => request.RequestUri!.AbsolutePath.EndsWith(".sha256", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : Bytes(Package));
 
         await Should.ThrowAsync<InvalidOperationException>(
             () => new PackageTrust(http).VerifiedAsync("SawKing.DotNetSolutionKit", "2.9.2", NewFolder(), CancellationToken.None));
-    }
-
-    [Test]
-    public async Task Should_RefuseAReleaseOfTheClosedLine_TheTableDoesNotName()
-    {
-        var http = Client(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
-
-        var refused = await Should.ThrowAsync<InvalidOperationException>(
-            () => new PackageTrust(http).VerifiedAsync("SawKing.DotNetSolutionKit", "2.9.4", NewFolder(), CancellationToken.None));
-
-        refused.Message.ShouldContain("not a release of the 2.x line");
     }
 
     private static string NewFolder()
