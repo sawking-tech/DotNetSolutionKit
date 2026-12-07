@@ -47,7 +47,11 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
             // The registry's word on who writes the file (ADR-010): a structural-aggregator is written by dotnet sln
             // from the projects it lists, so the merge leaves it out of the template's tree altogether.
             var writtenByTheTool = plan.Membership.Solutions.Select(s => s.SolutionFile).ToHashSet(StringComparer.Ordinal);
-            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct, protectedFromForce, writtenByTheTool);
+            // The registry's word on the atomic class (ADR-010): the file is never line-merged - the merge leaves
+            // it whole by one side or standing as one conflict, whatever the flags say.
+            var atomic = (plan.Protected ?? new Dictionary<string, ProtectedFile>())
+                .Where(f => f.Value.Class == FileClass.Atomic).Select(f => f.Key).ToHashSet(StringComparer.Ordinal);
+            conflicts = await git.MergeAsync(plan.Root, @base, next, plan.PreferTemplate, plan.MarkBase, ct, protectedFromForce, writtenByTheTool, atomic);
             AddWhatTheBranchLeftOut(plan, transaction);
         }
         else if (plan.ByGit is null)

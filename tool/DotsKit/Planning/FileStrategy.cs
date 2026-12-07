@@ -25,9 +25,6 @@ internal enum Compensation
     /// <summary>The tool knows the answer from the two template outputs: it writes the repair itself, with no question.</summary>
     Exact,
 
-    /// <summary>The tool infers the answer and may be wrong: it offers the repair, names the inference and waits for a yes.</summary>
-    Heuristic,
-
     /// <summary>The file is taken whole or not at all: a mismatch stops the run, and no repair is offered.</summary>
     Never,
 }

@@ -24,9 +24,10 @@ internal interface IGitMerge
     /// a build graph, which <c>dotnet sln</c> writes from the projects it lists, so the merge never carries it into the
     /// template's tree. Null for a command that has no registry to read, as <c>dotskit new</c>.
     /// </param>
+    /// <param name="atomic">The files of the atomic class (ADR-010): never line-merged - taken whole by one side
+    /// or standing as one conflict, whatever the flags say. Null reads none.</param>
     Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null);
-
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null);
     /// <summary>Adds the files the tool wrote beside the merge to it, so <c>git merge --abort</c> puts them back too.</summary>
     Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false);
 
@@ -122,7 +123,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     public IReadOnlyList<string> Taken { get; private set; } = [];
 
     public async Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null)
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null)
     {
         // The registry's word on the file being the tool's to write (ADR-010): a structural-aggregator states a build
         // graph, which dotnet sln writes from the projects it lists - no merge of its GUID lines can keep two apart.
@@ -134,7 +135,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         Taken = [];
         try
         {
-            return await MergeOverAsync(root, _before.Head, _before.Tip, @base, next, preferTemplate, markBase, protectedFromForce ?? new HashSet<string>(), ct);
+            return await MergeOverAsync(root, _before.Head, _before.Tip, @base, next, preferTemplate, markBase, protectedFromForce ?? new HashSet<string>(), atomic ?? new HashSet<string>(), ct);
         }
         catch (Exception failure)
         {
@@ -149,7 +150,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     /// whose merge reaches the whole solution whole settles nothing.
     /// </summary>
     private async Task<IReadOnlyList<string>> MergeOverAsync(string root, string head, string? tip, TemplateCommit @base, TemplateCommit next, bool preferTemplate,
-        bool markBase, IReadOnlySet<string> protectedFromForce, CancellationToken ct)
+        bool markBase, IReadOnlySet<string> protectedFromForce, IReadOnlySet<string> atomic, CancellationToken ct)
     {
         var baseCommit = await KnownBaseAsync(root, head, tip, @base, ct);
         var nextCommit = await CommitAsync(root, next.Tree, baseCommit, $"dotskit: the template {next.Version}", ct);
@@ -161,7 +162,7 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         // identity the team's git has, the tool's own where there is none.
         var identity = await Git.IdentityArgsAsync(runner, root, ct);
         var merge = await runner.RunAsync("git",
-            [.. identity, .. await DriverConfigAsync(root, preferTemplate, markBase, protectedFromForce, ct), "merge", "--no-ff", "--no-commit",
+            [.. identity, .. await DriverConfigAsync(root, preferTemplate, markBase, protectedFromForce, atomic, ct), "merge", "--no-ff", "--no-commit",
                 .. preferTemplate ? TheirsOption : [], Branch], root, ct,
             environment: takenReport is null ? null : new Dictionary<string, string> { [TakenReportVariable] = takenReport });
         var conflicts = await PathsAsync(root, ["diff", "--name-only", "-z", "--diff-filter=U"], null, ct);
@@ -366,7 +367,8 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
     /// reach a driver, so the driver is told in its own words. git quotes %O, %A, %B and %P for the shell itself, so
     /// a path with a space comes whole and a quote around one would become part of it.
     /// </summary>
-    private async Task<string[]> DriverConfigAsync(string root, bool preferTemplate, bool markBase, IReadOnlySet<string> protectedFromForce, CancellationToken ct)
+    private async Task<string[]> DriverConfigAsync(string root, bool preferTemplate, bool markBase, IReadOnlySet<string> protectedFromForce,
+        IReadOnlySet<string> atomic, CancellationToken ct)
     {
         var attributes = Path.Combine(Folders.NewTemp("attributes"), "attributes");
         var global = await GlobalAttributesAsync(root, ct);
@@ -376,7 +378,11 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         // however --force was passed. A team's own .gitattributes wins over this file, as for any rule here.
         var protectedPaths = preferTemplate ? protectedFromForce.Order(StringComparer.Ordinal).ToList() : [];
         var kept = string.Concat(protectedPaths.Select(p => $"{AttributePath(p)} merge={KeptDriver}\n"));
-        await File.WriteAllTextAsync(attributes, head + kept, ct);
+        // An atomic file is never line-merged and never taken by a flag: its rules stand after the kept ones, and
+        // git's last matching rule wins, so the strictest reading holds whatever --force was passed (ADR-010).
+        var wholeCommand = $"{self} {StyleMergeDriver.Command} %O %A %B %P {StyleMergeDriver.WholeFlag}";
+        var atomicRules = string.Concat(atomic.Order(StringComparer.Ordinal).Select(p => $"{AttributePath(p)} merge={WholeDriver}\n"));
+        await File.WriteAllTextAsync(attributes, head + kept + atomicRules, ct);
         var command = $"{self} {StyleMergeDriver.Command} %O %A %B %P{(preferTemplate ? " " + StyleMergeDriver.TheirsFlag : "")}{(markBase ? " " + StyleMergeDriver.Zdiff3Flag : "")}";
         var keptCommand = $"{self} {StyleMergeDriver.Command} %O %A %B %P{(markBase ? " " + StyleMergeDriver.Zdiff3Flag : "")}";
         return ["-c",
@@ -389,11 +395,18 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
             $"merge.{KeptDriver}.name=dotskit, the three sides in the template's style, a conflict kept whatever --force says",
             "-c",
             $"merge.{KeptDriver}.driver={keptCommand}",
+            "-c",
+            $"merge.{WholeDriver}.name=dotskit, an atomic file taken whole or standing as one conflict",
+            "-c",
+            $"merge.{WholeDriver}.driver={wholeCommand}",
             .. markBase ? new[] { "-c", ConflictStyle } : []];
     }
 
     /// <summary>The driver of a file the registry keeps out of <c>--force</c>'s reach: the same merge, with no side preferred.</summary>
     private const string KeptDriver = Driver + "-kept";
+
+    /// <summary>The driver of a file of the atomic class: no line merge - the file taken whole by one side or standing as one conflict.</summary>
+    private const string WholeDriver = Driver + "-whole";
 
     /// <summary>
     /// A path as a pattern of <c>.gitattributes</c>: a slash at the start, and C-style quotes when it holds a space or a

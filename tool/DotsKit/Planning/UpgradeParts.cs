@@ -40,16 +40,21 @@ internal static class UpgradeParts
     /// The class of a path (ADR-010): the strategy of a class may cut the plan before the structure does, and a file
     /// whose merge reaches every project below it goes with the shared node. Null reads no class: the structure cuts.
     /// </param>
+    /// <param name="projectGraph">The projects each project references, each as its own folder: a node's children
+    /// order by it, the used project before its user (ADR-010, Split.Graph). Null orders by the name.</param>
     public static IReadOnlyList<PlanNode> Nodes(IEnumerable<string> paths, Func<string, bool>? knownWide = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null, Func<string, bool>? gateOn = null,
-        Func<string, FileClass>? classOf = null)
+        Func<string, FileClass>? classOf = null, IReadOnlyDictionary<string, IReadOnlySet<string>>? projectGraph = null,
+        PartMap? map = null)
     {
         var files = paths.ToList();
-        var map = PartMap.Of(files);
+        // The structure the paths are placed by is the whole tree's, not the diff's: a project the upgrade does not
+        // touch still holds its files, and those files' part is the project's. The cut itself is the diff's paths.
+        var structure = map ?? PartMap.Of(files);
         // The strategy of a file cuts the plan before the structure does (ADR-010): a file whose merge reaches every
         // project below it - a build import, a central file of versions - goes with the shared node, before any project,
         // whatever folder it sits in. The rest the structure places, and a file of no cut is its folder's own.
-        var byPart = files.GroupBy(p => knownWide is null ? map.PartOf(p) : map.PartOf(p, knownWide), StringComparer.Ordinal)
+        var byPart = files.GroupBy(p => knownWide is null ? structure.PartOf(p) : structure.PartOf(p, knownWide), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         if (classOf is not null)
         {
@@ -74,16 +79,57 @@ internal static class UpgradeParts
         // One order for every part the graph can order, whatever its folder is called: shared first - a project cannot
         // restore while the central files are behind - then the graph, a part before those that reference it, and among
         // equals by name. A service's node is no part of it: its projects merge with it and the services come after.
-        var serviceParts = services.Order(StringComparer.Ordinal).ToList();
-        var shared = DependenciesFirst(
+        var graph = references ?? new Dictionary<string, IReadOnlySet<string>>();
+        var shared = ByLevels(
             byPart.Keys.Where(p => !IsService(p, services)).Where(p => p != Shared).Order(StringComparer.Ordinal).ToList(),
-            references ?? new Dictionary<string, IReadOnlySet<string>>());
+            graph);
+        // The services order among themselves by their projects' references, as the shared parts do: a service whose
+        // project another service's project uses comes before that one (part-references tests carry the edge).
+        var serviceParts = ByLevels(services.Order(StringComparer.Ordinal).ToList(), graph);
         // Only the parts the tree has: a part that merges nothing would still ask for a yes, build and need a commit.
         // The shared node comes first whatever holds it: a project cannot restore while the central files are behind.
         var order = new[] { Shared }.Concat(shared.Where(p => p != Shared)).Concat(serviceParts)
             .Where(p => p == Shared || byPart.ContainsKey(p)).Distinct(StringComparer.Ordinal).ToList();
-        return order
-            .Select(part => Node(part, byPart.GetValueOrDefault(part) ?? [], map, gateOn))
+        var nodes = order
+            .Select(part => Node(part, byPart.GetValueOrDefault(part) ?? [], structure, gateOn, projectGraph))
+            .ToList();
+        // Every path the tree changes lands in a node, its own or a child's: a cut that loses one merges it
+        // nowhere, which is a defect of the derivation and not of the tree. Asserted here, not held by the
+        // construction - the surgery of the whole-file class and the grouping of children both move paths, and a
+        // future edit of either loses one silently without this.
+        var placed = nodes.SelectMany(n => n.Paths.Concat(n.Children.SelectMany(c => c.Paths))).ToHashSet(StringComparer.Ordinal);
+        var lost = files.Where(f => !placed.Contains(f)).Order(StringComparer.Ordinal).ToList();
+        if (lost.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The plan holds {lost.Count} file(s) of the diff in no node, which is a defect of the cut: {string.Join(", ", lost.Take(8))}"
+                + (lost.Count > 8 ? $" and {lost.Count - 8} more." : string.Empty));
+        }
+
+        return nodes;
+    }
+
+    /// <summary>The children of a node in the order their projects' references state - a project before the
+    /// projects that use it, the solution file's own graph (<see cref="Split.Graph"/>), by name among the ready.
+    /// No graph read: the name's order, as it has been.</summary>
+    private static List<PlanNode> ChildrenOrdered(List<IGrouping<string, string>> groups,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? projectGraph)
+    {
+        var named = groups.Select(g => (Folder: g.Key, Node: new PlanNode(g.Key[(g.Key.LastIndexOf('/') + 1)..], [.. g.Order(StringComparer.Ordinal)], []))).ToList();
+        if (projectGraph is null || named.Count < 2)
+        {
+            return named.Select(n => n.Node).ToList();
+        }
+
+        var uses = named.ToDictionary(
+            n => n.Folder,
+            n => projectGraph.TryGetValue(n.Folder, out var set) ? set : new HashSet<string>(StringComparer.Ordinal),
+            StringComparer.Ordinal);
+        var order = DependenciesFirst(named.Select(n => n.Folder).Order(StringComparer.Ordinal).ToList(), uses).ToList();
+        var at = order.Select((folder, index) => (Folder: folder, Index: index)).ToDictionary(x => x.Folder, x => x.Index, StringComparer.Ordinal);
+        return named.OrderBy(n => at.TryGetValue(n.Folder, out var index) ? index : int.MaxValue)
+            .ThenBy(n => n.Node.Name, StringComparer.Ordinal)
+            .Select(n => n.Node)
             .ToList();
     }
 
@@ -97,16 +143,15 @@ internal static class UpgradeParts
     /// capabilities' - with the files of the part that no project holds staying the node's own. A part that is one
     /// project, as common/&lt;project&gt;, is the project itself and has no child.
     /// </summary>
-    private static PlanNode Node(string part, IReadOnlyList<string> paths, PartMap map, Func<string, bool>? gateOn)
+    private static PlanNode Node(string part, IReadOnlyList<string> paths, PartMap map, Func<string, bool>? gateOn,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? projectGraph)
     {
         var groups = paths.Where(p => map.ProjectFolderOf(p) is not null)
             .GroupBy(p => map.ProjectFolderOf(p)!, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .ToList();
-        var children = groups
-            .Where(g => groups.Count > 1 || ProjectPart(g.Key, map) != part)
-            .Select(g => new PlanNode(g.Key[(g.Key.LastIndexOf('/') + 1)..], [.. g.Order(StringComparer.Ordinal)], []))
-            .ToList();
+        var children = ChildrenOrdered(
+            [.. groups.Where(g => groups.Count > 1 || ProjectPart(g.Key, map) != part)], projectGraph);
         var own = (children.Count > 0 ? paths.Where(p => map.ProjectFolderOf(p) is null) : paths).Order(StringComparer.Ordinal).ToList();
         // A node ends with a check when the registry gives a gate to one of its files, or to a file of a child: a service's
         // node is checked when the projects below it carry a registry file with a gate.
@@ -122,10 +167,48 @@ internal static class UpgradeParts
     private static string ProjectPart(string folder, PartMap map) => map.PartOf(folder + "/x.csproj");
 
     /// <summary>
+    /// The parts by the levels of the graph (docs/architecture/plan-cut.md): level 0 uses nothing, level k+1 uses
+    /// only the levels below. A level is an antichain - no edge joins two parts of one level - so the order inside
+    /// it is the name, and every prefix of the levels compiles. The levels are the fewest stages the graph allows:
+    /// each edge crosses a boundary, and one stage holds one level.
+    /// </summary>
+    private static List<string> ByLevels(IReadOnlyList<string> parts, IReadOnlyDictionary<string, IReadOnlySet<string>> references)
+    {
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        var inProgress = new HashSet<string>(StringComparer.Ordinal);
+        int Level(string part)
+        {
+            if (levels.TryGetValue(part, out var known))
+            {
+                return known;
+            }
+
+            if (!inProgress.Add(part))
+            {
+                throw CycleOf([.. inProgress.Order(StringComparer.Ordinal)]);
+            }
+
+            var below = references.TryGetValue(part, out var uses)
+                ? uses.Where(u => !string.Equals(u, part, StringComparison.Ordinal) && parts.Contains(u)).ToList()
+                : [];
+            var level = below.Count == 0 ? 0 : 1 + below.Max(Level);
+            inProgress.Remove(part);
+            return levels[part] = level;
+        }
+
+        return parts.OrderBy(Level).ThenBy(p => p, StringComparer.Ordinal).ToList();
+    }
+
+    private static InvalidOperationException CycleOf(IReadOnlyList<string> left) =>
+        new($"The parts reference each other in a cycle, so no order of them settles their types: {string.Join(", ", left)}. "
+            + "A type the template moves from one of them to another has a destination that needs the source, and the other way too: "
+            + "name a part with --part, or take the upgrade --all-at-once, where the whole frame merges at once.");
+
+    /// <summary>
     /// The parts in an order where each comes after those it references, by name among the ready; a cycle of parts
     /// that reference each other stops the plan, named, since no order of them settles their types.
     /// </summary>
-    private static IEnumerable<string> DependenciesFirst(IReadOnlyList<string> parts, IReadOnlyDictionary<string, IReadOnlySet<string>> references)
+    private static IEnumerable<string> DependenciesFirst(IReadOnlyList<string> parts, Dictionary<string, IReadOnlySet<string>> references)
     {
         var left = new List<string>(parts);
         while (left.Count > 0)

@@ -20,24 +20,40 @@ internal sealed class StyleMergeDriver(ITextMerger merger)
     /// <summary>The driver's argument when a conflict is marked with its base, as zdiff3 writes it (--conflict-style zdiff3).</summary>
     public const string Zdiff3Flag = "--zdiff3";
 
+    /// <summary>The driver's argument for a file of the atomic class (ADR-010): no line merge - the file is taken
+    /// whole by one side or stands as one conflict, whatever the flags say.</summary>
+    public const string WholeFlag = "--whole";
+
     private const int Merged = 0;
     private const int Conflicted = 1;
 
-    /// <param name="args">The base, the solution's and the template's file, the path in the solution, maybe <see cref="TheirsFlag"/> and <see cref="Zdiff3Flag"/>.</param>
+    /// <param name="args">The base, the solution's and the template's file, the path in the solution, and the flags:
+    /// <see cref="TheirsFlag"/> and <see cref="Zdiff3Flag"/> for the styled merge, or <see cref="WholeFlag"/> alone
+    /// for the atomic one.</param>
     /// <param name="ct">Cancels the merge.</param>
     public async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
         if (args.Count is < 4 or > 6)
         {
-            throw new ArgumentException($"dotskit {Command} is run by git as {Command} %O %A %B %P [{TheirsFlag}] [{Zdiff3Flag}]; it is not a command to run by hand.");
+            throw new ArgumentException($"dotskit {Command} is run by git as {Command} %O %A %B %P [{TheirsFlag}|{Zdiff3Flag}|{WholeFlag}]; it is not a command to run by hand.");
         }
 
         var path = args[3];
         var flags = args.Skip(4).ToHashSet(StringComparer.Ordinal);
-        var unknown = flags.Except([TheirsFlag, Zdiff3Flag]).ToList();
+        var unknown = flags.Except([TheirsFlag, Zdiff3Flag, WholeFlag]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"dotskit {Command} does not take {string.Join(' ', unknown)}.");
+        }
+
+        if (flags.Contains(WholeFlag))
+        {
+            if (flags.Count > 1)
+            {
+                throw new ArgumentException($"dotskit {Command} takes no other flag with {WholeFlag}.");
+            }
+
+            return await RunWholeAsync(args, ct);
         }
 
         var (@base, solution, template) = (Read(args[0]), Read(args[1]), Read(args[2]));
@@ -76,6 +92,39 @@ internal sealed class StyleMergeDriver(ITextMerger merger)
             await File.AppendAllTextAsync(report, path + "\n", ct);
         }
         return result.Conflicts == 0 ? Merged : Conflicted;
+    }
+
+    /// <summary>
+    /// The atomic merge (ADR-010): no line merge, the file taken whole or standing as one conflict. A side that did
+    /// not change against the base is the other side's to take; sides that both changed leave the file as one
+    /// conflict of two whole sides, for a person who takes one of them - and no flag takes it for them.
+    /// </summary>
+    private static async Task<int> RunWholeAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var (@base, solution, template) = (Read(args[0]), Read(args[1]), Read(args[2]));
+        // A binary or non-UTF8 side has no text to compare: the file keeps the solution's side and stands as one
+        // conflict, as the styled path keeps it - a whole side would be taken silently and the other lost.
+        if (@base.IsBinary || solution.IsBinary || template.IsBinary)
+        {
+            return Conflicted;
+        }
+
+        if (solution.Text == template.Text || @base.Text == template.Text)
+        {
+            await File.WriteAllBytesAsync(args[1], template.ToBytes(), ct);
+            return Merged;
+        }
+
+        if (@base.Text == solution.Text)
+        {
+            await File.WriteAllBytesAsync(args[1], template.ToBytes(), ct);
+            return Merged;
+        }
+
+        const string markers = "<<<<<<< solution\r\n{0}\r\n=======\r\n{1}\r\n>>>>>>> template\r\n";
+        await File.WriteAllBytesAsync(args[1],
+            (solution with { Text = string.Format(markers, solution.Text, template.Text) }).ToBytes(), ct);
+        return Conflicted;
     }
 
     /// <summary>A side git gave as a file; an empty one when the side has no such file, as for a file both added.</summary>

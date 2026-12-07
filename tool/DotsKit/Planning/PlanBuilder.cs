@@ -105,12 +105,21 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         // the projects it lists - it enters no node and no merge (ADR-010, phase 1).
         bool WrittenByTheTool(string path) =>
             registry.TryGetValue(path, out var entry) && entry.Class == FileClass.StructuralAggregator;
+        // Only a path of the diff is cut: a file of the solution that neither template output holds is the team's
+        // own - the merge takes no side of it and writes no line, so it enters no node. A file under a project is
+        // still a project's own (the csproj that holds it is the diff's), since the structure places it by its
+        // project and a project's file may be moved by the template's own change.
+        var baseFiles = baseDir is null ? [] : Folders.RelativeFiles(baseDir).ToHashSet(StringComparer.Ordinal);
+        var nextSet = nextFiles.ToHashSet(StringComparer.Ordinal);
+        var inDiff = solutionFiles.Where(f => baseFiles.Contains(f) || nextSet.Contains(f)
+            || f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.Ordinal);
         var planFiles = solutionFiles.Concat(nextFiles)
-            .Where(p => !WrittenByTheTool(p))
+            .Where(p => !WrittenByTheTool(p) && (!solutionFiles.Contains(p) || inDiff.Contains(p)))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
-        map = PartMap.Of(planFiles);
+        // The structure every path is placed by is the whole tree's: the cut is the diff's paths, the map is the tree's (plan-cut.md, L1).
+        map = PartMap.Of(solutionFiles.Concat(nextFiles));
         // The template's file moves, read before the order is built: a move is an edge of the part graph, as a type
         // move is - the part a file leaves stays broken until the part it goes to has brought it (ADR-010).
         fileRenames = await renames.FindAsync(baseDir, nextDir!, ct);
@@ -129,7 +138,8 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
                 registry.Count == 0
                     ? [new PlanNode(UpgradeParts.Shared, [.. planFiles], []) { Gate = true }]
                     : UpgradeParts.Nodes(planFiles, knownWide: path => registry.ContainsKey(path),
-                        references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf),
+                        references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf,
+                        projectGraph: ProjectGraphOf(solutionFiles, nextFiles), map: map),
                 next.Template, enriched.PausedNode, enriched.InConflictNode);
         // The plan is written here, on the first run of the upgrade, and every later run reads it: the file sits in the
         // tool's own folder, not in the solution, so writing it leaves the tree as the command found it.
@@ -246,6 +256,19 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     {
         var paths = node.Paths.Concat(node.Children.SelectMany(c => c.Paths)).ToList();
         return FileStrategy.OfNode(paths.Where(registry.ContainsKey).Select(p => registry[p]));
+    }
+
+    /// <summary>The projects each project references, the solution's and the next output's united: the graph a
+    /// node's children order by, the solution file's own word (ADR-010, Split.Graph).</summary>
+    private Dictionary<string, IReadOnlySet<string>> ProjectGraphOf(IReadOnlyList<string> solutionFiles, IReadOnlyList<string> nextFiles)
+    {
+        var graph = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        foreach (var (folder, uses) in PartReferences.Projects(root, solutionFiles).Concat(PartReferences.Projects(nextDir!, nextFiles)))
+        {
+            graph[folder] = graph.TryGetValue(folder, out var had) ? had.Union(uses).ToHashSet(StringComparer.Ordinal) : uses;
+        }
+
+        return graph;
     }
 
     /// <summary>The parts a shared part references, each to the parts it uses, ordered as the reference graph orders them.</summary>
