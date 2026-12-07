@@ -4,6 +4,20 @@
 
 **Author:** Vladimir Savkin, the creator of DotNetSolutionKit
 
+## Checkpoints
+
+What of this decision is in place, and where each part lives. A reader deciding what the tool trusts finds the
+state here instead of reading the whole document for a promise.
+
+| # | Checkpoint | State | Where |
+|---|---|---|---|
+| 1 | Publishing is CI-only and secretless | **in place** | `release.yml`: OIDC through Trusted Publishing, no stored key |
+| 2 | Both channels ship the same bytes, and the release carries their SHA-256 | **release side in place**, the tool's comparison follows in 3.1 | `release.yml` uploads `<package>.sha256` beside each `.nupkg`; `dotskit` does not read it yet |
+| 3 | A release is not taken young | **in place** | `Generation/ReleaseAge.cs` and `Generation/Cooldown.cs`: 48 hours by default, `cooldownHours` in the manifest raises it and never lowers it, `--cooldown 0` skips on purpose, a `DOTSKIT_TEMPLATE_PACKAGES` folder is exempt |
+| 4 | A release flagged as compromised is refused | **not in place** | — |
+| 5 | Execution gates on the files that can run code | **in place** | the registry's `allowForce: false` and `gate: true` for the build imports, workflows, scripts and deploy files (ADR-010) |
+| 6 | Isolation for a plugin mechanism the tool does not have | not applicable | the tool has no plugin mechanism |
+
 ## Context
 
 `dotskit upgrade` writes source code, build definitions and CI workflows straight into a solution that runs in
