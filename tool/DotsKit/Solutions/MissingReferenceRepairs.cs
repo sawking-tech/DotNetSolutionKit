@@ -133,26 +133,45 @@ internal static partial class MissingReferenceRepairs
         return reach.Contains(part);
     }
 
-    /// <summary>The first name the message names in quotes: the type a code of a missing type speaks of.</summary>
-    private static string? FirstQuoted(string message)
+    /// <summary>
+    /// The names a message quotes, in order. Roslyn wraps a name in double quotes in some locales and in single ones in
+    /// others - English writes <c>'IUnitOfWork'</c>, Russian writes <c>"IUnitOfWork"</c> - so both are read, and a name is
+    /// never taken from the wrong pair. The words around the names differ by locale; the quoting is the constant.
+    /// </summary>
+    private static List<string> QuotedNames(string message)
     {
-        var at = message.IndexOf('"');
-        var end = at < 0 ? -1 : message.IndexOf('"', at + 1);
-        return at < 0 || end < 0 ? null : message[(at + 1)..end];
+        var names = new List<string>();
+        for (var at = 0; at < message.Length; at++)
+        {
+            var open = message[at];
+            if (open is not ('\'' or '"'))
+            {
+                continue;
+            }
+
+            var close = message.IndexOf(open, at + 1);
+            if (close < 0)
+            {
+                break;
+            }
+
+            names.Add(message[(at + 1)..close]);
+            at = close;
+        }
+
+        return names;
     }
+
+    /// <summary>The first name the message quotes: the type a code of a missing type speaks of.</summary>
+    private static string? FirstQuoted(string message) => QuotedNames(message).FirstOrDefault();
 
     /// <summary>The namespace a CS0234 speaks of: the first quoted name is the piece it misses, the second is
     /// where it was looked in. The message is locale-independent here: both names are quoted, whatever the words
     /// between them, and the missing one joins under the looked-in one, as any MSBuild writes this pair.</summary>
     private static string? MissingNamespace(string message)
     {
-        var first = message.IndexOf('"');
-        var second = first < 0 ? -1 : message.IndexOf('"', first + 1);
-        var third = second < 0 ? -1 : message.IndexOf('"', second + 1);
-        var fourth = third < 0 ? -1 : message.IndexOf('"', third + 1);
-        return first < 0 || second < 0 || third < 0 || fourth < 0
-            ? null
-            : message[(third + 1)..fourth] + '.' + message[(first + 1)..second];
+        var quoted = QuotedNames(message);
+        return quoted.Count < 2 ? null : quoted[1] + '.' + quoted[0];
     }
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');

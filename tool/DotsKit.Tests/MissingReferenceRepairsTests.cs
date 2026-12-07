@@ -46,9 +46,15 @@ internal sealed class MissingReferenceRepairsTests
     private static Dictionary<string, IReadOnlySet<string>> Graph(params (string From, string To)[] edges) =>
         edges.GroupBy(e => e.From, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.Select(e => e.To).ToHashSet(StringComparer.Ordinal));
 
-    private static string MissingTypeInRussian(string name) => $"Не удалось найти тип или имя \"{name}\" (возможно, отсутствует директива using или ссылка на сборку).";
+    // The exact sentences Roslyn prints, taken from a real build in each locale: English quotes a name with a single
+    // mark, Russian with a double one. A test that writes its own quoting proves nothing about the compiler's.
+    private static string MissingTypeInRussian(string name) => $"Не удалось найти тип или имя пространства имен \"{name}\" (возможно, отсутствует директива using или ссылка на сборку).";
 
-    private static string MissingTypeInEnglish(string name) => $"The type or namespace name \"{name}\" could not be found (are you missing a using directive or an assembly reference?)";
+    private static string MissingTypeInEnglish(string name) => $"The type or namespace name '{name}' could not be found (are you missing a using directive or an assembly reference?)";
+
+    private static string MissingNamespaceInRussian(string missing, string lookedIn) => $"Тип или имя пространства имен \"{missing}\" не существует в пространстве имен \"{lookedIn}\" (возможно, отсутствует ссылка на сборку).";
+
+    private static string MissingNamespaceInEnglish(string missing, string lookedIn) => $"The type or namespace name '{missing}' does not exist in the namespace '{lookedIn}' (are you missing an assembly reference?)";
 
     [Test]
     public void TheMessageMayComeInAnyLocale_TheNameIsTakenFromTheQuotesEitherWay()
@@ -61,6 +67,29 @@ internal sealed class MissingReferenceRepairsTests
 
         fromEnglish.ShouldBe(fromRussian);
         fromEnglish.ShouldNotBeEmpty();
+    }
+
+    [Test]
+    public void TheNamespaceMessageOfEitherLocale_IsReadTheSameWay()
+    {
+        List<BuildError> russian = [Error("CS0234", MissingNamespaceInRussian("Contracts", "ST.Demo.Common"))];
+        List<BuildError> english = [Error("CS0234", MissingNamespaceInEnglish("Contracts", "ST.Demo.Common"))];
+
+        var fromRussian = MissingReferenceRepairs.Of(russian, EmptyMap(), Index, Graph(), Root);
+        var fromEnglish = MissingReferenceRepairs.Of(english, EmptyMap(), Index, Graph(), Root);
+
+        fromEnglish.ShouldBe(fromRussian);
+    }
+
+    [TestCase("The type or namespace name 'IUnitOfWork' could not be found (are you missing a using directive or an assembly reference?)")]
+    [TestCase("Не удалось найти тип или имя пространства имен \"IUnitOfWork\" (возможно, отсутствует директива using или ссылка на сборку).")]
+    public void TheRealSentenceOfEitherLocale_NamesTheMissingType(string message)
+    {
+        List<BuildError> errors = [Error("CS0246", message)];
+
+        var repairs = MissingReferenceRepairs.Of(errors, EmptyMap(), Index, Graph(), Root);
+
+        repairs.ShouldNotBeEmpty("the type is in the index, and the sentence names it in either quoting");
     }
 
     [Test]
@@ -175,7 +204,4 @@ internal sealed class MissingReferenceRepairsTests
         advice[0].ShouldContain("move them beside the solution's own domain code");
         advice[0].ShouldContain("keep the namespace declared");
     }
-
-    private static string MissingNamespaceInRussian(string piece, string lookedIn) =>
-        $"Тип или имя пространства имен \"{piece}\" не существует в пространстве имен \"{lookedIn}\"";
 }
