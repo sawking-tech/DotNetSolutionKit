@@ -23,10 +23,11 @@ namespace DotsKit.Commands;
 /// <param name="staging">Generates the template's output, whose registry says what a wide-blast file is (ADR-010).</param>
 /// <param name="patterns">Matches the registry's masks, as git reads them.</param>
 /// <param name="terminal">Says where the solution goes from and to, or that it is there already.</param>
+/// <param name="random">Picks the line the finished upgrade says of its own run (<see cref="Flex"/>).</param>
 /// <param name="toolVersion">The version of the tool, where an upgrade goes when --to names no release.</param>
 /// <param name="onSources">The tool runs against the template's sources: it upgrades any release to them.</param>
 internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
-    IStaging staging, IGitPatterns patterns, ITerminal terminal, string toolVersion, bool onSources)
+    IStaging staging, IGitPatterns patterns, ITerminal terminal, Random random, string toolVersion, bool onSources)
 {
     public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
     {
@@ -206,6 +207,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 if (current.Upgrade is not { } next)
                 {
                     StoredPlan.Remove(root);
+                    FlexAsync(root, ct).Wait(ct);
                     return ExitCode.Done;
                 }
 
@@ -346,6 +348,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 // The plan belongs to the upgrade that is over: the next upgrade derives its own, and a file left here
                 // would carry this run's state into it.
                 StoredPlan.Remove(root);
+                FlexAsync(root, ct).Wait(ct);
                 return ExitCode.Done;
             }
         }
@@ -475,5 +478,19 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         }
 
         return (code, code == ExitCode.Done ? part : null);
+    }
+
+    /// <summary>
+    /// What the tool says of the finished upgrade: the conflicts the tree still holds are what the team was left with,
+    /// and a green build means no build errors stand (a red one stops the run before this point). The line is one of
+    /// <see cref="Flex"/>'s, or nothing when there was too much left to call the run good.
+    /// </summary>
+    private async Task FlexAsync(string root, CancellationToken ct)
+    {
+        var left = await git.ConflictsAsync(root, ct);
+        if (Flex.LineOf(left.Count, 0, random) is { } line)
+        {
+            terminal.Info(line);
+        }
     }
 }
