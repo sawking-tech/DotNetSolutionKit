@@ -52,9 +52,10 @@ internal sealed class PartReferencesTests
         references["framework/ST.Demo.Framework.DomainEvents"].ShouldBeEmpty();
     }
 
-    /// <summary>A service's projects are its node's children: they take no part in the order, and their references are not read.</summary>
+    /// <summary>A service's projects are its node's children, and the references they name order the service
+    /// against the others: the project's line is the same line every edge comes from.</summary>
     [Test]
-    public void AServiceProject_IsNoPartOfTheOrder()
+    public void AServiceProject_OrdersItsServiceByItsReferences()
     {
         var root = Tree(
             ("src/services/ST.Demo.Orders/ST.Demo.Orders.API/ST.Demo.Orders.API.csproj",
@@ -65,7 +66,8 @@ internal sealed class PartReferencesTests
 
         var references = PartReferences.Read(root, files);
 
-        references.Keys.ShouldBe(["common/ST.Demo.Common"]);
+        references.Keys.Order(StringComparer.Ordinal).ShouldBe(["ST.Demo.Orders", "common/ST.Demo.Common"]);
+        references["ST.Demo.Orders"].ShouldContain("common/ST.Demo.Common");
     }
 
     /// <summary>
@@ -114,5 +116,53 @@ internal sealed class PartReferencesTests
         var parts = UpgradeParts.In(files, references: references);
 
         parts.ShouldBe(["shared", "framework/ST.Demo.Framework.DomainEvents", "common/ST.Demo.Common"]);
+    }
+
+    /// <summary>
+    /// A service whose project references another service's project orders its service after that one: the edge
+    /// comes from the same ProjectReference line every edge comes from, and the alphabetical order of the services
+    /// says nothing of who uses whom - the names here run against the graph, so a name order would fail.
+    /// </summary>
+    [Test]
+    public void AServiceReferencingAnotherService_OrdersTheUsedOneFirst()
+    {
+        const string billing = "src/services/ST.Demo.Auth/ST.Demo.Auth.Infrastructure/ST.Demo.Auth.Infrastructure.csproj";
+        const string auth = "src/services/ST.Demo.Billing/ST.Demo.Billing.Infrastructure/ST.Demo.Billing.Infrastructure.csproj";
+        var files = new List<string> { billing, auth }
+            .Concat(["src/common/ST.Demo.Common/ST.Demo.Common.csproj", "src/common/ST.Demo.Common/Entity.cs"])
+            .ToList();
+        var root = Tree(
+            (billing, Project(@"../../ST.Demo.Billing/ST.Demo.Billing.Infrastructure/ST.Demo.Billing.Infrastructure.csproj")),
+            (auth, Project()),
+            ("src/common/ST.Demo.Common/ST.Demo.Common.csproj", Project()));
+
+        var references = PartReferences.Read(root, files);
+        var parts = UpgradeParts.In(files, references: references);
+
+        // ST.Demo.Auth uses ST.Demo.Billing: the used one first, against the alphabet (Auth < Billing by name).
+        references["ST.Demo.Auth"].ShouldContain("ST.Demo.Billing");
+        parts.ToList().IndexOf("ST.Demo.Billing").ShouldBeLessThan(parts.ToList().IndexOf("ST.Demo.Auth"));
+    }
+
+    [Test]
+    public void ANodeChildren_OrderedByTheProjectsGraph_TheUsedProjectBeforeItsUser()
+    {
+        const string infra = "src/services/ST.Demo.Orders/ST.Demo.Orders.Infrastructure/ST.Demo.Orders.Infrastructure.csproj";
+        const string api = "src/services/ST.Demo.Orders/ST.Demo.Orders.API/ST.Demo.Orders.API.csproj";
+        var paths = new List<string>
+        {
+            infra, api,
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.API/Program.cs",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders.Infrastructure/Repo.cs",
+        };
+        var graph = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+        {
+            [api[..api.LastIndexOf('/')]] = new HashSet<string>([infra[..infra.LastIndexOf('/')]]),
+            [infra[..infra.LastIndexOf('/')]] = new HashSet<string>(StringComparer.Ordinal),
+        };
+
+        var node = UpgradeParts.Nodes(paths, projectGraph: graph).Single(n => n.Name == "ST.Demo.Orders");
+
+        node.Children.Select(c => c.Name).ShouldBe(["ST.Demo.Orders.Infrastructure", "ST.Demo.Orders.API"], ignoreOrder: false);
     }
 }

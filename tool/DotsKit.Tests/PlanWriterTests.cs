@@ -20,7 +20,7 @@ internal sealed class RecordingMerge : IGitMerge
     public bool Merged { get; private set; }
 
     public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null)
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null)
     {
         Merged = true;
         return Task.FromResult<IReadOnlyList<string>>(["conflict.cs"]);
@@ -67,7 +67,7 @@ internal sealed class PlanWriterTests
         public IReadOnlyList<string> Taken => [];
 
         public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
+        IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null) =>
             throw new InvalidOperationException("the tool's own write reached git");
 
         public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => Task.CompletedTask;

@@ -178,7 +178,7 @@ internal sealed class GitModeTests
         public IReadOnlyList<string> Taken => [];
 
         public Task<IReadOnlyList<string>> MergeAsync(string root, TemplateCommit @base, TemplateCommit next, bool preferTemplate, bool markBase, CancellationToken ct,
-            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null) =>
+            IReadOnlySet<string>? protectedFromForce = null, IReadOnlySet<string>? writtenByTheTool = null, IReadOnlySet<string>? atomic = null) =>
             Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task StageAsync(string root, IReadOnlyList<string> paths, CancellationToken ct, bool force = false) => Task.CompletedTask;
