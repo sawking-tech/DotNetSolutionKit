@@ -30,11 +30,6 @@ gantt
     section Next
     3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case (#101, #105, #106) :s15, after s32, 3000ms
     4.0 on .NET 10; 3.x stays on .NET 8 until 10 November 2026 :s31, after s15, 3000ms
-
-    section Ideas
-    push to connected clients through SignalR (#71) :s37, after s15, 1000ms
-    document presentation, and templates on top of it (#74) :s38, after s37, 2000ms
-    a generated solution releases the way the template does (#64, #66) :s39, after s38, 1500ms
 ```
 
 Что принёс каждый релиз: [version.json](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json).
@@ -45,7 +40,7 @@ gantt
 и делит `Common` на проекты по возможностям, чтобы сервис нёс только те пакеты, которыми пользуется; решение
 2.x обновляется на неё через `dotskit`, который с 2.9 добавляет ссылки на проекты и строки `using` для типов, перенесённых шаблоном. 4.0 переходит на .NET 10.
 Поддержка .NET 8 заканчивается 10 ноября 2026 года: 3.0 и 4.0 выходят до этой даты, после неё 3.x получает
-только исправления. У каждой идеи есть задача, версии пока нет.
+только исправления.
 
 | Версия | Что меняется для решения |
 |---|---|

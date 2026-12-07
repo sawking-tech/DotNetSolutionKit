@@ -30,11 +30,6 @@ gantt
     section Next
     3.0 on .NET 8 - shared code by kind, the configuration store, flags in lower case, the engine with its plan file (#101, #105, #106, #269) :s15, after s32, 3000ms
     4.0 on .NET 10; 3.x stays on .NET 8 until 10 November 2026 :s31, after s15, 3000ms
-
-    section Ideas
-    push to connected clients through SignalR (#71) :s37, after s15, 1000ms
-    document presentation, and templates on top of it (#74) :s38, after s37, 2000ms
-    a generated solution releases the way the template does (#64, #66) :s39, after s38, 1500ms
 ```
 
 What each release brought: [version.json](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json).
@@ -45,7 +40,7 @@ brings it to a newer version, merging the template's changes with the team's. Ev
 2.9, on .NET 8. 3.0 stays on .NET 8 and splits `Common` into a project per capability, so a service carries only the
 packages it uses; a 2.x solution is upgraded to it by `dotskit`, which since 2.9 adds the project references and `using` lines of the types the template moved. 4.0
 moves to .NET 10. Support for .NET 8 ends on 10 November 2026: 3.0 and 4.0 are out before it, and 3.x then
-takes fixes only. Ideas have an issue each and no version yet.
+takes fixes only.
 
 | Version | What changes for a solution |
 |---|---|
