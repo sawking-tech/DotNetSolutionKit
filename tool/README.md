@@ -1,11 +1,16 @@
-# dotskit
+# dotskit (`SawKing.DotsKit.Tool`)
 
-`dotskit` is the command-line tool of [DotNetSolutionKit](https://www.nuget.org/packages/SawKing.DotNetSolutionKit),
-the `dotnet new` template of .NET microservice solutions. It makes a solution with the template, adds services
-to it and flags to its services, and upgrades it to a newer version of the template. Where the team and the
-template changed the same file, it merges the two the way git merges branches.
+**A lifecycle CLI for .NET solutions built on `DotNetSolutionKit` ([SawKing.DotsKit.Template](https://www.nuget.org/packages/SawKing.DotsKit.Template)) - from initial scaffold to continuous evolution.**
 
-**Documentation, in English and Russian: [dotskit.sawking.tech](https://dotskit.sawking.tech/docs.html#dotskit)**
+`dotskit` scaffolds a solution with the template, adds new services and infrastructure capabilities
+(`Capabilities.*`) to existing ones, and upgrades your repository to newer template versions. Where both
+the team and the template changed the same file, it merges the two the way git merges branches, keeping
+your team's code.
+
+**v3.x is the final major line for .NET 8.** It receives bug fixes, with no guarantee of new capabilities;
+the next major release (**v4.0**) moves to **.NET 10**, and `dotskit upgrade` is the path to it.
+
+**Documentation, in English and Russian: [docs](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/tool.md)**
 
 ## Install
 
@@ -13,53 +18,53 @@ template changed the same file, it merges the two the way git merges branches.
 dotnet tool install -g SawKing.DotsKit.Tool
 ```
 
-dotskit X.Y.Z generates with the template X.Y.Z, which it installs from NuGet into a hive of its own;
-the template installed with `dotnet new install` is left as it is.
+`dotskit X.Y.Z` generates with `SawKing.DotsKit.Template` `X.Y.Z`, which it installs from NuGet into a hive
+of its own, without touching the templates `dotnet new install` keeps.
 
 ## Commands
 
 ```bash
 # in an empty folder: a solution with its first service
-dotskit new -N MyCompany -P MyProduct -S Orders
+dotskit new -N Shop -P Market -S Orders
 
 # in the solution: one more service, with the solution's names, database and deployment
-dotskit new -S Billing --Storage true
+dotskit new -S Billing --storage true
 
-# in the solution: a flag for a service it has
-dotskit new -S Orders --MongoDB true
+# in the solution: a capability for a service it has
+dotskit new -S Orders --mongodb true
 
-# in a solution made with the template alone: describe it in its manifest
-dotskit init
-
-# in a solution: bring it to the tool's version of the template
+# any solution since 2.0.0 (a v1 solution: by hand to 2.0.0 first, then init)
 dotskit upgrade
 
-# in a solution far behind: stop at a release between, a part a run
-dotskit upgrade --to 2.3.0
+# an upgrade stopped at conflicts: resume it
+dotskit upgrade --continue
 ```
 
-Every command shows the files it will change and why, and asks before writing; `--yes` writes without asking.
-An upgrade goes a part a run - the shared files first, then a service at a time - and each run merges by git,
-repairs the usings and references the new version asks for, builds the solution and leaves the merge for the
-team to commit. Where the team and the template changed the same file, the conflict opens in the usual IDE
-windows or `git mergetool`, a part at a time, with the team's lines kept; a run that fails is taken back by git.
+## How it works
 
-What a solution was made from is kept in `.dotskit/manifest.json`: commit it with the solution.
+- **Preview before write.** Every command prints the file plan and why, and asks before writing; `--yes`
+  writes without asking.
+- **A 3-way git merge, part a run.** `dotskit upgrade` merges the shared files first, then one service at a
+  time, and a run stopped by a conflict resumes where it stood (`--continue`); `--all-at-once` takes every
+  part in one merge. A run that fails puts the tree back; git history keeps what the team wrote.
+- **References repaired.** A template update that moves types across projects - the split of `Common` into
+  `Capabilities.*` in 3.0 is one - leaves the build broken until each moved type is wired to its new home.
+  `dotskit` wires the project references, namespaces and `using` lines itself, and formats the template's
+  code by the team's `.editorconfig` before the merge.
+- **The team keeps the last word.** `.dotskit/manifest.json` records the solution's configuration (commit it
+  with the code), and `.dotskitignore` names the files an upgrade leaves alone, with `@2.9`, `@2` or
+  `@major` pins.
 
-Every git command the tool runs in a solution, and what each does to the repository, is listed in
-[tool.md, What dotskit runs in git](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/tool.md#the-git-commands-dotskit-runs).
-It never commits the merge, never pushes and never checks out a branch.
+Every git command the tool runs, and what each does to the repository:
+[tool.md, The git commands dotskit runs](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/tool.md#the-git-commands-dotskit-runs).
+It never commits the merge, never pushes and never checks out a branch. What a release asks by hand:
+[upgrading.md](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/upgrading.md).
 
-What a solution may have to change by hand, release by release, is in
-[upgrading.md](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/upgrading.md);
-`dotskit upgrade` names its sections for the versions it crosses.
+The template works without the tool, with no runtime lock-in; `dotskit` is the way a solution stays with it.
 
-The template works without the tool; this package is the way to keep a solution up with it.
+## Star the repositories - stars directly support the project and help other .NET teams discover it
 
-## Stay current
+- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the template and the `dotskit` CLI
+- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, their CI checked on every change
 
-A solution stays with the template by one habit - `dotskit upgrade` after each release; version 4 on .NET 10
-is already on [the roadmap](https://github.com/sawking-tech/DotNetSolutionKit/blob/dev/docs/roadmap.md), and
-an upgrade from any release since 2.0.0 is one leap. Follow where the template goes, and if it saves you
-time, support it with a star: [DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit) and the
-[Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples) checked by CI on every change.
+MIT License. By Vladimir Savkin ([sawking.tech](https://sawking.tech)).

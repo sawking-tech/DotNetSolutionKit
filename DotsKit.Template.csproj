@@ -21,7 +21,11 @@
         <RepositoryUrl>https://github.com/sawking-tech/DotNetSolutionKit</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <!-- the package's own README and icon (nuget/): nuget.org does not resolve the repository README's
-             relative links to docs/, so the package's README links the site -->
+             relative links to docs/, so the package's README uses absolute GitHub links. The legacy id is the
+             bridge 3.x publishes to: its page must say the package moved, so it packs nuget/README.legacy.md
+             under the name README.md, and the new id packs nuget/README.md. -->
+        <_ReadmeSource Condition="'$(PackageId)' == 'SawKing.DotNetSolutionKit'">nuget/README.legacy.md</_ReadmeSource>
+        <_ReadmeSource Condition="'$(_ReadmeSource)' == ''">nuget/README.md</_ReadmeSource>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
         <!-- the release notes of the version, from version.json: release.yml writes them with
@@ -45,7 +49,7 @@
     <ItemGroup>
         <Content Include="template\**\*"
                  Exclude="template\**\bin\**;template\**\obj\**;template\**\.vs\**;template\**\.idea\**;template\**\*.user;template\**\TestResults\**;template\**\logs\**;template\.template.config\template.json" />
-        <None Include="nuget\README.md" Pack="true" PackagePath="\" />
+        <None Include="$(_ReadmeSource)" Pack="true" PackagePath="README.md" />
         <None Include="nuget\icon.png" Pack="true" PackagePath="\" />
         <Compile Remove="**\*" />
     </ItemGroup>
