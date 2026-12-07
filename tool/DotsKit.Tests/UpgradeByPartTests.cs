@@ -248,8 +248,9 @@ internal sealed class UpgradeByPartTests
             ["common/ST.Demo.Common.Infrastructure"] = new HashSet<string> { "capabilities/ST.Demo.Capabilities.Analytics.ClickHouse" },
         };
 
-        UpgradeParts.In(paths, references: references).ShouldBe([UpgradeParts.Shared, "capabilities/ST.Demo.Capabilities.Analytics.ClickHouse", "common/ST.Demo.Common.Infrastructure",
-            "common/ST.Demo.Common.Web"]);
+        // The capability is level 0, both Common projects level 1 - an antichain, ordered by name (plan-cut.md).
+        UpgradeParts.In(paths, references: references).ShouldBe([UpgradeParts.Shared, "capabilities/ST.Demo.Capabilities.Analytics.ClickHouse",
+            "common/ST.Demo.Common.Web", "common/ST.Demo.Common.Infrastructure"]);
     }
 
     [Test]
@@ -408,6 +409,32 @@ internal sealed class UpgradeByPartTests
     {
         UpgradeParts.In(["src/services/ST.Demo.All.sln", "src/services/ST.Demo.Orders/a.cs"], path => false)
             .ShouldBe([UpgradeParts.Shared, Orders]);
+    }
+
+    [Test]
+    public void EveryPathOfTheTree_LandsInANode_OwnOrChilds_NothingLost()
+    {
+        string[] layers = ["Domain", "Application", "Infrastructure", "API", "Tests"];
+        var paths = new List<string>
+        {
+            "Directory.Build.props",
+            "src/Directory.Packages.props",
+            "src/common/ST.Demo.Common/ST.Demo.Common.csproj",
+            "src/common/ST.Demo.Common/Domain/Entity.cs",
+            "src/common/ST.Demo.Common.Application/ST.Demo.Common.Application.csproj",
+            "src/common/ST.Demo.Common.Application/Idempotency/Executor.cs",
+            "src/services/ST.Demo.All.sln",
+            "version.json",
+            "deploy/docker-compose.yml",
+        }
+        .Concat(layers.Select(l => $"src/services/{Orders}/{Orders}.{l}/{Orders}.{l}.csproj"))
+        .Concat([$"src/services/{Orders}/{Orders}.API/Program.cs", $"src/services/{Orders}/readme.md"])
+        .ToList();
+
+        var nodes = UpgradeParts.Nodes(paths, knownWide: _ => true, classOf: p => p.EndsWith("Directory.Build.props", StringComparison.Ordinal) || p.EndsWith("Directory.Packages.props", StringComparison.Ordinal) ? FileClass.Composable : FileClass.Mergeable);
+
+        var placed = nodes.SelectMany(n => n.Paths.Concat(n.Children.SelectMany(c => c.Paths))).Order(StringComparer.Ordinal).ToList();
+        placed.ShouldBe(paths.Order(StringComparer.Ordinal).ToList(), ignoreOrder: false);
     }
 
     private static string Tree(params (string Path, string Text)[] files)
