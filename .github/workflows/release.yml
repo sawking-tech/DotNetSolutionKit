@@ -160,6 +160,9 @@ jobs:
       # its tool, dotskit, of the same version. A rehearsal packs them too: that they build is part of what it shows.
       # The 3.x line is the bridge of the template's rename: the same template packs under the old id as well, so a
       # solution whose tool still asks for SawKing.DotNetSolutionKit gets 3.x too; from 4.0 only the new id packs.
+      # ADR-011: the same bytes reach nuget.org and this release, and the release carries the SHA-256 of each
+      # package, so dotskit can tell a poisoned package on one channel from the other. A rerun never replaces a
+      # package: a rebuild is not the bytes nuget.org took, and a fresh hash over them would accuse a clean release.
       - name: Pack and attach the template and the tool
         env:
           GH_TOKEN: ${{ github.token }}
@@ -177,7 +180,17 @@ jobs:
           esac
           ls package
           [ "$PUBLISH" = true ] || exit 0
-          gh release upload "$TAG" package/*.nupkg --clobber
+          on_release=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for package in package/*.nupkg; do
+            name=$(basename "$package")
+            if grep -qxF "$name" <<< "$on_release"; then
+              echo "$name is on $TAG already: it is not replaced, and the hash it carries stands"
+              continue
+            fi
+            (cd package && sha256sum "$name" > "$name.sha256")
+            gh release upload "$TAG" "$package" "$package.sha256"
+          done
+          cat package/*.sha256 2>/dev/null || true
 
       # A version published on nuget.org cannot be deleted, only unlisted, so it goes out only from what passed
       # the template checks. The tool goes first: a push that fails stops the step before the template is out,
