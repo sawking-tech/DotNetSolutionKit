@@ -53,41 +53,9 @@ dotnet new dotskit -N MyCompany -P MyProduct -S Billing
 <a id="parameters"></a>
 ## Параметры
 
-| Параметр | По умолчанию | Что делает |
-|---|---|---|
-| `-N`, `--namespace-root` | `MyCompany` | Название организации, корневое пространство имён. Может содержать точки. |
-| `-P`, `--product-name` | `Product` | Название продукта. Может содержать точки. |
-| `-S`, `--service` | `Service` | Название сервиса. Может содержать точки. |
-| `--solution` | `false` | Генерирует решение: проекты `Common`, `All.sln` и корневые файлы вместе с первым сервисом. Без него - только папка сервиса, в уже существующее решение. `-M false` прежних версий по-прежнему означает то же. |
-| `--database` | `postgres` | [СУБД](../architecture/persistence.ru.md#sql-server): `postgres` или `mssql` (SQL Server). Одно значение на решение: передайте его с `--solution` и каждому сервису. |
-| `-H`, `--hangfire` | `true` | [Фоновые задачи](../features/background-jobs.md) на Hangfire. Задаётся для каждого сервиса, в том числе без `--solution`. |
-| `--messaging` | `none` | [Шина сообщений](../features/messaging.md): `rabbitmq:outbox` или `rabbitmq:direct`. Задаётся для каждого сервиса. |
-| `-I`, `--infisical` | `false` | [Секреты из Infisical](../features/secrets.md). |
-| `--vault` | `false` | [Секреты из HashiCorp Vault](../features/secrets.ru.md#hashicorp-vault). |
-| `--diff-api` | `false` | [Сравнение контракта API](../features/api-diff.md) в pull request. |
-| `--github-cicd` | `false` | [CI на GitHub Actions](../features/ci.md): сборка, тесты на настоящих серверах, покрытие по запросу, поиск секретов. С `--solution`: workflow покрывают все сервисы в `All.sln`. |
-| `-FF`, `--feature-flags` | `false` | [Фича-флаги](../features/feature-flags.md). |
-| `--hierarchy-rules` | `false` | [Правила доступа по дереву тенантов](../features/hierarchy-rules.md). |
-| `--storage` | `false` | [Объектное хранилище](../features/object-storage.md), совместимое с S3. |
-| `-CH`, `--clickhouse` | `false` | [ClickHouse](../features/clickhouse.md): подключения, проверка схемы, готовность. |
-| `--mongodb` | `false` | [MongoDB](../features/mongodb.md) рядом с основной базой: клиент, база сервиса, готовность. |
-| `--notify` | нет | Каналы [уведомлений](../features/notifications.md): `email` - через SMTP или Graph API, с песочницей вне Production; с `--messaging` другие сервисы просят письмо командой шины. |
-| `--test-framework` | `nunit` | Тестовый фреймворк для тестов сервиса, `nunit` или `xunit` (v3); задаётся для каждого сервиса. Собственные тесты `Common` остаются на NUnit. См. [тестирование](../architecture/testing.md). |
-| `--audit` | `false` | [Журнал аудита](../features/audit.md) изменений сущностей; действует только с `--messaging rabbitmq:outbox`; без него генерация сообщает, что флаг не применён. |
-| `--code-style` | `false` | Кладёт [`.editorconfig`](../architecture/code-style.md) шаблона в корень решения, все правила в `suggestion`: по нему `dotskit` форматирует код, который приносит обновление. Файл остаётся команде, и поднятое до `warning` правило валит сборку. С `--solution`; решение со своим `.editorconfig` получает наш как штатный git-конфликт. |
-| `--api-gateway` | `false` | [API-шлюз](../features/api-gateway.md) на YARP вместо сервиса. Только без `--solution`; с ним генерация сообщает, что флаг не применён. |
-| `--deploy` | `compose` | [Файлы развёртывания](../operations/deployment.md): `compose`, `k8s` или `none`. Одно значение на решение: передавайте то же самое каждому следующему сервису. |
-| `--agent` | `claude` | [Правила и скиллы для ИИ-агента](agents.md): `claude`, `opencode` или `none`. С `--solution`. |
-| `--http-port` | свободный порт | Порт в `launchSettings.json` и на хосте под compose. Без параметра берётся свободный порт из диапазона 5000-5999 на машине, где идёт генерация, поэтому сервисы, сгенерированные один за другим, не получают один и тот же порт. |
-
-`-I`, `--vault`, `--diff-api`, `--hierarchy-rules`, `--audit`, `--code-style` и `--notify` добавляют файлы в
-`Common` или в корень решения, а
-`--feature-flags` - модуль `Framework.FeatureFlags` в `src/framework`; их выбирают один раз на решение
-с `--solution`. `--mongodb`, `--clickhouse`, `--storage`, `-H` и `--messaging` добавляют проект в
-`src/capabilities`; сервис, которому такой флаг понадобился позже, добавляется через
-[`dotskit new`](tool.md), и тот приносит проект с его файлами. Каждому сервису, которому флаги нужны,
-передайте их ещё раз: они меняют и код сервиса, и сервис подключает то, что уже есть в `Common` и
-`src/capabilities`. Сервис, сгенерированный без них, обходится без этих частей.
+Таблица параметров, что каждый требует и что даёт вместе с другим, и команды с опциями `dotskit`:
+[справочник](reference.ru.md#шаблон-параметры). Имена с точками, локальный запуск и остальные
+подробности - ниже.
 
 ## Имена с точками
 

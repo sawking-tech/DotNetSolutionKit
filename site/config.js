@@ -26,6 +26,7 @@ window.SITE = {
       ["layout", "docs/getting-started/layout", ["The layout of a solution", "Устройство решения"], true],
       ["tool", "docs/getting-started/tool", ["The dotskit tool", "Инструмент dotskit"], true],
       ["upgrading", "docs/getting-started/upgrading", ["Upgrading a solution", "Обновление решения"], true],
+      ["reference", "docs/getting-started/reference", ["Reference", "Справочник"], true],
       ["agents", "docs/getting-started/agents", ["Working with AI agents", "Работа с ИИ-агентами"], true],
       ["overview", "docs/README", ["The documentation at a glance", "Обзор документации"], true],
       ["roadmap", "docs/roadmap", ["Roadmap", "Дорожная карта"], true],
