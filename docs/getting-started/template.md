@@ -53,41 +53,9 @@ and, for a flag, from its file in [`src/package-versions/`](../../template/src/p
 
 ## Parameters
 
-| Parameter | Default | What it does |
-|---|---|---|
-| `-N`, `--namespace-root` | `MyCompany` | Organization name, the root namespace. May be dotted. |
-| `-P`, `--product-name` | `Product` | Product name. May be dotted. |
-| `-S`, `--service` | `Service` | Service name. May be dotted. |
-| `--solution` | `false` | Generates the solution: `Common` projects, `All.sln` and the root files, with the first service. Without it, only the service folder, into a solution already there. `-M false` of earlier versions still means the same. |
-| `--database` | `postgres` | [Database](../architecture/persistence.md#sql-server): `postgres` or `mssql` (SQL Server). One value for the solution: pass it with `--solution` and to every service. |
-| `-H`, `--hangfire` | `true` | [Background jobs](../features/background-jobs.md) on Hangfire. Per service, also without `--solution`. |
-| `--messaging` | `none` | [Message bus](../features/messaging.md): `rabbitmq:outbox` or `rabbitmq:direct`. Per service. |
-| `-I`, `--infisical` | `false` | [Secrets from Infisical](../features/secrets.md). |
-| `--vault` | `false` | [Secrets from HashiCorp Vault](../features/secrets.md#hashicorp-vault). |
-| `--diff-api` | `false` | [API contract diff](../features/api-diff.md) on pull requests. |
-| `--github-cicd` | `false` | [CI on GitHub Actions](../features/ci.md): build, tests on real servers, coverage on demand, secret scan. With `--solution`: the workflows cover every service in `All.sln`. |
-| `-FF`, `--feature-flags` | `false` | [Feature flags](../features/feature-flags.md). |
-| `--hierarchy-rules` | `false` | [Access rules over a tenant tree](../features/hierarchy-rules.md). |
-| `--storage` | `false` | [Object storage](../features/object-storage.md), S3-compatible. |
-| `-CH`, `--clickhouse` | `false` | [ClickHouse](../features/clickhouse.md): connections, schema check, readiness. |
-| `--mongodb` | `false` | [MongoDB](../features/mongodb.md) beside the main database: the client, the service's database, readiness. |
-| `--notify` | none | Channels of [notifications](../features/notifications.md): `email` - through SMTP or Graph API, with a sandbox outside Production; with `--messaging` other services ask for it by a bus command. |
-| `--test-framework` | `nunit` | Test framework of the service's tests, `nunit` or `xunit` (v3); per service. `Common`'s own tests stay on NUnit. See [testing](../architecture/testing.md). |
-| `--audit` | `false` | [Audit journal](../features/audit.md) of entity changes; takes effect only with `--messaging rabbitmq:outbox`; without it the generation says it was not applied. |
-| `--code-style` | `false` | Writes the template's [`.editorconfig`](../architecture/code-style.md) into the solution's root, every rule at `suggestion`: the style `dotskit` formats the code it brings on an upgrade by. The file is the team's to edit, and raising a rule to `warning` makes a build fail on it. With `--solution`; a solution that had a `.editorconfig` of its own takes ours as a git conflict. |
-| `--api-gateway` | `false` | An [API gateway](../features/api-gateway.md) on YARP in place of a service. Without `--solution` only; with it the generation says it was not applied. |
-| `--deploy` | `compose` | [Deployment files](../operations/deployment.md): `compose`, `k8s` or `none`. One value for the solution: pass the same to every service generated later. |
-| `--agent` | `claude` | [Rules and skills for an AI agent](agents.md): `claude`, `opencode` or `none`. With `--solution`. |
-| `--http-port` | free port | Port in `launchSettings.json` and on the host under compose; without it, a free port from 5000-5999 on the generating machine, so services generated one after another do not share a port. |
-
-`-I`, `--vault`, `--diff-api`, `--hierarchy-rules`, `--audit`, `--code-style` and `--notify` add files to
-`Common` or the solution's root, and
-`--feature-flags` adds the `Framework.FeatureFlags` module to `src/framework`; they are chosen once for the
-solution with `--solution`. `--mongodb`, `--clickhouse`, `--storage`, `-H` and `--messaging` add a project to
-`src/capabilities`; a service that needs one later is added with [`dotskit new`](tool.md), which brings the
-project and its files. Pass the flags again to each service that should use them: they change the service's
-code too, and the service then wires what `Common` and `src/capabilities` have. A service generated without
-them leaves them out.
+The table of parameters, what each requires and gives with another, and the commands and options of
+`dotskit`: [reference](reference.md#the-template-parameters). Dotted names, running locally and the rest
+of the details are below.
 
 ## Dotted names
 

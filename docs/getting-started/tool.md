@@ -390,28 +390,8 @@ projects. The check installs the template of that version from nuget.org.
 | services, but no `Common` | writes the manifest without the check and says so: the database and the flags read from `Common` are the template's defaults; `dotskit new` takes `Common` for removed by the team and does not add it back |
 | uncommitted changes in git | runs: it writes only `.dotskit/` |
 
-## Options
-
-| Option | What it does |
-|---|---|
-| `--yes` | writes without asking, for CI |
-| `--force` | resolves a conflict with the template's lines; the team's lines stay in git history, so it needs a clean tree and refuses `--allow-dirty` |
-| `--no-build` | does not build the solution after writing |
-| `--allow-dirty` | `new` and `upgrade`: runs on a working tree with uncommitted changes, committed beside the run and taken into the merge; a failed run puts them back uncommitted; `init` takes it as a no-op, for scripts that pass one flag set to every command |
-| `--template-version 2.x.y` | `init`: the version the solution was made by, where it does not say it |
-| `--to 2.x.y` | `upgrade`: the release to bring the solution to, not newer than the tool |
-| `--conflict-style zdiff3` | `new` and `upgrade`: a conflict is marked with its base (`\|\|\|\|\|\|\| base`), as zdiff3 writes it; plain is the default |
-| `--all-at-once` | `upgrade`: every part in one merge, instead of the shared files first, then a service folder at a time |
-| `--continue` | `upgrade`: continue the upgrade stopped at its conflicts, as the manifest records it; refused when no upgrade is in progress |
-| `--part <part>` | `upgrade`: the one part this run takes, `shared`, `common/<project>`, `capabilities` or a service folder's last name; without it, the run takes every part, a conflict stopping it |
-
-`DOTSKIT_TRACE=1` prints every `dotnet` and `git` call of a command with its time to stderr: what a slow
-command spends its time on.
-
-`DOTSKIT_TEMPLATE_PACKAGES=<folder>` installs the template's package from a folder of nupkg files instead of
-nuget.org: for an offline machine or a build not published yet. The folder must hold
-`SawKing.DotsKit.Template.<version>.nupkg` of the version a command needs; releases before nuget.org still
-come from their tags on GitHub, and `DOTSKIT_TEMPLATE_SOURCE` still stands the sources folder in for a version.
+The options of every command, the template's parameters, and the environment variables:
+[reference](reference.md#dotskit-options).
 
 ## Exit codes
 

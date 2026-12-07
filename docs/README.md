@@ -60,6 +60,8 @@ mindmap
 - [The layout of a solution](getting-started/layout.md): the folders, the projects of one service, how the template and the tool meet
 - [The dotskit tool](getting-started/tool.md): the tool that makes a solution, adds services and flags to it,
   describes a solution made without it and upgrades a solution, keeping the team's changes
+- [Reference](getting-started/reference.md): the commands and options of `dotskit` and the parameters of the
+  template, in one place
 - [Upgrading a solution](getting-started/upgrading.md): the course of an upgrade, its repairs, the versions it covers, what a release asks by hand
 - [Working with AI agents](getting-started/agents.md): the rules and skills a solution gets
 
