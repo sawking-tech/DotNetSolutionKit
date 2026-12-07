@@ -49,14 +49,13 @@ mapfile -t commits < <(git rev-list --reverse "origin/$target..origin/$source")
 echo "$source brings ${#commits[@]} commit(s) into $target"
 
 # The checks the protection names, read before any judgement: without them "green" cannot be told from
-# "half the checks never ran". The protection of a branch is a classic rule or a ruleset: the classic
-# endpoint answers for the first, the rulesets endpoint for the second - dev and master are rulesets
-# here, so the classic 404 or 403 falls through to the ruleset the branch belongs to.
-required=$(gh api "repos/$repository/branches/$target/protection/required_status_checks" \
-    --jq '.contexts[]' 2>/dev/null || true)
-if [ -z "$required" ]; then
-    required=$(gh api "repos/$repository/rulesets" --paginate \
-        --jq ".[] | select(.enforcement == \"active\") | select(.conditions.ref_name.include | index(\"refs/heads/$target\")) | .rules[] | select(.type == \"required_status_checks\") | .parameters.required_status_checks[].context" 2>/dev/null || true)
+# "half the checks never ran". The branch-rules endpoint answers for both kinds of protection - a classic
+# rule and a ruleset - with the rules that apply to the branch. The classic protection endpoint answers
+# 403 to a workflow's token, and the body of that answer would then be read as a list of checks: a call
+# that fails fails the move with these words, never with the endpoint's garbage.
+if ! required=$(gh api "repos/$repository/rules/branches/$target" \
+    --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' 2>/dev/null); then
+    fail "cannot read the rules of $target: the branch-rules endpoint did not answer"
 fi
 [ -n "$required" ] || fail "the protection of $target names no required status checks: a green head cannot be told from a red one"
 echo "the protection of $target names $(grep -c . <<< "$required") check(s)"
