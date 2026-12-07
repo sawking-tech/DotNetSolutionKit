@@ -177,8 +177,12 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, Re
 #endif
 
             // ADR-011, section 2: the package from nuget.org is checked against the hash its release carries, and a
-            // mismatch stops the run. A release with no hash to compare against is noted and taken as it always was.
-            return await trust.VerifiedAsync(packageId, version, Path.Combine(Path.GetTempPath(), "dotskit-packages"), ct);
+            // mismatch stops the run. The package lands in a folder named for this install: two runs - two sandboxes of
+            // one test, two shells - download and check in parallel, and a shared path would have one read a file the
+            // other is still writing. The folder stays: dotnet new reads the package from it after the check.
+            var packageFolder = Path.Combine(Path.GetTempPath(), $"dotskit-packages-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(packageFolder);
+            return await trust.VerifiedAsync(packageId, version, packageFolder, ct);
         }
 
         return await tags.FolderOfAsync(version, ct);
