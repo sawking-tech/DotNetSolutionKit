@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "3.0.1",
   "releaseNotes": {
     "3.0.0": {
       "headline": "The outside systems a flag turns on move out of Common into capabilities and the framework: a solution carries a system's driver only with its flag.",
@@ -297,6 +297,14 @@
         "highlights": [
           "Новый .NET SDK добавляет в dotnet sln add вместе с проектом его референсы, из-за чего All.sln теряла проекты и сборки падали на части раннеров; шаблон и dotskit просят один проект и откатываются для старых SDK."
         ]
+      }
+    },
+    "3.0.1": {
+      "headline": "",
+      "highlights": [],
+      "ru": {
+        "headline": "",
+        "highlights": []
       }
     }
   }
