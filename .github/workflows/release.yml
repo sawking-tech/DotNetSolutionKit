@@ -161,8 +161,15 @@ jobs:
       # The 3.x line is the bridge of the template's rename: the same template packs under the old id as well, so a
       # solution whose tool still asks for SawKing.DotNetSolutionKit gets 3.x too; from 4.0 only the new id packs.
       # ADR-011: the same bytes reach nuget.org and this release, and the release carries the SHA-256 of each
-      # package, so dotskit can tell a poisoned package on one channel from the other. A rerun never replaces a
-      # package: a rebuild is not the bytes nuget.org took, and a fresh hash over them would accuse a clean release.
+      # package, so dotskit can tell a poisoned package on one channel from the other.
+      #
+      # A package enters this release from the channel that already holds it; only a version no channel holds is
+      # built. dotnet pack stamps the build into the file, so a rerun's build is a different file with a different
+      # hash - and a release carrying one set of bytes beside a nuget.org serving another is exactly the
+      # disagreement dotskit refuses to install. The order is nuget.org first: a version published there cannot be
+      # replaced, so its bytes are the ones every channel must carry. The release page is next, for a run that
+      # uploaded the asset and then failed before the push. A rehearsal (PUBLISH=false) always builds, since that
+      # the packages build is part of what it shows.
       - name: Pack and attach the template and the tool
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,12 +177,35 @@ jobs:
           PUBLISH: ${{ steps.what.outputs.publish }}
         run: |
           bash scripts/release-notes.sh "${TAG#v}" plain > "$RUNNER_TEMP/release-notes.txt"
-          dotnet pack DotsKit.Template.csproj --configuration Release -o package \
+          version="${TAG#v}"
+          lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+          # A published version's bytes, from nuget.org or from this release's own assets; 1 when neither holds it.
+          take_published() {
+            local id="$1" name="$1.$version.nupkg" flat
+            flat="$(lower "$id")"
+            if curl -fsSL -o "package/$name" \
+              "https://api.nuget.org/v3-flatcontainer/$flat/$version/$flat.$version.nupkg" 2>/dev/null; then
+              echo "$name comes from nuget.org: the version is published there, and those bytes stand"
+              return 0
+            fi
+            rm -f "package/$name"
+            if gh release download "$TAG" --pattern "$name" --dir package 2>/dev/null && [ -f "package/$name" ]; then
+              echo "$name comes from the release page: an earlier run uploaded it, and a rebuild would differ"
+              return 0
+            fi
+            return 1
+          }
+          # Only a publishing run takes a published package; a rehearsal builds what it shows.
+          published() { [ "$PUBLISH" = true ] && take_published "$1"; }
+
+          mkdir -p package
+          published SawKing.DotsKit.Template || dotnet pack DotsKit.Template.csproj --configuration Release -o package \
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
-          dotnet pack tool/DotsKit --configuration Release -o package \
+          published SawKing.DotsKit.Tool || dotnet pack tool/DotsKit --configuration Release -o package \
             -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt"
-          case "${TAG#v}" in
-            3.*) dotnet pack DotsKit.Template.csproj --configuration Release -o package \
+          case "$version" in
+            3.*) published SawKing.DotNetSolutionKit || dotnet pack DotsKit.Template.csproj --configuration Release -o package \
               -p:PackageId=SawKing.DotNetSolutionKit -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt" ;;
           esac
           ls package
