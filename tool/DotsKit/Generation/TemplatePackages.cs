@@ -8,10 +8,10 @@ namespace DotsKit.Generation;
 /// </summary>
 internal static class TemplatePackages
 {
-#if DEBUG
-    /// <summary>The environment variable naming the folder with the template's nupkg files.</summary>
+    /// <summary>The environment variable naming the folder with the template's nupkg files: read only by a Debug build, named in every one.</summary>
     public const string PackagesVariable = "DOTSKIT_TEMPLATE_PACKAGES";
 
+#if DEBUG
     /// <summary>The folder the variable names, or null when it names none.</summary>
     public static string? Folder => Environment.GetEnvironmentVariable(PackagesVariable) is { Length: > 0 } folder ? folder : null;
 
