@@ -1,6 +1,6 @@
 # ADR-008: No AI attribution in a commit — anywhere, ever
 
-**Status:** Accepted, 2026-11-07
+**Status:** Accepted, 2026-11-07; the boundary of 2026-12-08 is in "How the risk is held"
 
 **Author:** Vladimir Savkin, the creator of DotNetSolutionKit
 
@@ -33,6 +33,40 @@ the final text before every commit and push. A `commit-msg` hook in the reposito
 attribution markers — co-author lines, session links, the names of models and agents — and rejects the
 commit. The two hold what a person controls; the review gate above holds the one place they do not reach,
 a squash-merge through the web interface.
+
+### The history is broken too, and the same way: by an agent, through a button
+
+On 2026-12-08 the rule of a clean history was broken in a way this ADR did not name. Four pull requests
+(#281, #283, #284, #280) were merged through the web interface with the only method the repository
+allows — *Rebase and merge* — and twenty commits landed on `dev` recreated by the rebase: new SHA, no
+signature, and no CI run of their own. Every report of that day called the branch green, because the diff
+was the same and every check that ran had run on commits that no longer existed.
+
+The cause is structural, not a lapse of attention. `dev` is protected by a ruleset whose pull request rule
+must name at least one merge method; squash is off repository-wide, and `required_linear_history` refuses a
+merge commit. Rebase is what is left, and it is the one method that destroys the identity of the commits
+that were checked. A rule cannot forbid it, and a check on a pull request cannot see it — the loss happens
+when the button is pressed, after the checks have passed.
+
+### The boundary: trunk
+
+The line of truth moves to `trunk`. It is written only by `promote.yml`, as a fast-forward from `dev`, and
+a fast-forward moves the branch and leaves every commit as it was: its signature and the runs that passed on
+it stay with it. Nothing else writes to it, and no button reaches it.
+
+`dev` becomes the buffer. Work lands there first, and its history above `trunk` may be rewritten — that is
+what a buffer is for, and it is the price worth paying: a mistake there costs a branch, not the published
+line. A state is taken from `trunk` when a release is due and carried to `master` by `promote`, as a
+fast-forward, followed by the tag that fixes the release.
+
+What this asks of a person: nothing new. Merge a pull request into `dev` however the interface allows; when
+`dev` is to become the truth, `promote` moves `trunk` onto it, and the commits that arrive are the ones it
+had. What it forbids: nothing that used to be allowed on `dev`, because a rewritten `dev` is repaired by
+recreating it from `trunk`, and the commits above `trunk` carry no promise.
+
+The rewrite of 2026-11-07 below and this one are the same failure seen twice: a person's hand on a button
+in the web interface, where no hook runs. The first cost the messages; the second cost the signatures. The
+boundary is the answer to the second, as the hook is to the first.
 
 If attribution slips through into a shared branch anyway, it is not left standing: the branch is rewritten
 to remove it, and every commit above the rewritten one is rebased and loses its hash. What pointed at the
