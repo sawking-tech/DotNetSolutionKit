@@ -85,7 +85,7 @@ Generated solutions, regenerated from every release with their CI running:
 To install a given version of this line:
 
 ```bash
-dotnet new install SawKing.DotNetSolutionKit::2.9.2
+dotnet new install SawKing.DotNetSolutionKit::3.0.0
 ```
 
 A solution of any 2.x release moves to 3.0 by `dotskit upgrade` of the tool's 3.0; do not apply a newer
