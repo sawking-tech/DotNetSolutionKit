@@ -1,0 +1,109 @@
+name: Release beacon
+
+# Watches a release land and then says whether it landed honestly: every package on every channel, and the same
+# bytes everywhere - the file on nuget.org, the file in GitHub Packages, the file attached to the release, and the
+# SHA-256 the release states for it. It is a beacon, not a gate: the release is already out when this runs, and a red
+# run is the signal that a channel served something else.
+#
+# It listens on Promote, not on Release. A release is published by promote.yml calling release.yml as a reusable
+# workflow, and a called workflow makes no run of its own - its jobs are the caller run's. A run named Release exists
+# only when a tag v* is pushed by hand. samples-dispatch.yml carries the same reasoning and the evidence for it.
+#
+# A run that published nothing wakes nothing: a rehearsal on a throwaway branch, and a fast-forward of a target
+# already moved. Both are Promote runs whose log says so, so the job reads the log rather than trusting the run.
+
+on:
+  workflow_run:
+    workflows: [Promote]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to look at, v<version>
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  beacon:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - id: tag
+        env:
+          RUN: ${{ github.event.workflow_run.id }}
+          GIVEN: ${{ inputs.tag }}
+        run: |
+          if [ -n "$GIVEN" ]; then
+            echo "tag=$GIVEN" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The tag a release run made: release.yml prints it, and a run that published nothing prints none.
+          log=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --paginate \
+            --jq '.jobs[] | select(.name == "Publish") | .id' \
+            | while read -r job; do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
+          tag=$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' <<< "$log" | sort -u | tail -1)
+          [ -n "$tag" ] || { echo "no version tag in the Promote run $RUN: nothing was published"; exit 0; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # The beacons: one line per package per channel, then the verdict. A release is out by now, so the wait for
+      # nuget.org's index is the only slowness here - and a version that is not listed yet cannot be checked.
+      - if: steps.tag.outputs.tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          version="${TAG#v}"
+          wait_for_index() {
+            for _ in $(seq 1 30); do
+              curl -fsS "https://api.nuget.org/v3-flatcontainer/$1/index.json" \
+                | jq -e --arg v "$version" '.versions | index($v) != null' >/dev/null && return 0
+              sleep 60
+            done
+            return 1
+          }
+
+          gh release download "$TAG" -p '*.nupkg' -p '*.sha256' -D "$RUNNER_TEMP/release" --clobber \
+            || { echo "::error::$TAG carries no packages"; exit 1; }
+
+          failed=""
+          for file in "$RUNNER_TEMP"/release/*.sha256; do
+            name="$(basename "$file" .sha256)"
+            id="$(printf '%s' "$name" | sed 's/\.[0-9][0-9.]*-[^.]*\.nupkg$//;s/\.[0-9][0-9.]*\.nupkg$//')"
+            id_lower="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"
+            stated="$(cut -d' ' -f1 "$file")"
+
+            # The file the release itself carries.
+            attached="$(sha256sum "$RUNNER_TEMP/release/$name" 2>/dev/null | cut -d' ' -f1)"
+            [ -n "$attached" ] || { failed+="    $name: stated but not attached to $TAG"$'\n'; continue; }
+
+            # GitHub Packages.
+            served_gh="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
+              "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/$id_lower/$version.nupkg" \
+              | sha256sum | cut -d' ' -f1)" || served_gh="(not served)"
+
+            # nuget.org, once it is indexed.
+            wait_for_index "$id_lower" || { failed+="    $name: not on nuget.org after 30 minutes"$'\n'; continue; }
+            served_nuget="$(curl -fsS "https://api.nuget.org/v3-flatcontainer/$id_lower/$version/$id_lower.$version.nupkg" \
+              | sha256sum | cut -d' ' -f1)"
+
+            echo "$name"
+            echo "  stated       $stated"
+            echo "  release      $attached"
+            echo "  nuget.org    $served_nuget"
+            echo "  gh packages  $served_gh"
+
+            [ "$attached" = "$stated" ] || failed+="    $name: the release file hashes to $attached, its .sha256 states $stated"$'\n'
+            [ "$served_nuget" = "$stated" ] || failed+="    $name: nuget.org serves $served_nuget, the release states $stated"$'\n'
+            [ "$served_gh" = "$stated" ] || failed+="    $name: GitHub Packages serves $served_gh, the release states $stated"$'\n'
+          done
+
+          if [ -n "$failed" ]; then
+            echo "::error::$TAG is out with a channel that disagrees:"
+            printf '%s' "$failed"
+            exit 1
+          fi
+          echo "::notice::$TAG: every package is on all three channels, and all three carry the bytes the release states"
