@@ -214,3 +214,50 @@ jobs:
         run: |
           dotnet nuget push package/*.nupkg --api-key "$GH_TOKEN" \
             --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --skip-duplicate
+
+      # ADR-011, section 2: one hash per version, the same in every channel. The release carries the SHA-256 it
+      # attests, and this step asks each channel what it serves and compares: the .nupkg from GitHub Packages,
+      # the one from nuget.org, and the file this run packed. A channel that answers with other bytes is a
+      # channel somebody tampered with, and a release that ships beside it is worse than a failed one.
+      - name: The channels serve the same bytes the release attests
+        if: steps.what.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.what.outputs.tag }}
+        run: |
+          wait_for_index() {
+            local id_lower="$1" version="$2"
+            for _ in $(seq 1 30); do
+              curl -fsS "https://api.nuget.org/v3-flatcontainer/$id_lower/index.json" \
+                | jq -e --arg v "$version" '.versions | index($v) != null' >/dev/null && return 0
+              sleep 60
+            done
+            return 1
+          }
+
+          for file in package/*.sha256; do
+            name="$(basename "$file" .sha256)"
+            id="$(printf '%s' "$name" | sed 's/\.[0-9][0-9.]*-[^.]*\.nupkg$//;s/\.[0-9][0-9.]*\.nupkg$//')"
+            id_lower="$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')"
+            version="$(printf '%s' "$name" | sed "s/^$id\.//;s/\.nupkg$//")"
+            attested="$(cut -d' ' -f1 "$file")"
+
+            # GitHub Packages: download by hash from the feed, with the token this run already holds.
+            served_gh="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/octet-stream" \
+              "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/$id_lower/$version.nupkg" \
+              | sha256sum | cut -d' ' -f1)" \
+              || { echo "::error::$name: GitHub Packages did not serve the package"; exit 1; }
+
+            # nuget.org indexes a release for up to half an hour; a release that is not there yet is waited for,
+            # not passed over - the check is of what a person downloads, and a person downloads it indexed.
+            wait_for_index "$id_lower" "$version" \
+              || { echo "::error::$name is not on nuget.org after 30 minutes: the check cannot pass"; exit 1; }
+            served_nuget="$(curl -fsS "https://api.nuget.org/v3-flatcontainer/$id_lower/$version/$id_lower.$version.nupkg" \
+              | sha256sum | cut -d' ' -f1)"
+
+            echo "$name: release $attested, github $served_gh, nuget.org $served_nuget"
+            [ "$attested" = "$served_gh" ] || { echo "::error::$name: GitHub Packages serves $served_gh, the release attests $attested"; exit 1; }
+            [ "$attested" = "$served_nuget" ] || { echo "::error::$name: nuget.org serves $served_nuget, the release attests $attested"; exit 1; }
+          done
+          echo "every channel serves the bytes the release attests"
