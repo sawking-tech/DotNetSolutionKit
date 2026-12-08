@@ -2,137 +2,89 @@
 
 [![NuGet](https://img.shields.io/nuget/v/SawKing.DotsKit.Template?label=nuget&color=1f9d4c)](https://www.nuget.org/packages/SawKing.DotsKit.Template)
 
-Made by Vladimir Savkin at [sawking.tech](https://sawking.tech/).
+**A lifecycle system for .NET solutions - from initial scaffold to continuous evolution.**
 
-Site: [dotskit.sawking.tech](https://dotskit.sawking.tech/). Documentation, in English and Russian:
-[dotskit.sawking.tech/docs.html](https://dotskit.sawking.tech/docs.html).
-
-**DotNetSolutionKit (dotskit)** generates a .NET solution to a team's needs - the frame for DDD and Clean Architecture, CI, deployment and tests, with modules and integrations with infrastructure services turned on by flags. It carries no business logic of its own: a monolith, one web service or a high-load set of microservices is written on top, as strictly as the team chooses. `dotskit` adds services to the solution and flags to its services. The generated solution is an ordinary .NET solution the team owns.
-
-`dotskit upgrade` brings the template's later changes into a generated solution under the team's control:
-a three-way merge with the team's code, where what does not merge is a conflict for the team to resolve;
-the IDE shows the team's lines, the template's and the base, and taking both changes is one click. A file the
-team wants kept out of an upgrade is named in `.dotskitignore` - at the solution's root or in any folder below
-it, the rule acting on that folder's subtree - with `@2.9`, `@2` or `@major` to pin it
-([tool](docs/getting-started/tool.md#what-an-upgrade-leaves-alone-dotskitignore)).
-
-The solution needs nothing of the template at run time: no runtime of ours, no package it has to reference, no
-service to call home. The tool is useful, not required -
-the template works through `dotnet new` alone, and a solution that stops upgrading keeps building and shipping.
-The same goes for the architecture: DDD and Clean Architecture are what the layout is ready for, not rules it
-enforces. The files of a capability the team did not choose are not generated, and a flag can be added to a
-service whenever the team wants one.
-
-What it gives a solution in full - the principles, the economics, the cost:
-[what the template gives](docs/getting-started/what-it-gives.md).
-
-On timing: 3.0 ships later than the [roadmap](docs/roadmap.md) planned, and it is a transitional
-release. Its work is the restructuring of the template and its capabilities; the solution it generates
-stays on .NET 8, whose support Microsoft ends on November 10, 2026 - the era has passed. The era of
-.NET continues: .NET 10 goes on, .NET 11 has just begun, and that is a fine thing. The next major,
-4.0, moves the template and a generated solution to .NET 10, the long-term line.
-
-## Install and generate
-
-The recommended way is the tool [dotskit](docs/getting-started/tool.md): it generates a solution, adds
-services and flags to it, and upgrades it to a newer version of the template, keeping the team's changes by
-a three-way merge. A solution it generates carries its manifest, so `dotskit upgrade` works from the first
-commit.
+`DotNetSolutionKit` generates a .NET solution to a team's needs: the frame for DDD and Clean Architecture, CI,
+deployment and tests, with infrastructure turned on by flags. **Start with the `dotskit` CLI**
+([SawKing.DotsKit.Tool](https://www.nuget.org/packages/SawKing.DotsKit.Tool)) - it manages the solution
+throughout its life: it adds services, wires capabilities into existing ones, and merges template updates into your
+repository through a 3-way git merge while keeping your team's code. The output is an ordinary .NET solution you
+own, with no runtime dependency on the template.
 
 ```bash
 dotnet tool install -g SawKing.DotsKit.Tool
-
-dotskit new -N MyCompany -P MyProduct -S Orders   # in an empty folder: the solution and its first service
-dotskit new -S Billing --storage true             # in the solution: one more service
-dotskit new -S Orders --mongodb true              # in the solution: a flag for a service it has
-dotskit init                                      # in a solution made without dotskit: describe it in its manifest
-dotskit upgrade                                   # in the solution: bring it to the tool's version of the template
-dotskit upgrade --to 2.3.0                        # in the solution: to an earlier release, a step at a time
 ```
 
-A service added by `dotskit new` uses the solution's Infisical or Vault configuration without repeating its
-flag. Capabilities of one service, such as `--storage`, stay specific to that service. A newly added flag brings
-the dependency versions its code needs.
+## Example: a marketplace of three services and a gateway
 
-A solution of an earlier 2.x version is brought to the current one by `dotskit upgrade`: git keeps the team's
-changes where they merge with the template's, and the rest are conflicts to resolve. A solution of v1 is brought
-to 2.0.0 by hand first ([upgrading](docs/getting-started/upgrading.md)).
+```bash
+# 1. Solution + Identity (Infisical, tenant hierarchy rules, feature flags, audit, CI)
+dotskit new -N Shop -P Market -S Identity --infisical true --hierarchy-rules true --feature-flags true --audit true --messaging rabbitmq:outbox --github-cicd true
 
-<details>
-<summary>The template alone, by <code>dotnet new</code></summary>
+# git lets dotskit merge the template's later changes into yours
+git init && git add -A && git commit -m "Initial scaffold"
+
+# 2. Catalog (S3 object storage + MongoDB beside PostgreSQL)
+dotskit new -S Catalog --storage true --mongodb true --messaging rabbitmq:outbox --yes
+git add -A && git commit -m "Catalog"
+
+# 3. Orders (transactional outbox + audit)
+dotskit new -S Orders --messaging rabbitmq:outbox --audit true --yes
+git add -A && git commit -m "Orders"
+
+# 4. YARP API gateway in place of a service
+dotskit new -S Gateway --api-gateway true --yes
+git add -A && git commit -m "Gateway"
+
+# 5. A capability for a service that already exists, any time
+dotskit new -S Orders --mongodb true
+
+# 6. Template updates, keeping your team's code
+dotskit upgrade
+```
+
+Every command shows the files it will change and why, and asks before writing; `--yes` writes without asking. An
+upgrade goes a part a run and merges by git, so where the team and the template changed the same file, the conflict
+opens in the usual IDE windows with both sides kept. What the solution was made from is kept in
+`.dotskit/manifest.json` - commit it with the solution.
+
+## The template alone
+
+The template works without the tool; `dotskit init` describes a solution the template made alone, and from then on
+`dotskit upgrade` keeps it current like any other.
 
 ```bash
 dotnet new install SawKing.DotsKit.Template
-
-# the shared Common projects, the solution file and the first service
-dotnet new DotNetSolutionKit -N MyCompany -P MyProduct -S Orders --solution
-
-# every further service; dotskit is the template's second short name
-dotnet new dotskit -N MyCompany -P MyProduct -S Billing
+dotnet new dotskit -N Shop -P Market -S Orders --solution
 ```
 
-Since 2.9 a solution generated this way carries its manifest: `dotskit upgrade` and `dotskit new` work from
-the first run. `dotskit init` adds a service generated into the solution this way, and writes the manifest
-itself only for a solution made before 2.9.
-To try the template from a clone: `dotnet new install /path/to/DotNetSolutionKit/template`.
+## Where the rest is
 
-</details>
+- parameters, commands and options: [reference](docs/getting-started/reference.md)
+- generating a solution, dotted names, running locally: [template](docs/getting-started/template.md)
+- the tool and the course of an upgrade: [tool](docs/getting-started/tool.md), [upgrading](docs/getting-started/upgrading.md)
+- the architecture, each feature and the decisions behind them: [docs](docs/README.md)
+- what the template gives a solution, and what it costs: [what it gives](docs/getting-started/what-it-gives.md)
+- where it goes next: [roadmap](docs/roadmap.md) - version 4 moves to .NET 10
+- generated solutions, rebuilt from every release with their CI running:
+  [DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples), and the
+  [samples page](https://dotskit.sawking.tech/samples.html) that shows their files and their CI runs
 
 The packages are [SawKing.DotsKit.Tool](https://www.nuget.org/packages/SawKing.DotsKit.Tool) and
-[SawKing.DotsKit.Template](https://www.nuget.org/packages/SawKing.DotsKit.Template) on nuget.org; every
-[release](https://github.com/sawking-tech/DotNetSolutionKit/releases) also carries them as `.nupkg` files.
+[SawKing.DotsKit.Template](https://www.nuget.org/packages/SawKing.DotsKit.Template); every
+[release](https://github.com/sawking-tech/DotNetSolutionKit/releases) also carries them as `.nupkg` files with
+their SHA-256.
 
-What the generated solutions look like:
-[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples), a branch each for a
-single service, a gateway with services and the full kit, regenerated from every release with their CI
-running, and `full-dev`, generated from `dev`, where the next release is built. The [samples page](https://dotskit.sawking.tech/samples.html)
-shows their files and how their CI ran.
+The documentation, in English and Russian, with a menu and rendered diagrams:
+[dotskit.sawking.tech/docs.html](https://dotskit.sawking.tech/docs.html).
 
-| Parameter | Default | What it does |
-|---|---|---|
-| `-N`, `--namespace-root` | `MyCompany` | Organization name, the root namespace. May be dotted. |
-| `-P`, `--product-name` | `Product` | Product name. May be dotted. |
-| `-S`, `--service` | `Service` | Service name. May be dotted. |
-| `--solution` | `false` | Generates the solution: `Common`, `All.sln` and the root files, with the first service. Without it, only the service folder, into a solution already there. |
-| `--database` | `postgres` | [Database](docs/architecture/persistence.md#sql-server): `postgres` or `mssql` (SQL Server). |
-| `-H`, `--hangfire` | `true` | [Background jobs](docs/features/background-jobs.md) on Hangfire. |
-| `--messaging` | `none` | [Message bus](docs/features/messaging.md): `rabbitmq:outbox` or `rabbitmq:direct`. |
-| `-I`, `--infisical` | `false` | [Secrets and settings from Infisical](docs/features/secrets.md). |
-| `--vault` | `false` | [Secrets and settings from HashiCorp Vault](docs/features/secrets.md#hashicorp-vault). |
-| `--diff-api` | `false` | [API contract diff](docs/features/api-diff.md) on pull requests. |
-| `--github-cicd` | `false` | [CI on GitHub Actions](docs/features/ci.md): build, tests on real servers, coverage on demand, secret scan. |
-| `-FF`, `--feature-flags` | `false` | [Feature flags](docs/features/feature-flags.md). |
-| `--hierarchy-rules` | `false` | [Access rules over a tenant tree](docs/features/hierarchy-rules.md). |
-| `--storage` | `false` | [Object storage](docs/features/object-storage.md), S3-compatible. |
-| `-CH`, `--clickhouse` | `false` | [ClickHouse](docs/features/clickhouse.md): connections, schema check, readiness. |
-| `--mongodb` | `false` | [MongoDB](docs/features/mongodb.md) beside the main database: the client, the service's database, readiness. |
-| `--notify` | none | Channels of [notifications](docs/features/notifications.md): `email` - through SMTP or Graph API, with a sandbox outside Production; with `--messaging` other services ask for it by a bus command. |
-| `--test-framework` | `nunit` | Test framework of the service's tests: `nunit` or `xunit` (v3). |
-| `--audit` | `false` | [Audit journal](docs/features/audit.md) of entity changes, through the outbox; with `--messaging rabbitmq:outbox`. |
-| `--api-gateway` | `false` | An [API gateway](docs/features/api-gateway.md) on YARP in place of a service, into a solution already there (without `--solution`). |
-| `--deploy` | `compose` | [Deployment files](docs/operations/deployment.md): `compose`, `k8s` or `none`. |
-| `--agent` | `claude` | [Rules and skills for an AI agent](docs/getting-started/agents.md): `claude`, `opencode` or `none`. |
-| `--http-port` | free port | Port in `launchSettings.json` and on the host under compose. |
+## Star the repositories - stars directly support the project and help other .NET teams discover it
 
-Details, dotted names and running locally:
-[generating a solution](docs/getting-started/template.md).
-
-## Documentation
-
-Everything else is in [docs](docs/README.md): the architecture, each feature, operations, the decisions
-behind the parts that depart from common practice, and the
-[roadmap](docs/roadmap.md) — version 4 on .NET 10 is next there. The
-[site](https://dotskit.sawking.tech/docs.html) shows the same documents with a menu and rendered diagrams, in
-English and Russian.
-
-What each version brings: [version.json](version.json) and the
-[releases](https://github.com/sawking-tech/DotNetSolutionKit/releases). How versions are made:
-[contributing](CONTRIBUTING.md).
-
-If the template saves you time, support it with a star: it helps others find it.
+- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the template and the `dotskit` CLI
+- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, their CI checked on every change
 
 ## License
 
 [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+MIT. By Vladimir Savkin at [sawking.tech](https://sawking.tech/).
