@@ -48,6 +48,15 @@ mapfile -t commits < <(git rev-list --reverse "origin/$target..origin/$source")
 
 echo "$source brings ${#commits[@]} commit(s) into $target"
 
+# The head of the move keeps its signature: a rebase recreates every commit, and a recreated commit is one no run of
+# the checks ever saw. A rebase merge by the button is the one way a commit arrives this way, and it is the loss this
+# asks about - not who signed it, but that the commit is the one that was checked at all.
+head=${commits[${#commits[@]}-1]}
+head_signature=$(git log -1 --format='%G?' "$head")
+[ "$head_signature" != "N" ] \
+    || fail "${head:0:7} carries no signature, so it is not the commit the checks ran on: a rebase recreates a commit and leaves the runs of CI on the old one. Merge by fast-forward, through this workflow."
+echo "the head of the move, ${head:0:7}, keeps its signature"
+
 # The checks the protection names, read before any judgement: without them "green" cannot be told from
 # "half the checks never ran". The branch-rules endpoint answers for both kinds of protection - a classic
 # rule and a ruleset - with the rules that apply to the branch. The classic protection endpoint answers

@@ -431,30 +431,6 @@ jobs:
       - run: python3 scripts/test_check_editorconfig.py
       - run: python3 scripts/check-editorconfig.py
 
-  # A commit that reached dev lost its signature, or kept it (CLAUDE.md: a pull request reaches dev by
-  # fast-forward, never by rebase). A rebase recreates every commit, so its signature and the checks that ran on
-  # it go with the old SHA while the diff stays the same - and nothing that looks at a pull request can see it,
-  # because the loss happens when the button is pressed. A rule cannot refuse the button either: a pull request
-  # rule must name a merge method, squash is off, and linear history refuses a merge commit. So this runs on the
-  # push that lands the commits, and its red is the signal.
-  signatures:
-    name: Signatures kept
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Every commit the push landed keeps its signature
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          base="$BEFORE"
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
-            base="$(git rev-list --max-parents=0 HEAD)"
-          fi
-          bash scripts/check-signatures.sh "${{ github.ref_name }}" "$base"
-
   # Names that must not appear in the template. The list is a repository secret, LEAK_PATTERN (an extended
   # regular expression), so the check does not publish the names it guards. Without the secret, as in a
   # fork, the check is skipped.

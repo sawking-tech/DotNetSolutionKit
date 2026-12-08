@@ -1,0 +1,42 @@
+name: Signatures
+
+# Watches a branch that commits land on and says whether they kept their signature (CLAUDE.md: a pull request
+# reaches dev by fast-forward, never by rebase). A rebase recreates every commit, so its signature and the checks
+# that ran on it go with the old SHA while the diff stays the same - and nothing that looks at a pull request sees
+# it, because the loss happens when the button is pressed. A pull request rule cannot refuse the button either:
+# it must name a merge method, squash is off repository-wide, and required_linear_history refuses a merge commit.
+#
+# It is a workflow of its own rather than a job of template.yml: that file runs on a pull request, and a job whose
+# condition is a push would sit in every pull request as "skipped", which reads like a check that exists. This one
+# runs where the commits land, and nowhere else.
+
+on:
+  push:
+    branches: [dev, master]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: The commit the branch was at before the push; the commits after it are the ones checked
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  signatures:
+    name: Signatures kept
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Every commit this push landed keeps its signature
+        env:
+          BEFORE: ${{ inputs.before || github.event.before }}
+        run: |
+          base="$BEFORE"
+          # A first push to a branch has no "before": every commit of the branch is the push's own.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            base="$(git rev-list --max-parents=0 HEAD)"
+          fi
+          bash scripts/check-signatures.sh "${GITHUB_REF_NAME}" "$base"
