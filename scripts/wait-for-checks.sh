@@ -96,10 +96,15 @@ verdict() {
         esac
     done <<< "$required"
 
-    # A check the protection does not name: a red one blocks like a required red.
+    # A check the protection does not name: a red one blocks like a required red. The jobs of this workflow
+    # itself are not checks of the code: a cancelled or failed promote run leaves them on the commit, and the
+    # next promote must not read its own debris as a red check.
     while IFS=$'\t' read -r name status conclusion; do
         [ -n "$name" ] || continue
         grep -qxF "$name" <<< "$required" && continue
+        case "$name" in
+            "Check and fast-forward"|"Site"|"Publish") continue ;;
+        esac
         if [ "$status" = "completed" ] && [ "$conclusion" != "success" ] && [ "$conclusion" != "skipped" ] && [ "$conclusion" != "neutral" ]; then
             red+="    $name: $conclusion (not required)"$'\n'
         elif [ "$status" != "completed" ]; then
