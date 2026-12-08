@@ -1,6 +1,6 @@
 ---
 name: release
-description: Выпуск версии шаблона DotNetSolutionKit - проверка условий, чеклист текстов и метаданных, PR dev -> master в конце спринта, тег, публикация, проверка по существу nuget.org, GitHub-релиза, GitHub Packages, сайта и Samples. Применять только когда Володя говорит выпустить, зарелизить или выложить в NuGet; мерж в master = релиз.
+description: Выпуск версии шаблона DotNetSolutionKit - проверка условий, чеклист текстов и метаданных, перемотка master := trunk через promote в конце спринта, тег, публикация, проверка по существу nuget.org, GitHub-релиза, GitHub Packages, сайта и Samples. Применять только когда Володя говорит выпустить, зарелизить или выложить в NuGet; перемотка master в trunk = релиз.
 ---
 
 # Релиз шаблона
@@ -12,26 +12,26 @@ description: Выпуск версии шаблона DotNetSolutionKit - про
 метаданные версии не меняются - ошибку текста исправляет только следующая версия. Поэтому все проверки ниже -
 ДО тега.
 
-Схема версий (Володя 05.10, trunk-based, `dev` - trunk, `master` - последний выпуск):
+Схема версий (Володя 05.10; с 08.12 `trunk` - линия истины, `dev` - буфер, `master` - последний выпуск):
 
 | Где | Версия | Заметки |
 |---|---|---|
 | `master` | последний выпуск | запись версии |
-| `dev` | следующий минор с меткой, `X.Y.0-rc` | одна запись `-rc`, каждое видимое изменение дописывает в неё пункт |
-| выпуск | снять метку в `dev` (`X.Y.0-rc` -> `X.Y.0`), перемотка `master` | запись переименовывается, сводить нечего |
+| `trunk` | следующий минор с меткой, `X.Y.0-rc` | одна запись `-rc`, каждое видимое изменение дописывает в неё пункт |
+| выпуск | снять метку в `trunk`, перемотка `master := trunk` | запись переименовывается, сводить нечего |
 | ломающее изменение | `X.0.0-rc` | путь в upgrading |
-| хотфикс, `dev` можно выпускать | фикс в `dev`, выпуск `dev` | в запись `dev` |
-| хотфикс, `dev` выпускать нельзя | фикс в `master`, патч, выпуск, затем `master` -> `dev` (reconcile) | своя запись патча |
+| хотфикс, линию можно выпускать | фикс в `dev`, ff в `trunk`, выпуск | в запись линии |
+| хотфикс, линию выпускать нельзя | фикс в `master`, патч, выпуск, затем `master` -> `trunk` (reconcile) | своя запись патча |
 
 Минор при выпуске растёт ровно на один; патч - только хотфикс. Версии с меткой нигде не публикуются.
 
 ## 0. Условия выпуска - каждое проверено делом, иначе не начинать
 
-- [ ] **template.yml зелёный на tip `dev`.** Проверка: `gh run list --branch dev --limit 1 --json workflowName,conclusion --jq '.[] | select(.workflowName=="Template")'`.
-- [ ] **full-dev пересобран из tip `dev`, его CI зелёный.** Проверка: `git show origin/full-dev:template-version` == `git rev-parse origin/dev`; `gh run list -R sawking-tech/DotNetSolutionKit.Samples --branch full-dev --limit 3` все success. Если нет: `gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full -f force=true` и дождаться.
+- [ ] **template.yml зелёный на tip `trunk`.** Проверка: `gh run list --branch trunk --limit 1 --json workflowName,conclusion --jq '.[] | select(.workflowName=="Template")'`.
+- [ ] **full-dev пересобран из tip `trunk`, его CI зелёный.** Проверка: `git show origin/full-dev:template-version` == `git rev-parse origin/trunk`; `gh run list -R sawking-tech/DotNetSolutionKit.Samples --branch full-dev --limit 3` все success. Если нет: `gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full -f force=true` и дождаться.
 - [ ] **Скилл шаблона в решении под выпуск**: `template/.claude/skills/scaffold-service/SKILL.md` сверен с этой версией (флаги, команды `dotskit`, шаги). Это единственное место в сгенерированном решении, которое знает про шаблон.
-- [ ] **Пачка закончена**: пункты плана этого выпуска закрыты, в `dev` нет начатого и недоделанного.
-- [ ] **Флаги под версию**: `git diff v<прошлая>..dev -- template/.template.config/template.json` - если появились новые флаги, у каждой ветки Samples, которой они нужны, запись `generate` в `.samples/variants.json` на ветке `full` с `since` не выше выпуска. Без записи ветка пересоберётся из новой версии со старыми флагами.
+- [ ] **Пачка закончена**: пункты плана этого выпуска закрыты, в `trunk` нет начатого и недоделанного.
+- [ ] **Флаги под версию**: `git diff v<прошлая>..trunk -- template/.template.config/template.json` - если появились новые флаги, у каждой ветки Samples, которой они нужны, запись `generate` в `.samples/variants.json` на ветке `full` с `since` не выше выпуска. Без записи ветка пересоберётся из новой версии со старыми флагами.
 - [ ] **Чеклист раздела 1 проткнут целиком** - он и есть PR выпуска, и PR принимается только при всех [x].
 
 ## 1. Чеклист текстов и метаданных - проткнуть ДО мержа, каждый пункт командой
@@ -40,7 +40,7 @@ PR выпуска не принимать, пока не все пункты о�
 
 - [ ] **version.json**: `"version"` без `-rc`; запись `releaseNotes` с этой версией есть; `headline` и `highlights` на английском; `ru` с тем же числом пунктов.
       Проверка: `jq -r .version version.json` и `jq '.releaseNotes["X.Y.0"] | {en: (.highlights|length), ru: (.ru.highlights|length)}' version.json`.
-- [ ] **Заметки - по разделу «Заметки к выпуску» ниже.** Сверить с `git log v<прошлая>..dev`: всё, ради чего меняется номер, есть; остальное не перечисляется. Текст через text-edit, показать Володе до коммита.
+- [ ] **Заметки - по разделу «Заметки к выпуску» ниже.** Сверить с `git log v<прошлая>..trunk`: всё, ради чего меняется номер, есть; остальное не перечисляется. Текст через text-edit, показать Володе до коммита.
 - [ ] **nuget/README.md**: пример установки конкретной версии называет выпуск: `grep "::X.Y.Z" nuget/README.md` находит строку. (2.9.0 вышла со строкой `::2.8.0` - строка не поднималась начиная с 2.8; с 2.9 это пункт чеклиста.)
 - [ ] **tool/README.md**: секция Stay current (роадмап, звезда обоих репо), кросс-ссылка на пакет шаблона. Проверка: `grep -c "Stay current\|star" tool/README.md`.
 - [ ] **README.md**: прямая ссылка на `docs/roadmap.md`, призыв поставить звезду. Проверка: `grep -c "roadmap.md" README.md`.
@@ -59,9 +59,12 @@ PR выпуска не принимать, пока не все пункты о�
 ## 2. Мерж и тег
 
 - PR выпуска зелёный (все проверки `template.yml`), мерж squash или rebase, история линейная.
-- Перемотка `master` := tip `dev`: `git push --force origin $(git rev-parse origin/dev):refs/heads/master` (защита master на время вырубает Володя; геометрический ff часто невозможен - master разошёлся).
-- Тег сразу после перемотки: `git push origin <sha-tip-dev>:refs/tags/vX.Y.0`. Пуш тега - триггер release.yml и больше ничем не ставится; ruleset `release-tags-are-immutable` запрещает двигать существующие теги `v*`.
-- `dev` должен уже нести метку снятой версии; после выпуска - коммит в `dev`: следующий `-rc` и пустая запись под него.
+- Перемотка `master := tip trunk` через promote, fast-forward'ом, по слову Володи:
+  `gh workflow run promote.yml -f source=trunk -f target=master`. Прямой push не пройдёт: на master стоит
+  `required_signatures` и обязательные проверки, у пуша их нет.
+- Тег сразу после перемотки: `git push origin <sha-tip-trunk>:refs/tags/vX.Y.0`. Пуш тега - триггер release.yml и больше ничем не ставится; ruleset `release-tags-are-immutable` запрещает двигать существующие теги `v*`.
+- `trunk` должен уже нести метку снятой версии; после выпуска - коммит в `dev` и ff в `trunk`: следующий `-rc`
+  и пустая запись под него.
 - Линии: `master` - текущая мажорная; `2.x` после перехода на .NET 10 - .NET 8 до 10.11.2026. Патч .NET 8 - PR в `2.x`, тег с неё.
 - Утверждение в заметках о поведении (обновление, совместимость) проверить делом до коммита: заметка про обновление 2.6.1 -> 2.6.2 оказалась неверной для установки из файла и была исправлена только после проверки в отдельном каталоге шаблонов (`--debug:custom-hive`).
 
