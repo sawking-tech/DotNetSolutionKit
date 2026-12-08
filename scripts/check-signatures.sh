@@ -26,11 +26,12 @@ commits=$(git rev-list "$base..origin/$branch" 2>/dev/null || git rev-list "$bas
 unsigned=""
 while read -r sha; do
     [ -n "$sha" ] || continue
-    status=$(git log -1 --format='%G?' "$sha")
-    case "$status" in
-        N) unsigned+="    ${sha:0:7} $(git log -1 --format='%s' "$sha")"$'\n' ;;
-        *) ;;
-    esac
+    # The question is whether the commit carries a signature, read from the object itself. `%G?` answers a different
+    # one - whether this machine can verify it - and a CI runner has no keyring and no allowed signers file, so an ssh
+    # signature there reports as none at all, and git writes "gpg.ssh.allowedSignersFile needs to be configured".
+    if ! git cat-file commit "$sha" | grep -qi '^gpgsig'; then
+        unsigned+="    ${sha:0:7} $(git log -1 --format='%s' "$sha")"$'\n'
+    fi
 done <<< "$commits"
 
 if [ -n "$unsigned" ]; then
