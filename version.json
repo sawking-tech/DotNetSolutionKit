@@ -300,10 +300,10 @@
       }
     },
     "3.0.1": {
-      "headline": "",
+      "headline": "The patch line after 3.0.0: the release rerun keeps the bytes of the channel, and the samples page draws from its index.",
       "highlights": [],
       "ru": {
-        "headline": "",
+        "headline": "Патч-линия после 3.0.0: повторный прогон релиза хранит байты канала, а страница samples рисуется из своего индекса.",
         "highlights": []
       }
     }
