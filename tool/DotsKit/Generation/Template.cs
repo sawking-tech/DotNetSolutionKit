@@ -52,7 +52,7 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     /// <summary>One dotnet new at a time in this hive.</summary>
     private readonly SemaphoreSlim _generating = new(1, 1);
     /// <summary>The one install of this hive: the base and the next tree of one version may ask for it at once.</summary>
-    private readonly object _installing = new();
+    private readonly Lock _installing = new();
     private Task? _install;
 
     public async Task GenerateAsync(TemplateArgs args, string version, string root, CancellationToken ct)

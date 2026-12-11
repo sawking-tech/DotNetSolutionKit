@@ -6,7 +6,7 @@
          dotskit X.Y.Z generates with the template X.Y.Z. Packed by release.yml beside the template's package. -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <RootNamespace>DotsKit</RootNamespace>

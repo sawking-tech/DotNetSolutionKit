@@ -14,8 +14,8 @@
         <PackageId>SawKing.DotsKit.Template</PackageId>
         <Title>DotNet Solution Kit</Title>
         <Authors>Vladimir Savkin</Authors>
-        <Description>A dotnet new template for a fast start on .NET 8: scaffold a solution of any shape, from a monolith with domain events and DDD primitives to microservices on PostgreSQL or SQL Server with CI, deployment and tests - everything by flag. Secrets from Infisical or HashiCorp Vault, RabbitMQ with a transactional outbox, Hangfire jobs, ClickHouse, MongoDB, email, object storage and a YARP gateway come by flag too. Its tool dotskit (SawKing.DotsKit.Tool) adds services and flags to a solution and upgrades it to a new version, keeping the team's code.</Description>
-        <PackageTags>dotnet-new;templates;dotskit;template;microservices;solution;clean-architecture;ddd;net8;aspnetcore;postgresql;sqlserver;efcore;vault;infisical;rabbitmq;masstransit;outbox;hangfire;clickhouse;mongodb;email;smtp;yarp</PackageTags>
+        <Description>A dotnet new template for a fast start on .NET 10: scaffold a solution of any shape, from a monolith with domain events and DDD primitives to microservices on PostgreSQL or SQL Server with CI, deployment and tests - everything by flag. Secrets from Infisical or HashiCorp Vault, RabbitMQ with a transactional outbox, Hangfire jobs, ClickHouse, MongoDB, email, object storage and a YARP gateway come by flag too. Its tool dotskit (SawKing.DotsKit.Tool) adds services and flags to a solution and upgrades it to a new version, keeping the team's code.</Description>
+        <PackageTags>dotnet-new;templates;dotskit;template;microservices;solution;clean-architecture;ddd;net10;aspnetcore;postgresql;sqlserver;efcore;vault;infisical;rabbitmq;masstransit;outbox;hangfire;clickhouse;mongodb;email;smtp;yarp</PackageTags>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://dotskit.sawking.tech/</PackageProjectUrl>
         <RepositoryUrl>https://github.com/sawking-tech/DotNetSolutionKit</RepositoryUrl>
@@ -34,7 +34,7 @@
         <PackageReleaseNotes Condition="'$(ReleaseNotesFile)' == ''">What this version brings: https://github.com/sawking-tech/DotNetSolutionKit/releases/tag/v$(Version)</PackageReleaseNotes>
         <Copyright>Copyright (c) 2025 Vladimir Savkin</Copyright>
 
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <IncludeContentInPack>true</IncludeContentInPack>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <ContentTargetFolders>content</ContentTargetFolders>
