@@ -88,7 +88,7 @@ field by that name is there decides nothing, so a comment whose field is gone is
 - A field and its note change in one place, and a search for the key finds the note.
 - The file stays valid JSON, and no editor marks it.
 - Metadata lies in the file as ordinary keys: copying or rewriting the file keeps it.
-- A machine checks the convention: `scripts/check-json-metadata.py`, run by `template.yml` in every
+- A machine checks the convention: `scripts/check-json-metadata.cs`, run by `template.yml` in every
   combination, fails a field left empty on purpose with no `_comment_`, and a `_comment_` whose field is gone.
 - The vocabulary grows by new kinds, with no new rules.
 

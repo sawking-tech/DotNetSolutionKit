@@ -113,8 +113,8 @@ Run repository checks:
 
 ```bash
 scripts/check-style.py            # file bytes vs .editorconfig; --fix repairs line ends/BOM/trailing spaces
-scripts/check-json-metadata.py <solution>   # JSON _comment_ keys (ADR-006)
-scripts/check-doc-anchors.py      # docs anchors
+dotnet run --file scripts/check-json-metadata.cs -- <solution>   # JSON _comment_ keys (ADR-006)
+dotnet run --file scripts/check-doc-anchors.cs      # docs anchors
 scripts/check-agent-files.sh      # rules and skills of a generated solution
 scripts/check-service-layers.sh <solution> <service>   # add a use case to a copy, build and test it
 python -m pytest scripts/test_check_style.py

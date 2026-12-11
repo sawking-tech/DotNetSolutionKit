@@ -113,7 +113,7 @@ reads as if it described all.
 ### JSON
 
 The metadata keys of a JSON file, `_comment_<Key>` and `_note`: [ADR-006](../adr/006-json-metadata-key-convention.md).
-`scripts/check-json-metadata.py` checks them on a generated solution.
+`scripts/check-json-metadata.cs` checks them on a generated solution.
 
 ### The template's sources
 
@@ -130,7 +130,7 @@ the spacing, the braces around a body - and IDE0011's braces come with it.
 ## The style in a solution, and in an upgrade
 
 The file a solution may hold and the file the template's upgrade reads are one set of rules in two shapes, and
-`scripts/check-editorconfig.py` holds them to each other: a rule at `warning` in this repository's `.editorconfig` is
+`scripts/check-editorconfig.cs` holds them to each other: a rule at `warning` in this repository's `.editorconfig` is
 the same rule at `suggestion` in `template/.editorconfig.template`.
 
 - **`--code-style`** writes the second into a solution's root. It is the team's from then on; a rule raised to

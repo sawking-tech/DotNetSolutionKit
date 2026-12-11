@@ -154,7 +154,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # The packages go on the release in any case, so a version can be installed from a file: the template and
       # its tool, dotskit, of the same version. A rehearsal packs them too: that they build is part of what it shows.

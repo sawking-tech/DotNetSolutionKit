@@ -127,7 +127,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: needs.scope.outputs.code == 'true'
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - uses: actions/cache@v6
         if: needs.scope.outputs.code == 'true'
@@ -161,7 +163,7 @@ jobs:
       - name: JSON metadata keys
         if: needs.scope.outputs.code == 'true'
         working-directory: ${{ runner.temp }}/solution
-        run: python3 "$GITHUB_WORKSPACE/scripts/check-json-metadata.py" .
+        run: dotnet run --file "$GITHUB_WORKSPACE/scripts/check-json-metadata.cs" -- .
 
       # The files that carry the template's authorship carry it, and the solution says it comes from the sources.
       - name: Authorship and version
@@ -280,7 +282,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: needs.scope.outputs.code == 'true'
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: Pack, install, generate, build
         if: needs.scope.outputs.code == 'true'
         run: |
@@ -343,7 +347,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: needs.scope.outputs.code == 'true'
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: A solution, a dotted service and a gateway into it
         if: needs.scope.outputs.code == 'true'
         shell: pwsh
@@ -380,7 +386,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         if: needs.scope.outputs.code == 'true'
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
       - name: Git for the scenarios
         if: needs.scope.outputs.code == 'true'
         shell: bash
@@ -407,7 +415,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: python3 scripts/check-doc-anchors.py
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet run --file scripts/check-doc-anchors.cs
 
   # Every file whose merge reaches beyond its own path is registered, and every entry names a file the template ships
   # (docs/adr/010). A file shipped unregistered merges as an ordinary one, and --force may take it whole.
@@ -426,10 +437,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
       - run: python3 scripts/test_check_style.py
       - run: python3 scripts/check-style.py
-      - run: python3 scripts/test_check_editorconfig.py
-      - run: python3 scripts/check-editorconfig.py
+      - run: dotnet run --file scripts/check-editorconfig.cs -- --test
+      - run: dotnet run --file scripts/check-editorconfig.cs
 
   # Names that must not appear in the template. The list is a repository secret, LEAK_PATTERN (an extended
   # regular expression), so the check does not publish the names it guards. Without the secret, as in a
