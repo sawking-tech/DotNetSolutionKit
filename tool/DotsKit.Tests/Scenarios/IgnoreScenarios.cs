@@ -83,9 +83,10 @@ internal sealed class IgnoreScenarios
         // spent, and the review writes each back - the pin of the major on the line the solution has moved to.
         var (solution, upgraded) = await UpgradedWithAsync($"CLAUDE.md@2.9\nREADME.md@major\n");
 
+        var major = typeof(Generation.TemplateVersions).Assembly.GetName().Version!.Major;
         var rules = solution.Read(RulesFile);
-        rules.ShouldContain("# CLAUDE.md@3.", customMessage: "the pin of 2.9 is spent and commented out at the line of the target");
-        rules.ShouldContain("# README.md@3 ", customMessage: "the pin of the major moves onto the line the upgrade went to");
+        rules.ShouldContain($"# CLAUDE.md@{major}.", customMessage: "the pin of 2.9 is spent and commented out at the line of the target");
+        rules.ShouldContain($"# README.md@{major} ", customMessage: "the pin of the major moves onto the line the upgrade went to");
         upgraded.Output.ShouldContain("pin(s) the upgrade spent");
     }
 

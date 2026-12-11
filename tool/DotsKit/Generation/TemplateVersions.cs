@@ -209,10 +209,22 @@ internal static partial class TemplateVersions
 
     /// <summary>
     /// The step from <paramref name="from"/> to <paramref name="to"/> crosses a major version of the template: a
-    /// package's major version may come with it. The template's sources count as no step.
+    /// package's major version may come with it. The template's sources carry the tool's own major version.
     /// </summary>
-    public static bool IsMajorStep(string? from, string to) =>
-        from is not null && Version.TryParse(from.Split('-')[0], out var a) && Version.TryParse(to.Split('-')[0], out var b) && b.Major > a.Major;
+    public static bool IsMajorStep(string? from, string to, int? sourcesMajor = null)
+    {
+        if (from is null || !Version.TryParse(from.Split('-')[0], out var a))
+        {
+            return false;
+        }
+
+        if (to == TemplateSource.SourcesVersion)
+        {
+            return (sourcesMajor ?? typeof(TemplateVersions).Assembly.GetName().Version?.Major ?? 0) > a.Major;
+        }
+
+        return Version.TryParse(to.Split('-')[0], out var b) && b.Major > a.Major;
+    }
 
     /// <summary>
     /// A version a manifest, a solution or a command may name: a release, a pre-release (2.8.0-rc.1) or the template's

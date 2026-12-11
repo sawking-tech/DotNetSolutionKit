@@ -14,8 +14,8 @@ internal sealed class UpgradeScenarios
 {
     private const string Program = "src/services/ST.Demo.Orders/ST.Demo.Orders.API/Program.cs";
     private const string TeamsLine = "// the team's own line";
-    private const string Pinned = "Npgsql.EntityFrameworkCore.PostgreSQL";
-    private const string PinnedVersion = "8.0.10";
+    private const string Pinned = "Shouldly";
+    private const string PinnedVersion = "4.2.1";
 
     /// <summary>Where a solution keeps its package versions: one file, or one per database since 2.7.</summary>
     private static readonly string[] VersionFiles = ["src/Directory.Packages.props", "src/package-versions/postgres.props"];

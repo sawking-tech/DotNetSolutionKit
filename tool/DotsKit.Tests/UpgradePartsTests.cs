@@ -465,4 +465,12 @@ internal sealed class UpgradePartsTests
         UpgradeGuide.Of("2.8.0", "2.9.0-rc").ShouldEndWith("/blob/dev/docs/getting-started/upgrading.md");
         UpgradeGuide.Of("2.8.0", TemplateSource.SourcesVersion).ShouldContain($"to {TemplateSource.SourcesVersion}: ");
     }
+
+    [TestCase("2.9.1", "3.0.0", null, true)]
+    [TestCase("3.0.0", "3.1.0", null, false)]
+    [TestCase("3.0.0", TemplateSource.SourcesVersion, 4, true)]
+    [TestCase("4.0.0-alpha", TemplateSource.SourcesVersion, 4, false)]
+    [TestCase(TemplateSource.SourcesVersion, TemplateSource.SourcesVersion, 4, false)]
+    public void IsMajorStep_DetectsMajorBoundary_IncludingSources(string from, string to, int? sourcesMajor, bool expected) =>
+        TemplateVersions.IsMajorStep(from, to, sourcesMajor).ShouldBe(expected);
 }
