@@ -10,7 +10,7 @@ structured logs and health endpoints, an error contract to RFC 9457, authenticat
 rules over a tenant tree, generated API schemas with a diff against the previous one, a test harness with real
 servers in containers, images and deployment to compose or Kubernetes, and CI that runs all of it.
 
-DotNetSolutionKit is a `dotnet new` template for .NET 8 microservices. It generates shared Common libraries
+DotNetSolutionKit is a `dotnet new` template for .NET 10 microservices. It generates shared Common libraries
 and services in which layering, error handling, validation, persistence, domain events, background jobs,
 testing and deployment are already in place. CI on GitHub Actions and everything else are enabled by flags.
 

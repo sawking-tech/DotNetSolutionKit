@@ -473,4 +473,13 @@ internal sealed class UpgradePartsTests
     [TestCase(TemplateSource.SourcesVersion, TemplateSource.SourcesVersion, 4, false)]
     public void IsMajorStep_DetectsMajorBoundary_IncludingSources(string from, string to, int? sourcesMajor, bool expected) =>
         TemplateVersions.IsMajorStep(from, to, sourcesMajor).ShouldBe(expected);
+
+    [TestCase("2.9.1", "SawKing.DotNetSolutionKit", null)]
+    [TestCase("3.0.0", "SawKing.DotsKit.Template", "SawKing.DotNetSolutionKit")]
+    [TestCase("4.0.0-alpha", "SawKing.DotsKit.Template", null)]
+    public void PackageId_AndBridgeIdOf_FollowMajorBridge(string version, string expectedId, string? expectedLegacy)
+    {
+        TemplateVersions.PackageIdOf(version).ShouldBe(expectedId);
+        TemplateVersions.BridgeIdOf(version).ShouldBe(expectedLegacy);
+    }
 }

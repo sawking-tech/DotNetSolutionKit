@@ -138,7 +138,7 @@ Packages still flow transitively; only project references are cut.
 ## Packages and versions
 
 Package versions are declared once, in `src/Directory.Packages.props` or in a file it imports; a `.csproj`
-names a package without a version. Every package stays on the .NET 8 line: none pulls in a .NET 9 library, directly or
+names a package without a version. Every package stays on the .NET 10 line: none pulls in a newer framework library, directly or
 transitively, so some packages are held below their newest version.
 
 The versions a flag brings - the database, `--notify`, `--mongodb` and the rest - live in a file of their

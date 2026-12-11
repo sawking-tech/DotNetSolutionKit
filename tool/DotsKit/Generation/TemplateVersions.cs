@@ -42,7 +42,7 @@ internal static partial class TemplateVersions
     /// with either nupkg serves; null before 3.0, whose releases only ever had the old id.
     /// </summary>
     public static string? BridgeIdOf(string version) =>
-        Version.Parse(version.Split('-')[0]).Major >= 3 ? "SawKing.DotNetSolutionKit" : null;
+        Version.Parse(version.Split('-')[0]).Major == 3 ? "SawKing.DotNetSolutionKit" : null;
 
     /// <summary>
     /// The long name of every parameter of the template since 3.0, as <c>dotnetcli.host.json</c> gives it: the
