@@ -1,8 +1,8 @@
 using System.Collections;
 using System.Reflection;
 using System.Text.Json;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using System.Text.Json.Nodes;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Common.Contracts.Schema;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -21,7 +21,7 @@ namespace NamespaceRoot.ProductName.Framework.OpenApi.Swagger.Filters;
 public sealed class SchemaValuesFromFilter : ISchemaFilter
 {
     /// <inheritdoc />
-    public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
     {
         if (schema.Properties is null || schema.Properties.Count == 0)
             return;
@@ -40,7 +40,8 @@ public sealed class SchemaValuesFromFilter : ISchemaFilter
             if (!schema.Properties.TryGetValue(name, out var propertySchema))
                 continue;
 
-            propertySchema.Enum = values.Select(v => (IOpenApiAny)new OpenApiString(v)).ToList();
+            if (propertySchema is OpenApiSchema concrete)
+                concrete.Enum = values.Select(v => (JsonNode)JsonValue.Create(v)!).ToList();
         }
     }
 

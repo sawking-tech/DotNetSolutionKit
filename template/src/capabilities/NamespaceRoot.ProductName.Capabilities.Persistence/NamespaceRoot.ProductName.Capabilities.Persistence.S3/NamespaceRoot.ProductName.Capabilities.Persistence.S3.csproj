@@ -4,7 +4,7 @@
          no-op storage for S3:Enabled=false. A service with the flag references it, so only that
          service carries the S3 SDK. -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>

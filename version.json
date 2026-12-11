@@ -1,6 +1,18 @@
 {
-  "version": "3.0.1",
+  "version": "4.0.0-alpha",
   "releaseNotes": {
+    "4.0.0-alpha": {
+      "headline": "The template and dotskit move to .NET 10.",
+      "highlights": [
+        "All generated projects, the Dockerfile and the CI workflows target .NET 10 (net10.0) with updated 10.x framework and EF Core packages."
+      ],
+      "ru": {
+        "headline": "Шаблон и dotskit переходят на .NET 10.",
+        "highlights": [
+          "Все генерируемые проекты, Dockerfile и CI-воркфлоу переведены на .NET 10 (net10.0) с обновлёнными пакетами 10.x."
+        ]
+      }
+    },
     "3.0.0": {
       "headline": "The outside systems a flag turns on move out of Common into capabilities and the framework: a solution carries a system's driver only with its flag.",
       "highlights": [

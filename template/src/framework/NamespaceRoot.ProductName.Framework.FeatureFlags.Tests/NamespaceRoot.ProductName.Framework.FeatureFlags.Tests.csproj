@@ -3,7 +3,7 @@
     <!-- The tests of the FeatureFlags module: the catalogue over configuration, the pinning and the
          source reporting, the keys against the file, and the Swagger filters for [FeatureGate]. -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>

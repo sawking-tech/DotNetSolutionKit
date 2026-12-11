@@ -3,7 +3,7 @@
     <!-- The tests of the OpenApi module: the Swagger settings, the API version helper,
          the schema values filter and the gateway's view of the services' documents. -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>

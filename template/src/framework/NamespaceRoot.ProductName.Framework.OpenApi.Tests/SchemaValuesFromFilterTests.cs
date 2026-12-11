@@ -1,5 +1,5 @@
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using System.Text.Json.Nodes;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Common.Contracts.Schema;
 using NamespaceRoot.ProductName.Framework.OpenApi.Swagger.Filters;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -38,11 +38,11 @@ internal class SchemaValuesFromFilterTests
     {
         var schema = new OpenApiSchema
         {
-            Properties = new Dictionary<string, OpenApiSchema>
+            Properties = new Dictionary<string, IOpenApiSchema>
             {
-                ["status"] = new() { Type = "string" },
-                ["period"] = new() { Type = "string" },
-                ["other"] = new() { Type = "string" },
+                ["status"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                ["period"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                ["other"] = new OpenApiSchema { Type = JsonSchemaType.String },
             },
         };
         new SchemaValuesFromFilter().Apply(schema, new SchemaFilterContext(typeof(Model), null!, new SchemaRepository()));
@@ -50,7 +50,7 @@ internal class SchemaValuesFromFilterTests
     }
 
     private static string[] Values(OpenApiSchema schema, string property) =>
-        schema.Properties[property].Enum.Select(v => ((OpenApiString)v).Value).ToArray();
+        schema.Properties![property].Enum!.Select(v => v.GetValue<string>()).ToArray();
 
     [Test(Description = "A list of strings becomes the property's accepted values")]
     public void Should_ListTheValues_FromAStringList() =>
@@ -62,5 +62,5 @@ internal class SchemaValuesFromFilterTests
 
     [Test(Description = "A member that does not exist adds nothing rather than failing the document")]
     public void Should_LeaveThePropertyAlone_When_TheMemberIsMissing() =>
-        Apply().Properties["other"].Enum.ShouldBeEmpty();
+        (Apply().Properties!["other"].Enum ?? []).ShouldBeEmpty();
 }

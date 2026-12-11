@@ -3,7 +3,7 @@
     <!-- The tests of the Audit module: the journal written in the same save as the change, the redaction, the
          set-based capture, and the markers a service's entities carry. -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>

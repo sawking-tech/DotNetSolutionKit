@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Moq;
 using NamespaceRoot.ProductName.Common.Domain.Querying;
 using NamespaceRoot.ProductName.Framework.OpenApi;
@@ -130,13 +130,14 @@ internal sealed class PaginationContractTests
             new ApiDescription(),
             Mock.Of<ISchemaGenerator>(),
             new SchemaRepository(),
+            new OpenApiDocument(),
             method);
 
         new PaginationOperationFilter().Apply(operation, context);
 
-        operation.Parameters.Single(parameter => parameter.Name == "page").Schema.Minimum.ShouldBe(1m);
-        operation.Parameters.Single(parameter => parameter.Name == "pageSize").Schema.Minimum.ShouldBe(1m);
-        operation.Parameters.Single(parameter => parameter.Name == "pageSize").Schema.Maximum.ShouldBe(200m);
+        operation.Parameters!.Single(parameter => parameter.Name == "page").Schema!.Minimum.ShouldBe("1");
+        operation.Parameters!.Single(parameter => parameter.Name == "pageSize").Schema!.Minimum.ShouldBe("1");
+        operation.Parameters!.Single(parameter => parameter.Name == "pageSize").Schema!.Maximum.ShouldBe("200");
     }
 
     private sealed record DefaultPagination(int Page, int PageSize) : IPaginationRequest;

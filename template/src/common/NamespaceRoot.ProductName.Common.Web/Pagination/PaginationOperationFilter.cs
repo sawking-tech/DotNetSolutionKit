@@ -1,4 +1,5 @@
-using Microsoft.OpenApi.Models;
+using System.Globalization;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Common.Domain.Querying;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -31,12 +32,12 @@ public sealed class PaginationOperationFilter : IOperationFilter
 
     private static void SetBounds(OpenApiOperation operation, string property, decimal minimum, decimal? maximum)
     {
-        var parameter = operation.Parameters.FirstOrDefault(candidate =>
-            candidate.Name.Equals(property, StringComparison.OrdinalIgnoreCase));
-        if (parameter is null)
+        var parameter = operation.Parameters?.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, property, StringComparison.OrdinalIgnoreCase));
+        if (parameter?.Schema is not OpenApiSchema schema)
             return;
 
-        parameter.Schema.Minimum = minimum;
-        parameter.Schema.Maximum = maximum;
+        schema.Minimum = minimum.ToString(CultureInfo.InvariantCulture);
+        schema.Maximum = maximum?.ToString(CultureInfo.InvariantCulture);
     }
 }

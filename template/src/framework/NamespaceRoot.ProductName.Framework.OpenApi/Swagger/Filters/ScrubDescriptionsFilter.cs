@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace NamespaceRoot.ProductName.Framework.OpenApi.Swagger.Filters;
@@ -29,16 +29,19 @@ internal sealed class ScrubDescriptionsFilter(ISwaggerSettings settings) : IDocu
 
         if (document.Info is { } info)
             info.Description = Scrub(info.Description);
-        foreach (var tag in document.Tags ?? [])
+        foreach (var tag in document.Tags ?? Enumerable.Empty<OpenApiTag>())
             tag.Description = Scrub(tag.Description);
-        foreach (var path in document.Paths?.Values ?? Enumerable.Empty<OpenApiPathItem>())
+        foreach (var path in document.Paths?.Values ?? Enumerable.Empty<IOpenApiPathItem>())
         {
-            path.Summary = Scrub(path.Summary);
-            path.Description = Scrub(path.Description);
+            if (path is OpenApiPathItem concretePath)
+            {
+                concretePath.Summary = Scrub(concretePath.Summary);
+                concretePath.Description = Scrub(concretePath.Description);
+            }
             foreach (var operation in path.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>())
                 ScrubOperation(operation);
         }
-        foreach (var schema in document.Components?.Schemas?.Values ?? Enumerable.Empty<OpenApiSchema>())
+        foreach (var schema in document.Components?.Schemas?.Values ?? Enumerable.Empty<IOpenApiSchema>())
             ScrubSchema(schema, 0);
     }
 
@@ -48,26 +51,30 @@ internal sealed class ScrubDescriptionsFilter(ISwaggerSettings settings) : IDocu
         operation.Description = Scrub(operation.Description);
         foreach (var parameter in operation.Parameters ?? [])
         {
-            parameter.Description = Scrub(parameter.Description);
+            if (parameter is OpenApiParameter concreteParam)
+                concreteParam.Description = Scrub(concreteParam.Description);
             if (parameter.Schema is { } schema)
                 ScrubSchema(schema, 0);
         }
-        if (operation.RequestBody is { } body)
+        if (operation.RequestBody is OpenApiRequestBody body)
             body.Description = Scrub(body.Description);
-        foreach (var response in operation.Responses?.Values ?? Enumerable.Empty<OpenApiResponse>())
-            response.Description = Scrub(response.Description);
+        foreach (var response in operation.Responses?.Values ?? Enumerable.Empty<IOpenApiResponse>())
+        {
+            if (response is OpenApiResponse concreteResponse)
+                concreteResponse.Description = Scrub(concreteResponse.Description);
+        }
     }
 
-    private void ScrubSchema(OpenApiSchema schema, int depth)
+    private void ScrubSchema(IOpenApiSchema schema, int depth)
     {
-        if (depth > MaxDepth)
+        if (depth > MaxDepth || schema is not OpenApiSchema concrete)
             return;
-        schema.Description = Scrub(schema.Description);
-        foreach (var property in schema.Properties?.Values ?? Enumerable.Empty<OpenApiSchema>())
+        concrete.Description = Scrub(concrete.Description);
+        foreach (var property in concrete.Properties?.Values ?? Enumerable.Empty<IOpenApiSchema>())
             ScrubSchema(property, depth + 1);
-        if (schema.Items is { } items)
+        if (concrete.Items is { } items)
             ScrubSchema(items, depth + 1);
-        foreach (var part in (schema.AllOf ?? []).Concat(schema.OneOf ?? []).Concat(schema.AnyOf ?? []))
+        foreach (var part in (concrete.AllOf ?? []).Concat(concrete.OneOf ?? []).Concat(concrete.AnyOf ?? []))
             ScrubSchema(part, depth + 1);
     }
 

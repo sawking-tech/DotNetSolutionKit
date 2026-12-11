@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
-using Microsoft.OpenApi.Models;
+using System.Net.Http;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Framework.OpenApi.Swagger;
 using NamespaceRoot.ProductName.Framework.OpenApi.Swagger.Filters;
 
@@ -47,12 +48,18 @@ internal class SwaggerSettingsTests
             {
                 ["/api/v1/orders"] = new OpenApiPathItem
                 {
-                    Operations = { [OperationType.Get] = new OpenApiOperation { Summary = "Lists orders, see PROJ-7 ." } }
+                    Operations = new Dictionary<HttpMethod, OpenApiOperation>
+                    {
+                        [HttpMethod.Get] = new OpenApiOperation { Summary = "Lists orders, see PROJ-7 ." }
+                    }
                 }
             },
             Components = new OpenApiComponents
             {
-                Schemas = { ["Order"] = new OpenApiSchema { Description = "An order PROJ-3" } }
+                Schemas = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["Order"] = new OpenApiSchema { Description = "An order PROJ-3" }
+                }
             }
         };
         var filter = new ScrubDescriptionsFilter(new SwaggerSettings { ScrubPatterns = [@"\(?\bPROJ-\d+\b\)?", @"\bsee\b"] });
@@ -60,7 +67,7 @@ internal class SwaggerSettingsTests
         filter.Apply(document, null!);
 
         document.Info.Description.ShouldBe("Orders of a customer.");
-        document.Paths["/api/v1/orders"].Operations[OperationType.Get].Summary.ShouldBe("Lists orders,.");
+        document.Paths["/api/v1/orders"].Operations![HttpMethod.Get].Summary.ShouldBe("Lists orders,.");
         document.Components.Schemas["Order"].Description.ShouldBe("An order");
     }
 

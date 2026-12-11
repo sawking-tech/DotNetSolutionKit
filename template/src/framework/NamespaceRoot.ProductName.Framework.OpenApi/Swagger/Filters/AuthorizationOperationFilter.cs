@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Common.Infrastructure.Security;
 using Swashbuckle.AspNetCore.SwaggerGen;
 

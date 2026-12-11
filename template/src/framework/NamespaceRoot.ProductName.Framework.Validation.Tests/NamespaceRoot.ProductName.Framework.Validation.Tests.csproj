@@ -3,7 +3,7 @@
     <!-- The tests of the Validation module: AddValidation against a probe controller with
          a probe validator, including the rule chain that must stop at its first failure. -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>

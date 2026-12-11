@@ -48,13 +48,13 @@ public static class PlatformForwardedHeaders
 
             // The defaults trust only loopback, which in a container is never the proxy.
             options.KnownProxies.Clear();
-            options.KnownNetworks.Clear();
+            options.KnownIPNetworks.Clear();
             foreach (var proxy in proxies)
                 options.KnownProxies.Add(IPAddress.Parse(proxy));
             foreach (var network in networks)
             {
                 var parts = network.Split('/');
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1])));
+                options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1])));
             }
         });
     }

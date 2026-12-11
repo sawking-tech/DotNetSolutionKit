@@ -2,8 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
 using Microsoft.FeatureManagement.Mvc;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using NamespaceRoot.ProductName.Framework.FeatureFlags;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -38,16 +37,18 @@ public sealed class FeatureGateFilters(IServiceProvider services) : IOperationFi
         var gates = method.GetCustomAttributes<FeatureGateAttribute>(inherit: true)
             .Concat(method.DeclaringType?.GetCustomAttributes<FeatureGateAttribute>(inherit: true) ?? []);
         if (gates.Any(gate => !IsOpen(gate, catalog)))
-            operation.Extensions[Closed] = new OpenApiBoolean(true);
+            (operation.Extensions ??= new Dictionary<string, IOpenApiExtension>())[Closed] = new JsonNodeExtension(true);
     }
 
     public void Apply(OpenApiDocument document, DocumentFilterContext context)
     {
         foreach (var (path, item) in document.Paths.ToList())
         {
+            if (item.Operations is null)
+                continue;
             foreach (var (type, operation) in item.Operations.ToList())
             {
-                if (operation.Extensions.ContainsKey(Closed))
+                if (operation.Extensions?.ContainsKey(Closed) == true)
                     item.Operations.Remove(type);
             }
 
