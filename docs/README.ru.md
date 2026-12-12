@@ -1,12 +1,8 @@
 # Документация
 
-**DotNetSolutionKit (dotskit)** генерирует решение .NET под нужды команды - каркас под DDD и чистую архитектуру, CI, развёртывание и тесты, а модули и интеграции с инфраструктурными сервисами включаются флагами. `dotskit` добавляет в решение сервисы, а в сервисы - флаги. Созданное решение - обычное .NET-решение, которое принадлежит команде.
+**DotNetSolutionKit (dotskit)** генерирует решение .NET под нужды команды — каркас для DDD и чистой архитектуры, CI, развёртывание и тесты, а модули и интеграции с инфраструктурными сервисами включаются флагами. `dotskit` добавляет в решение сервисы, а в сервисы — флаги. Созданное решение — обычное .NET-решение, которое принадлежит команде.
 
-`dotskit upgrade` приносит в сгенерированное решение поздние изменения шаблона под контролем команды: слияние
-через git, где несовпавшее остаётся конфликтом, который команда разрешает сама; IDE показывает строки команды,
-строки шаблона и базу, а взять обе правки - один клик.
-
-Что шаблон даёт решению, на одной схеме:
+Плотная техническая карта инвариантов рантайма, возможностей, механик `dotskit` и ADR на одной странице — в [Архитектуре и механиках вкратце](architecture/overview.ru.md). Ниже — двухуровневый индекс: каждый раздел суммирует свою область и ведёт на `README.ru.md` каталога с фактической выжимкой каждого документа.
 
 ```mermaid
 mindmap
@@ -52,74 +48,31 @@ mindmap
       Integration only for the real database
 ```
 
-## Начало работы
+## Разделы
 
-- [dotskit](getting-started/dotskit.md): оглавление проекта - что такое dotskit и какую страницу открыть
-- [Что даёт шаблон](getting-started/what-it-gives.md): что получает решение, принципы, цена и риски
-- [Генерация решения](getting-started/template.md): установка, параметры, имена с точками, локальный запуск
-- [Устройство решения](getting-started/layout.md): папки, проекты одного сервиса, как встречаются шаблон и инструмент
-- [Инструмент dotskit](getting-started/tool.md): создаёт решение, добавляет в него сервисы и флаги,
-  описывает решение, сделанное без него, и обновляет решение, сохраняя правки команды
-- [Справочник](getting-started/reference.md): команды и опции `dotskit` и параметры шаблона в одном месте
-- [Обновление решения](getting-started/upgrading.md): ход обновления, починки, какие версии закрыты, что просит выпуск руками
-- [Работа с ИИ-агентами](getting-started/agents.md): правила и скиллы, которые получает решение
+### [Начало работы](getting-started/README.ru.md)
 
-## Архитектура
+Установка шаблона `DotNetSolutionKit` и CLI `dotskit` (`new`, `init`, `upgrade`), генерация первого решения (`--solution`) и добавление сервисов или флагов позже. Правила имён с точками `-N`/`-P`/`-S` (namespace vs C#-идентификатор vs схема/очередь в нижнем регистре с `_`), структура каталогов (`src/common`, `src/framework`, `src/capabilities`, `src/services`, `gateway`, `.dotskit/`), первая миграция EF Core, локальные секреты в `appsettings.Secrets.json`, 3-way git-обновление с Roslyn-ремонтом `using`/`ProjectReference`, полный справочник параметров и 15 навыков для ИИ-агентов (`--agent claude|opencode|none`).
 
-- [Архитектура и механики вкратце](architecture/overview.ru.md): плотная карта всех возможностей, механик `dotskit`, инвариантов и ADR
-- [Проекты и слои](architecture/projects-and-layers.ru.md)
-- [Веб-слой](architecture/web-layer.md): хост и конвейер, общие для всех сервисов
-- [Ошибки](architecture/errors.md): problem details по RFC 9457
-- [Валидация и пагинация](architecture/validation-and-pagination.md)
-- [Аутентификация и права](architecture/authentication-and-permissions.md)
-- [Хранение данных](architecture/persistence.md): схемы, миграции, репозитории, поиск
-- [Настройки](architecture/settings.md): откуда берутся и что меняется, пока сервис работает
-- [Доменные события](architecture/domain-events.md)
-- [Тестирование](architecture/testing.md)
-- [Стиль кода](architecture/code-style.md): правила каждого файла и как CI их держит
-- [Движок обновления](architecture/upgrade-engine.md): план, прогон состояний, части обновления
+### [Архитектура](architecture/README.ru.md)
 
-## Возможности
+Архитектура рантайма, правила зависимостей (`DisableTransitiveProjectReferences=true`) и движок обновления `dotskit`:
+- **Ядро и конвейер:** [обзор](architecture/overview.ru.md), слои внутрь, трёхфазные доменные события EF Core (`PreSave` до 20 каскадных раундов, `PostCommit`, `Rollback`), репозитории на спецификациях (`LinqSpecs` + белые списки сортировки), фиксированный 10-шаговый `UsePlatformPipeline`, настройки `PlatformJson`, автовалидация SharpGrip (422) с `PlainText.Normalize`, композитная аутентификация JWT/cookie/`X-API-Key` с `X-CSRF` и `RemotePermissionService`, ошибки RFC 9457 `application/problem+json` и перечитываемые vs фиксированные опции.
+- **Тесты и движок:** единый каркас NUnit/xUnit (`InMemoryTestExecutionContext` с Guid-БД на тест + интеграционные `[Integration]` через `tests/servers/up.sh`), стиль кода под управлением форматтеров, 5-слойный вывод плана `L1–L5` и движок Strategy/Builder/Composite/Persistent Saga.
 
-- [Фоновые задачи](features/background-jobs.md): Hangfire, `--hangfire`
-- [Шина сообщений](features/messaging.md): MassTransit, `--messaging`
-- [Секреты из Infisical или Vault](features/secrets.md): `-I`, `--vault`
-- [Фича-флаги](features/feature-flags.md): `--feature-flags`
-- [Сравнение API](features/api-diff.md): `--diff-api`
-- [CI на GitHub Actions](features/ci.md): `--github-cicd`
-- [Стиль кода сгенерированного решения](features/code-style.md): расширенный стиль, который решение берёт флагом `--CodeStyle`
-- [Правила доступа по дереву тенантов](features/hierarchy-rules.md): `--hierarchy-rules`
-- [Объектное хранилище](features/object-storage.md): совместимое с S3, `--storage`
-- [ClickHouse](features/clickhouse.md): `--clickhouse`
-- [MongoDB](features/mongodb.md): `--mongodb`
-- [Уведомления](features/notifications.md): почта, `--notify`
-- [Журнал аудита](features/audit.md): `--audit`, вместе с `--messaging rabbitmq:outbox`
-- [API-шлюз](features/api-gateway.md): YARP, `--api-gateway`
+### [Возможности](features/README.ru.md)
 
-## Эксплуатация
+Опциональные модули, изолированные по проектам и переключателям рантайма `<Area>:Enabled`:
+- **Платформа и API:** YARP `--api-gateway` (валидация JWT, очистка клиентских заголовков/CORS, `X-Forwarded-Prefix`, обрезанный Swagger), `--diff-api` (`oasdiff` по `--schema-only` дампам с истекающими по версии исключениями), `-FF` общий `features.json` с пинами `Pinned` и `[FeatureGate]`, `--hierarchy-rules` на материализованном пути `int[] Path`, `--code-style` с объединением стилей при обновлении и `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
+- **Инфраструктура и шина:** Hangfire (`-H`) с переносом актора и корреляции, `--messaging rabbitmq:outbox|direct`, `--audit` через outbox (сущности + массовые записи и `AuditGuardTests`), хранилища секретов `-I`/`--vault`, S3/SeaweedFS `--storage`, ClickHouse `-CH` с `ClickHouseSchemaGuard`, `--mongodb` рядом с основной БД и `--notify email` (`Smtp`/`GraphApi` + песочница вне Production).
 
-- [Docker](operations/docker.md): один Dockerfile, пересобираются только изменённые сервисы
-- [Развёртывание](operations/deployment.md): docker compose или Kubernetes, `--deploy`
-- [Здоровье](operations/health.md): `/health` и `/ready`
-- [Проверки при старте](operations/startup-checks.md)
-- [Отключение зависимостей](operations/switching-dependencies-off.md): запуск без базы данных, фоновых
-  задач, шины или хранилища конфигурации с последующим включением
+### [Эксплуатация](operations/README.ru.md)
 
-## Решения
+Готовность к продакшену и жизненный цикл: быстрый отказ при старте (опции, строки подключения, ретраи schema guard 30с, DI-граф, хранилище секретов вне `Local`), пробы `/health` (с `version`/`commit`/`releaseNotes`) и `/ready`, отключение зависимостей в рантайме (`Database`, `RabbitMq`, `HangfireSettings`, `Infisical`, `S3`, `ClickHouse`, `MongoDB` с ответом 503 без сокетов), многоэтапный `Dockerfile` с read-only root FS и сохранением digest по `GIT_SHA`, и `bluegreen.sh` с двумя цветами Compose за nginx (`KEEP_OLD=1`, `rollback`).
 
-Где шаблон расходится с распространённой практикой и почему.
+### [Решения (ADR-001 — ADR-011)](adr/README.ru.md)
 
-- [ADR-001: Доменные события выполняются в три фазы, привязанные к транзакции](adr/001-three-phase-domain-events.md)
-- [ADR-002: Репозитории принимают запросы как спецификации](adr/002-repositories-on-specifications.md)
-- [ADR-003: Документ API читается из собранного приложения](adr/003-api-schema-generation.md)
-- [ADR-004: Версия продукта задаётся вручную](adr/004-product-version-by-hand.md)
-- [ADR-005: Как тестируется сервис](adr/005-testing-a-service.md)
-- [ADR-006: ключи метаданных в JSON](adr/006-json-metadata-key-convention.md)
-- [ADR-007: единый стиль кода, за который отвечают форматтеры](adr/007-code-style.md)
-- [ADR-008: нет атрибуции ИИ в коммите — нигде и никогда](adr/008-no-ai-attribution-in-history.md)
-- [ADR-009: где живёт capability](adr/009-the-structure-of-the-template.md)
-- [ADR-010: файлы с широким радиусом действия](adr/010-high-blast-radius-files.md)
-- [ADR-011: цепочка поставок](adr/011-supply-chain-security.md)
+Почему шаблон отходит от привычных практик: трёхфазные доменные события (`001`), репозитории на спецификациях (`002`), OpenAPI из `SchemaHost.Build` (`003`), версия вручную в `version.json` (`004`), социабельные `InMemory` + `[Integration]` тесты (`005`), JSON-ключи метаданных `_comment_`/`_note_` (`006`), стиль кода под форматтерами (`007`), ноль ИИ-атрибуции и `trunk` только fast-forward (`008`), разделение `common`/`framework`/`capabilities` и пины `.dotskitignore` (`009`), реестр wide-blast файлов и детерминированные этапы (`010`), OIDC-публикация + SHA-256 + карантин 48ч (`011`).
 
 ## [Дорожная карта](roadmap.md)
 

@@ -2,11 +2,7 @@
 
 **DotNetSolutionKit (dotskit)** generates a .NET solution to a team's needs - the frame for DDD and Clean Architecture, CI, deployment and tests, with modules and integrations with infrastructure services turned on by flags. `dotskit` adds services to the solution and flags to its services. The generated solution is an ordinary .NET solution the team owns.
 
-`dotskit upgrade` brings the template's later changes into a generated solution under the team's control:
-a merge by git, where what does not merge is a conflict for the team to resolve; the IDE shows the team's
-lines, the template's and the base, and taking both changes is one click.
-
-What the template gives a solution, at a glance:
+For the full single-page technical map of runtime invariants, capabilities, `dotskit` internals, and ADRs, start with [Architecture and mechanics at a glance](architecture/overview.md). Below is the two-level index: each section summarizes its area and links to its folder `README.md`, which holds a factual digest of every document inside.
 
 ```mermaid
 mindmap
@@ -52,80 +48,31 @@ mindmap
       Integration only for the real database
 ```
 
-## Getting started
+## Sections
 
-- [dotskit](getting-started/dotskit.md): the contents of the project - what dotskit is and which page to open
-- [What the template gives](getting-started/what-it-gives.md): what a solution gets, the principles, the cost and the risks
-- [Generating a solution](getting-started/template.md): install, parameters, dotted names, running locally
-- [The layout of a solution](getting-started/layout.md): the folders, the projects of one service, how the template and the tool meet
-- [The dotskit tool](getting-started/tool.md): the tool that makes a solution, adds services and flags to it,
-  describes a solution made without it and upgrades a solution, keeping the team's changes
-- [Reference](getting-started/reference.md): the commands and options of `dotskit` and the parameters of the
-  template, in one place
-- [Upgrading a solution](getting-started/upgrading.md): the course of an upgrade, its repairs, the versions it covers, what a release asks by hand
-- [Working with AI agents](getting-started/agents.md): the rules and skills a solution gets
+### [Getting started](getting-started/README.md)
 
-## Architecture
+Installing the `DotNetSolutionKit` template and the `dotskit` CLI (`new`, `init`, `upgrade`), generating the first solution (`--solution`) and adding services or flags later. Covers dotted `-N`/`-P`/`-S` naming rules (namespaces vs C# identifiers vs lowercase `_` schemas/queues), solution folder layout (`src/common`, `src/framework`, `src/capabilities`, `src/services`, `gateway`, `.dotskit/`), creating the first EF Core migration, local secrets in `appsettings.Secrets.json`, git 3-way upgrade with Roslyn `using`/`ProjectReference` repair, complete parameter reference, and the 15 shipped AI agent skills (`--agent claude|opencode|none`).
 
-- [Architecture and mechanics at a glance](architecture/overview.md): one dense map of all capabilities, `dotskit` mechanics, invariants and ADRs
-- [Projects and layers](architecture/projects-and-layers.md)
-- [Web layer](architecture/web-layer.md): the host and the pipeline every service shares
-- [Errors](architecture/errors.md): RFC 9457 problems
-- [Validation and pagination](architecture/validation-and-pagination.md)
-- [Authentication and permissions](architecture/authentication-and-permissions.md)
-- [Persistence](architecture/persistence.md): schemas, migrations, repositories, search
-- [Settings](architecture/settings.md): their sources, and what changes while a service runs
-- [Domain events](architecture/domain-events.md)
-- [Testing](architecture/testing.md)
-- [Code style](architecture/code-style.md): the rules of every file and how CI holds them
-- [The upgrade engine](architecture/upgrade-engine.md): the plan, the run of states, the parts of an upgrade
+### [Architecture](architecture/README.md)
 
-## Features
+Runtime architecture, project dependency rules (`DisableTransitiveProjectReferences=true`), and the `dotskit` upgrade engine:
+- **Core & pipeline:** [overview](architecture/overview.md), inward-pointing layers, 3-phase EF Core domain events (`PreSave` up to 20 cascades, `PostCommit`, `Rollback`), specification repositories (`LinqSpecs` + sort allow-lists), fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` defaults, SharpGrip 422 validation with `PlainText.Normalize`, composite JWT/cookie/`X-API-Key` auth with `X-CSRF` and `RemotePermissionService`, RFC 9457 `application/problem+json` errors, and reloadable vs startup-validated options.
+- **Testing & engine:** unified NUnit/xUnit harness (`InMemoryTestExecutionContext` per-test Guid DB + real-server `[Integration]` via `tests/servers/up.sh`), formatter-owned `.editorconfig` style, and the 5-layer `L1–L5` upgrade planner + Strategy/Builder/Composite/Persistent Saga engine.
 
-The docs call them *features*; in a generated solution the same units are *capabilities* —
-functional modules under `src/capabilities` and `src/framework`. It is one thing seen from two
-sides: the template ships a feature, the solution carries a module, and the consumer works with
-modules and names them that way.
+### [Features](features/README.md)
 
-- [Background jobs](features/background-jobs.md): Hangfire, `--hangfire`
-- [Message bus](features/messaging.md): MassTransit, `--messaging`
-- [Secrets from Infisical or Vault](features/secrets.md): `-I`, `--vault`
-- [Feature flags](features/feature-flags.md): `--feature-flags`
-- [API diff](features/api-diff.md): `--diff-api`
-- [CI on GitHub Actions](features/ci.md): `--github-cicd`
-- [Code style of the generated solution](features/code-style.md): the extended style a solution opts into with `--CodeStyle`
-- [Access rules over a tenant tree](features/hierarchy-rules.md): `--hierarchy-rules`
-- [Object storage](features/object-storage.md): S3-compatible, `--storage`
-- [ClickHouse](features/clickhouse.md): `--clickhouse`
-- [MongoDB](features/mongodb.md): `--mongodb`
-- [Notifications](features/notifications.md): email, `--notify`
-- [Audit journal](features/audit.md): `--audit`, with `--messaging rabbitmq:outbox`
-- [API gateway](features/api-gateway.md): YARP, `--api-gateway`
+Opt-in capabilities isolated into their own projects and runtime `<Area>:Enabled` switches:
+- **Platform & API:** YARP `--api-gateway` (JWT validation, header/CORS stripping, `X-Forwarded-Prefix`, pruned Swagger aggregation), `--diff-api` (`oasdiff` over `--schema-only` OpenAPI dumps with version-expiring ignores), `-FF` shared `features.json` with `Pinned` overrides and `[FeatureGate]`, `--hierarchy-rules` materialized `int[] Path` tree checks, `--code-style` union formatting on upgrades, and `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
+- **Infrastructure & messaging:** Hangfire (`-H`) with actor/correlation propagation, `--messaging rabbitmq:outbox|direct`, `--audit` outbox entity/set-based journal with `AuditGuardTests`, `-I`/`--vault` secret stores, `--storage` S3/SeaweedFS, `-CH` ClickHouse with `ClickHouseSchemaGuard`, `--mongodb` beside primary DB, and `--notify email` (`Smtp`/`GraphApi` + non-Production sandbox).
 
-## Operations
+### [Operations](operations/README.md)
 
-- [Docker](operations/docker.md): one Dockerfile, only changed services rebuilt
-- [Deployment](operations/deployment.md): docker compose or Kubernetes, `--deploy`
-- [Health](operations/health.md): `/health` and `/ready`
-- [Startup checks](operations/startup-checks.md)
-- [Switching dependencies off](operations/switching-dependencies-off.md): run without the database, the
-  jobs, the bus or the configuration store, and turn them on later
+Production readiness and lifecycle: fail-fast startup checks (options, connection strings, 30s schema guard retry, DI graph, secret store outside `Local`), `/health` (with manual `version`/`commit`/`releaseNotes`) and `/ready` probes, runtime dependency off-switches (`Database`, `RabbitMq`, `HangfireSettings`, `Infisical`, `S3`, `ClickHouse`, `MongoDB` returning 503 without socket calls), multi-stage read-only-root `Dockerfile` with per-service `GIT_SHA` digest preservation, and `bluegreen.sh` dual Compose stacks behind nginx (`KEEP_OLD=1`, `rollback`).
 
-## Decisions
+### [Decisions (ADR-001 to ADR-011)](adr/README.md)
 
-Where the template departs from a common practice, and why.
-
-- [ADR-001: Domain events run in three phases tied to the transaction](adr/001-three-phase-domain-events.md)
-- [ADR-002: Repositories take queries as specifications](adr/002-repositories-on-specifications.md)
-- [ADR-003: The API document is read from the built application](adr/003-api-schema-generation.md)
-- [ADR-004: The product version is set by hand](adr/004-product-version-by-hand.md)
-- [ADR-005: How a service is tested](adr/005-testing-a-service.md)
-- [ADR-006: JSON metadata keys](adr/006-json-metadata-key-convention.md)
-- [ADR-007: One code style, owned by the formatters](adr/007-code-style.md)
-- [ADR-008: No AI attribution in a commit — anywhere, ever](adr/008-no-ai-attribution-in-history.md)
-- [ADR-009: Where a capability lives](adr/009-the-structure-of-the-template.md)
-- [ADR-010: Files with a wide blast radius](adr/010-high-blast-radius-files.md)
-- [ADR-011: The supply chain](adr/011-supply-chain-security.md)
+Why the template departs from common defaults: 3-phase domain events (`001`), specification repositories (`002`), OpenAPI from `SchemaHost.Build` (`003`), manual `version.json` (`004`), sociable `InMemory` + `[Integration]` tests (`005`), JSON `_comment_`/`_note_` metadata keys (`006`), formatter-owned code style (`007`), zero AI attribution & fast-forward-only `trunk` (`008`), `common`/`framework`/`capabilities` split + `.dotskitignore` pins (`009`), wide-blast file registry & deterministic staging (`010`), and OIDC publishing + SHA-256 verification + 48h cooldown (`011`).
 
 ## [Roadmap](roadmap.md)
 
