@@ -276,3 +276,11 @@ __pycache__/
 
 # Local sandboxes for checks: generated solutions and the template hive live here
 /tmp/
+
+# Local harness links to canonical .agents/skills/
+.claude/skills
+.gemini/skills
+.opencode/skills
+.kimi/skills
+.codex/skills
+.agents/.backup/

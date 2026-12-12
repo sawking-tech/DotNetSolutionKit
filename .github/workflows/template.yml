@@ -441,6 +441,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: python3 scripts/test_check_style.py
+      - run: python3 scripts/test_sync_agents.py
       - run: python3 scripts/check-style.py
       - run: dotnet run --file scripts/check-editorconfig.cs -- --test
       - run: dotnet run --file scripts/check-editorconfig.cs

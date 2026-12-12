@@ -21,6 +21,7 @@ Rules for an AI agent working in this repository. Verify every change by its eff
 DotNetSolutionKit is a `dotnet new` template (`SawKing.DotNetSolutionKit.Template`, .NET 10) and companion CLI `dotskit` (`SawKing.DotsKit.Tool`, `.dotskit/manifest.json`). `version.json` holds the manual version (`-rc` on `dev`/`trunk`) and EN/RU release notes.
 - Maps & layout: `docs/README.md`, `docs/architecture/README.md`, `docs/getting-started/layout.md`.
 - Repo roots: `template/` (`.template.config`, `src/common`, `src/framework`, `src/capabilities`, `src/services`, `gateway/`, `deploy/`, `tests/servers/`, `.github/`), `tool/` (`DotsKit`, `DotsKit.Tests`), `docs/` (`<name>.md` + `<name>.ru.md`), `site/`, `scripts/`, `.github/workflows/`.
+- Agent harness links (fresh clone): `python scripts/sync-agents.py` links `.agents/skills/` to local harness dirs via NTFS junction / POSIX symlink.
 
 ## Session start, plan & sources
 
