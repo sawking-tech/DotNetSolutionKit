@@ -1,20 +1,11 @@
 name: Samples dispatch
 
-# The samples repository regenerates its branches from every release: this wakes its Regenerate and lifecycle
-# workflows the minute the publication is done, instead of the half hour its nuget.org polling took to notice.
+# The samples repository regenerates its branches on every release (all variants) and whenever dev moves
+# (full-dev only). This wakes its Regenerate workflow immediately after Promote finishes.
 #
 # It listens on Promote, not on Release: a release is published by promote.yml calling release.yml as a
-# reusable workflow, and a called workflow makes no run of its own - its jobs are the caller run's. A run named
-# Release exists only when a tag v* is pushed by hand. The evidence is in this repository's history: the
-# releases of 2.9.2 (24.11) and 2.8.0 (28.10) are runs named Promote, and the last run named Release is a tag
-# push of 8.11. Listening on Release, this file would have woken nobody on a normal release.
-#
-# A run that published nothing wakes nobody: a rehearsal on a throwaway branch (release.yml with publish:
-# false), and a fast-forward of a target already moved, which publishes no new version. Both are Promote runs
-# whose log says so, so the job reads the log rather than trusting the run's success.
-#
-# It is a workflow of its own rather than a step of promote.yml: promote.yml may be called as a reusable
-# workflow by its own rehearsal, and a workflow_call run carries no event of its own to filter on.
+# reusable workflow, whose job name in the API is "Publish / release" (not "Publish"). Both a real release
+# (publish=true on master/2.x) and a fast-forward of dev wake DotNetSolutionKit.Samples via repository_dispatch.
 
 on:
   workflow_run:
@@ -29,36 +20,52 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     steps:
-      - id: published
+      - id: inspect
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
         run: |
-          # The tag step of release.yml prints the tag it makes, or the one it finds already there; a run that
-          # published nothing - a target already moved, or a rehearsal - prints neither. Both runs carry that
-          # step: a called workflow's jobs are the caller's.
-          log=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --paginate \
-            --jq '.jobs[] | select(.name == "Publish") | .id' \
+          jobs_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --paginate)
+
+          # 1. Release: reusable workflow job is named "Publish / release". Only publish=true means a real release.
+          pub_log=$(jq -r '.jobs[] | select(.name | startswith("Publish")) | .id' <<< "$jobs_json" \
             | while read -r job; do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
-          tagged=$(grep -cE '(^|[[:space:]])v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)' <<< "$log" || true)
-          echo "the Promote run $RUN: $tagged line(s) naming a version tag"
-          [ "$tagged" -gt 0 ] && echo "released=true" >> "$GITHUB_OUTPUT" || echo "released=false" >> "$GITHUB_OUTPUT"
+          released=false
+          if grep -qE 'releasing v[0-9]+\.[0-9]+\.[0-9]+ from .*, publish=true' <<< "$pub_log"; then
+            released=true
+          fi
+
+          # 2. Dev fast-forward: "Check and fast-forward" prints "dev: <old> -> <new>" when dev actually moved.
+          ff_log=$(jq -r '.jobs[] | select(.name == "Check and fast-forward") | .id' <<< "$jobs_json" \
+            | while read -r job; do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
+          dev_moved=false
+          if grep -qE 'dev: [0-9a-f]+ -> [0-9a-f]+' <<< "$ff_log"; then
+            dev_moved=true
+          fi
+
+          echo "Promote run $RUN: released=$released, dev_moved=$dev_moved"
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+          echo "dev_moved=$dev_moved" >> "$GITHUB_OUTPUT"
+          if [ "$released" = true ] || [ "$dev_moved" = true ]; then
+            echo "wake=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "wake=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - id: tag
-        if: steps.published.outputs.released == 'true'
+        if: steps.inspect.outputs.released == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
         run: |
-          # The tag is on the commit Promote published, the head of the target it fast-forwarded to.
           sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q .head_sha)
           tag=$(gh api "repos/$GITHUB_REPOSITORY/git/refs/tags" --paginate \
             --jq ".[] | select(.object.sha == \"$sha\") | .ref" | sed 's|^refs/tags/||' | head -1)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "published $sha: ${tag:-(the tag is not on the run's head; the newest release wins in Regenerate)}"
+          echo "published $sha: ${tag:-(tag not on run head; newest release wins in Regenerate)}"
 
       # The app is installed on the organization with Actions read and write on Samples alone.
-      - if: steps.published.outputs.released == 'true'
+      - if: steps.inspect.outputs.wake == 'true'
         id: samples-app
         uses: actions/create-github-app-token@v2
         with:
@@ -67,11 +74,12 @@ jobs:
           owner: sawking-tech
           repositories: DotNetSolutionKit.Samples
 
-      - if: steps.published.outputs.released == 'true'
+      - if: steps.inspect.outputs.wake == 'true'
         env:
           GH_TOKEN: ${{ steps.samples-app.outputs.token }}
           TAG: ${{ steps.tag.outputs.tag }}
+          DEV_MOVED: ${{ steps.inspect.outputs.dev_moved }}
         run: |
           gh api -X POST "/repos/sawking-tech/DotNetSolutionKit.Samples/dispatches" \
-            -f event_type=released -f "client_payload[tag]=$TAG"
-          echo "dispatched 'released' for ${TAG:-(the newest release)} to DotNetSolutionKit.Samples"
+            -f event_type=released -f "client_payload[tag]=$TAG" -f "client_payload[dev_moved]=$DEV_MOVED"
+          echo "dispatched 'released' (tag=${TAG:-none}, dev_moved=$DEV_MOVED) to DotNetSolutionKit.Samples"
