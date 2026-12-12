@@ -66,7 +66,8 @@ mindmap
 
 ## Архитектура
 
-- [Проекты и слои](architecture/projects-and-layers.md)
+- [Архитектура и механики вкратце](architecture/overview.ru.md): плотная карта всех возможностей, механик `dotskit`, инвариантов и ADR
+- [Проекты и слои](architecture/projects-and-layers.ru.md)
 - [Веб-слой](architecture/web-layer.md): хост и конвейер, общие для всех сервисов
 - [Ошибки](architecture/errors.md): problem details по RFC 9457
 - [Валидация и пагинация](architecture/validation-and-pagination.md)

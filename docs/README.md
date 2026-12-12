@@ -67,6 +67,7 @@ mindmap
 
 ## Architecture
 
+- [Architecture and mechanics at a glance](architecture/overview.md): one dense map of all capabilities, `dotskit` mechanics, invariants and ADRs
 - [Projects and layers](architecture/projects-and-layers.md)
 - [Web layer](architecture/web-layer.md): the host and the pipeline every service shares
 - [Errors](architecture/errors.md): RFC 9457 problems
