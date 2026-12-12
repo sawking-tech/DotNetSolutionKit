@@ -480,11 +480,18 @@ def rewrite_prompt_wrappers(
                 if not dry_run:
                     wrapper.unlink()
             else:
-                if wrapper.read_text(encoding="utf-8") == stub:
+                existing_text = wrapper.read_text(encoding="utf-8")
+                if existing_text == stub:
                     print(f"[ok] {wrapper} already points to {agents_file_name}")
                     continue
+                if not (adopt or force) and not _is_wrapper_text(existing_text, agents_file_name):
+                    print(
+                        f"[warn] {wrapper} has custom content "
+                        f"(use --migrate to merge into {agents_file_name} or --force to overwrite); skipping"
+                    )
+                    continue
                 if backup:
-                    _backup_copy(wrapper, root / f"{wrapper_name}.bak", dry_run)
+                    _backup_copy(wrapper, root / ".agents" / ".backup" / wrapper_name, dry_run)
 
         print(f"[write] {wrapper} -> points to {agents_file_name}")
         if not dry_run:
@@ -499,6 +506,7 @@ def link_global_prompts(
     migrate: bool = False,
     force: bool = False,
     dry_run: bool = False,
+    errors: list[str] | None = None,
 ) -> list[str]:
     """Hardlink (or symlink across filesystems) ~/.agents/AGENTS.md into each harness global prompt."""
     merged: list[str] = []
@@ -544,11 +552,13 @@ def link_global_prompts(
                 try:
                     os.symlink(canonical_agents, dst)
                 except OSError as exc:
-                    print(
-                        f"[error] cannot link {dst} -> {canonical_agents} ({exc}); "
-                        f"put both on the same filesystem or enable symlinks",
-                        file=sys.stderr,
+                    msg = (
+                        f"cannot link {dst} -> {canonical_agents} ({exc}); "
+                        f"put both on the same filesystem or enable symlinks"
                     )
+                    print(f"[error] {msg}", file=sys.stderr)
+                    if errors is not None:
+                        errors.append(msg)
     return merged
 
 
@@ -682,6 +692,7 @@ def _sync_global(args: argparse.Namespace) -> int:
         if args.migrate
         else []
     )
+    link_errors: list[str] = []
     merged_prompts = link_global_prompts(
         canonical_agents,
         global_prompts,
@@ -689,6 +700,7 @@ def _sync_global(args: argparse.Namespace) -> int:
         migrate=args.migrate,
         force=args.force,
         dry_run=args.dry_run,
+        errors=link_errors,
     )
     link_skills_root(
         canonical_skills,
@@ -704,7 +716,7 @@ def _sync_global(args: argparse.Namespace) -> int:
         print(f"[summary] Merged {', '.join(merged_prompts)} into {canonical_agents}; ask your AI agent to compact it.")
     if conflicts:
         print(f"[summary] {len(conflicts)} skill conflict(s) preserved in backup; review manually.")
-    return 0
+    return 1 if link_errors else 0
 
 
 def _parse_args() -> argparse.Namespace:
@@ -727,7 +739,11 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
     project_root = None if args.use_global else (args.project.resolve() if args.project else detect_repo_root())
-    return _sync_project(project_root, args) if project_root is not None else _sync_global(args)
+    try:
+        return _sync_project(project_root, args) if project_root is not None else _sync_global(args)
+    except (OSError, RuntimeError) as exc:
+        print(f"[error] {exc}. Check permissions, filesystem link support, or re-run with --dry-run.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

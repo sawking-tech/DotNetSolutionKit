@@ -21,6 +21,8 @@ description: Адаптирует проект или глобальное ок�
 
 Все харнесы читают скиллы через progressive disclosure: на старте берут только `name` и `description` из YAML frontmatter `SKILL.md`, а тело подгружают по вызову.
 
+В Antigravity CLI (`agy`) глобальный каталог `~/.gemini/antigravity-cli/skills/` перекрывает проектный `.agents/skills/` при совпадении имени скилла - проектные скиллы (`ship`, `release` и т.п.) не должны дублироваться в `~/.agents/skills/`.
+
 ## Механики по платформам
 
 - **Глобальные правила (`~/.agents/AGENTS.md`):** `os.link` (hardlink) в глобальные конфиги харнесов. На Windows работает без прав администратора в пределах одного тома; на POSIX при разных разделах делает fallback на symlink.

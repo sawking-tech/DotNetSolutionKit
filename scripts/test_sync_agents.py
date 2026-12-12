@@ -357,6 +357,58 @@ class SyncAgentsTests(unittest.TestCase):
             self.assertFalse(os.path.lexists(claude_skills))
             self.assertTrue((root / ".agents" / "skills" / "hello" / "SKILL.md").is_file())
 
+    def test_custom_wrapper_preserved_without_migrate_or_force(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (root / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
+            claude = root / "CLAUDE.md"
+            claude.write_text("# Custom Claude instructions\n", encoding="utf-8")
+
+            sync_agents.rewrite_prompt_wrappers(root, backup=True, adopt=False, force=False)
+            self.assertEqual(claude.read_text(encoding="utf-8"), "# Custom Claude instructions\n")
+            self.assertFalse(list(root.glob("CLAUDE.md.bak*")))
+
+            sync_agents.rewrite_prompt_wrappers(root, backup=True, adopt=False, force=True)
+            self.assertEqual(claude.read_text(encoding="utf-8"), "@AGENTS.md\n")
+            self.assertFalse(list(root.glob("CLAUDE.md.bak*")))
+            backups = list((root / ".agents" / ".backup").glob("CLAUDE.md.*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_text(encoding="utf-8"), "# Custom Claude instructions\n")
+
+    def test_main_prints_one_line_error_without_traceback_on_link_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / ".agents" / "skills").mkdir(parents=True)
+            (root / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
+
+            argv = [str(SCRIPT_PATH), "--project", str(root), "--no-backup"]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(sync_agents, "make_dir_link", side_effect=RuntimeError("mklink /J failed")),
+            ):
+                rc = sync_agents.main()
+
+            self.assertEqual(rc, 1)
+
+    def test_global_prompt_link_failure_returns_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            (fake_home / ".agents" / "skills").mkdir(parents=True)
+            (fake_home / ".agents" / "AGENTS.md").write_text("# Global\n", encoding="utf-8")
+            (fake_home / ".claude").mkdir(parents=True)
+
+            argv = [str(SCRIPT_PATH), "--global"]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(Path, "home", return_value=fake_home),
+                mock.patch.object(os, "link", side_effect=OSError("cross-device link")),
+                mock.patch.object(os, "symlink", side_effect=OSError("privilege not held")),
+            ):
+                rc = sync_agents.main()
+
+            self.assertEqual(rc, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
