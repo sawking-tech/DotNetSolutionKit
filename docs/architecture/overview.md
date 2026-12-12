@@ -2,6 +2,8 @@
 
 One dense map of what DotNetSolutionKit generates, how its runtime and `dotskit` mechanics work, and which invariants hold across the solution.
 
+> **Minimal entry threshold, modular scale:** With minimal flags, a generated solution is an uncluttered, nearly empty .NET solution usable even for a single monolith without forcing DDD ceremony, expert git skills, or mandatory future upgrades. Every capability is modular and opt-in, so the same foundation scales from a simple service to a multi-service system with domain events, outbox messaging, and full operations.
+
 ## 1. Solution structure and dependency rules
 
 Dependencies point strictly inward (`DisableTransitiveProjectReferences=true`); dotted names (`-N`, `-P`, `-S`) stay as-is in namespaces/folders, strip dots in C# identifiers (`SalesOrdersDbContext`), and become lowercase with `_` in DB schemas, Infisical folders, and queues (`sales_orders`):

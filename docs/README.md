@@ -2,6 +2,8 @@
 
 **DotNetSolutionKit (dotskit)** generates a .NET solution to a team's needs - the frame for DDD and Clean Architecture, CI, deployment and tests, with modules and integrations with infrastructure services turned on by flags. `dotskit` adds services to the solution and flags to its services. The generated solution is an ordinary .NET solution the team owns.
 
+Its layout is deliberately minimal and the entry threshold is low: with minimal flags it starts as a clean, nearly empty solution suitable even for a single monolith, without forcing deep git, DDD, or Clean Architecture ceremony. As requirements grow, modular capabilities (domain events, outbox, background jobs, gateway, audit, feature flags) snap in cleanly — scaffolded via `dotnet new` or `dotskit`, upgraded later with `dotskit upgrade`, or kept standalone with zero lock-in.
+
 For the full single-page technical map of runtime invariants, capabilities, `dotskit` internals, and ADRs, start with [Architecture and mechanics at a glance](architecture/overview.md). Below is the two-level index: each section summarizes its area and links to its folder `README.md`, which holds a factual digest of every document inside.
 
 ```mermaid
