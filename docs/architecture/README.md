@@ -1,0 +1,17 @@
+# Architecture
+
+Core architectural design, runtime pipelines, persistence, security, testing, and the `dotskit` upgrade engine.
+
+- [Architecture and mechanics at a glance](overview.md) — Dense single-page map of solution structure, capability mechanics, runtime switches, `dotskit` upgrade engine, and ADRs 001–011.
+- [Projects and layers](projects-and-layers.md) — Dependency graph across `src/common`, `src/framework`, `src/capabilities`, `src/services/<Service>`, and `gateway`, enforcing inward dependencies (`DisableTransitiveProjectReferences=true`).
+- [Domain events](domain-events.md) — Three-phase EF Core interceptor dispatch (`IDomainPreSaveHandler` up to 20 cascade rounds in-transaction, `IDomainPostCommitHandler`, `IDomainRollbackHandler` in fresh scopes) plus `DomainEventScopeFilter` and `DomainEventJobActivator`.
+- [Persistence](persistence.md) — Schema-per-service PostgreSQL/SQL Server setup, `SchemaGuard` & `MigrationRunner` under locks, `EntityFrameworkRepository` + `LinqSpecs`, `ICaseInsensitiveSearch`, `IShortIdGenerator`, `IUnitOfWork` 409 conflict mapping, and `IIdempotentExecutor`.
+- [Web layer](web-layer.md) — `AddPlatformLogging`, `AddPlatformWebApi`, fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` serialization defaults, `Correlation.Current` (`X-Correlation-Id`), `ForwardedHeaders`, and Swagger document scrubbing.
+- [Validation and pagination](validation-and-pagination.md) — SharpGrip FluentValidation auto-pipeline returning 422 `VALIDATION_ERROR`, `PlainText.Normalize` stripping zero-width/BOM/bidi characters, `IPaginationRequest` (`1..1000`, `[PaginationLimit]`, `[SkipPaginationValidation]`), and 400 for invalid sort fields.
+- [Authentication and permissions](authentication-and-permissions.md) — Composite JWT Bearer / HttpOnly cookie / `X-API-Key` (`InternalApi:ApiKey`) authentication, `[RequiredPermissions]` via claims or `RemotePermissionService` (`CacheSeconds=30`, 503 on outage), and `RequireCsrfHeader` (`X-CSRF`) for cookie mutations.
+- [Errors](errors.md) — RFC 9457 `application/problem+json` error contract with `code`, `traceId`, `correlationId`, and camelCase validation `errors`, 499 `REQUEST_CANCELLED`, non-leaking `ConfigurationException`, and ordered `IExceptionMapping`.
+- [Settings](settings.md) — Layered precedence (`features.json` -> `appsettings*.json` -> env -> store), `AddReloadableOptions`/`IReloadable<T>` keeping the last valid snapshot on invalid reload vs fixed `AddValidatedOptions`, and `Secrets:ReloadError` tracking.
+- [Testing](testing.md) — Unified `--test-framework nunit|xunit` attributes (`TestFramework.cs`, `TestSkip.Handler`) with `Shouldly`, sociable `InMemoryTestExecutionContext` (isolated Guid DB and Arrange/Act/Assert scopes), and real-server `[Integration]` tests via `tests/servers/up.sh`.
+- [Upgrade engine](upgrade-engine.md) — `dotskit` internal architecture combining Strategy, Builder (`PlanBuilder`), Composite Graph, and Persistent Saga (`Merging` -> `Conflicted` -> `Adapting` -> `Checking` -> `Advising` -> `PausedOnGate` -> `Committed`) with `.dotskit/plans/` crash recovery.
+- [The plan's cut](plan-cut.md) — Five-layer deterministic plan derivation (`L1` contracted `.csproj` graph, `L2` wide-blast registry, `L3` additions, `L4` moves edges, `L5` coverage assertion & deletions) proving criteria C1–C6.
+- [Code style](code-style.md) — Repository `.editorconfig`, `scripts/check-style.py` byte/Cyrillic enforcement, `dotnet format` rules, and `AnalysisLevel 8.0` quality/XML-doc settings for `tool/`.

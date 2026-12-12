@@ -1,0 +1,15 @@
+# Архитектурные решения (ADR)
+
+Зафиксированные проектные решения, отклонённые альтернативы и способы закрытия рисков в шаблоне и `dotskit`.
+
+- [ADR-001: Трёхфазные доменные события](001-three-phase-domain-events.ru.md) — Диспетчеризация `IHasDomainEvents` через EF Core-перехватчики в фазах pre-save (до 20 каскадных раундов в транзакции), post-commit и rollback (свежие DI scope) вместо MediatR и переопределения `SaveChanges`.
+- [ADR-002: Репозитории на спецификациях](002-repositories-on-specifications.ru.md) — Единый `ISpecificationRepository` / `EntityFrameworkRepository` на `LinqSpecs` (`&`, `|`, `!`), `ListPageAsync`, `Include` и белых списках `ISortableRequest` с ответом 400 на неизвестное поле сортировки.
+- [ADR-003: Генерация OpenAPI-схемы](003-api-schema-generation.ru.md) — Выгрузка OpenAPI прямо из `SchemaHost.Build` через `--schema-only --dump-schema` и `normalise_api_schema.py` без БД и секретов, без гонок портов и ошибок времени сборки.
+- [ADR-004: Версия продукта вручную](004-product-version-by-hand.ru.md) — Семантическая версия и заметки к релизу ведутся вручную в `version.json` и проставляются через `Directory.Build.props`, а `GIT_SHA` передаётся отдельно и выводится в `/health` и `/ready`.
+- [ADR-005: Тестирование сервиса](005-testing-a-service.ru.md) — Подбор самого дешёвого опровержимого теста для каждого слоя: чистые unit-тесты, социабельный `InMemoryTestExecutionContext` (Guid-БД и раздельные scope Arrange/Act/Assert), `TestHost`, reflection-гарды и `[Integration]` на реальных серверах.
+- [ADR-006: Ключи метаданных в JSON](006-json-metadata-key-convention.ru.md) — Метаданные `_comment_<Key>` и `_note_<Topic>` рядом с пустыми и неочевидными полями JSON, проверяемые `check-json-metadata.cs` и игнорируемые при биндинге опций.
+- [ADR-007: Стиль кода](007-code-style.ru.md) — Детерминированное форматирование отдано `check-style.py` и `dotnet format`, неформатируемые правила вкуса оставлены на `suggestion`, правила качества и CS1573 (`AnalysisLevel 8.0`) — на `warning`, без префикса `s_`.
+- [ADR-008: Ноль ИИ-атрибуции в истории](008-no-ai-attribution-in-history.ru.md) — Запрет упоминаний ИИ в коммитах через `commit-msg` хук и ревью, а также защита `trunk` как линии только fast-forward из буфера `dev` для сохранения подписей и статусов CI.
+- [ADR-009: Структура шаблона](009-the-structure-of-the-template.ru.md) — Разделение на `src/common` (ядро команды), `src/framework` (платформенные модули), `src/capabilities` (внешние системы по флагам) и `.dotskitignore` с пинами `@x.y` / `@major`.
+- [ADR-010: Файлы с широким радиусом поражения](010-high-blast-radius-files.ru.md) — Отделение реестра свойств файлов (`impact`, `stage`, `merge`, `gate`, `allowForce`) от движка `dotskit` для детерминированного вывода этапов обновления из графа проектов.
+- [ADR-011: Безопасность цепочки поставки](011-supply-chain-security.ru.md) — Публикация в NuGet только из CI через OIDC, сверка SHA-256 с GitHub Releases (`LegacyPackageHashes` для `<3.0`), отказ на deprecated-релизы, карантин 48ч (`cooldownHours`) и запрет `--force` (`allowForce: false`) на исполняемые файлы.

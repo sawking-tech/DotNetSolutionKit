@@ -1,0 +1,12 @@
+# Начало работы
+
+Точки входа для генерации решения, добавления сервисов и обновлений через `dotskit`, а также работы с ИИ-агентами.
+
+- [dotskit](dotskit.ru.md) — Обзор `dotnet new`-шаблона и CLI `dotskit` (`new`, `init`, `upgrade`), сценарии старта для новых и существующих решений.
+- [Что даёт шаблон](what-it-gives.ru.md) — Полный перечень готового фундамента: слои Clean Architecture с зависимостями внутрь, БД, outbox-шина, Hangfire, секреты в Infisical/Vault, фича-флаги, аудит, ошибки RFC 9457, auth и права, иерархия тенантов, OpenAPI diff, деплой Docker/K8s и тестовый каркас.
+- [Генерация решения](template.ru.md) — Установка шаблона, первый запуск `dotnet new DotNetSolutionKit --solution` и добавление сервисов через `dotskit new`, правила имён с точками (`-N`/`-P`/`-S` в namespace, C#-идентификаторах и схемах/очередях), первая миграция EF Core и локальные секреты в `appsettings.Secrets.json`.
+- [Структура решения](layout.ru.md) — Карта каталогов (`src/common`, `src/framework`, `src/capabilities`, `src/services`, `gateway`, `deploy`, `tests/servers`, `.dotskit/`), граф 4 проектов сервиса с зависимостями внутрь и изоляция NuGet-пакетов по флагам.
+- [Утилита dotskit](tool.ru.md) — Команды CLI (`new`, `init`, `upgrade`), `.dotskit/manifest.json`, `.dotskit/protected-files.json`, изолированный hive (`DOTSKIT_TEMPLATE_PACKAGES`/`SOURCE`), `SolutionLock`, атомарная замена файлов, 3-way merge через git (`dotskit/template`), коды возврата и проверка цепочки поставки.
+- [Обновление решения](upgrading.ru.md) — Полный цикл обновления (`--to`, `--force`, `--continue`, `--no-build`), пошаговый мерж по графу проектов, Roslyn-ремонт `using`/namespace/`ProjectReference` при переносе типов, централизованное управление пакетами (`Directory.Packages.props` + `src/package-versions/*.props`) и ручные шаги по версиям.
+- [Справочник](reference.ru.md) — Полная таблица параметров шаблона (`-N`, `-P`, `-S`, `--database`, `--messaging`, `--hangfire`, `-I`, `--vault`, `--audit`, `-FF`, `--storage`, `-CH`, `--mongodb`, `--notify`, `--diff-api`, `--hierarchy-rules`, `--api-gateway`, `--github-cicd`, `--code-style`, `--deploy`, `--test-framework`, `--agent`), совместимость флагов и опции `dotskit`.
+- [Работа с ИИ-агентами](agents.ru.md) — Разделение ролей автора и модели, исключённые модели (`GLM-5.3-flash`), запрет ИИ-атрибуции в истории git, выбор формата `--agent claude|opencode|none` и 15 поставляемых навыков (`scaffold-service`, `add-entity`, `plan-and-iterate`, `save-context` и др.).

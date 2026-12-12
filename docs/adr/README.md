@@ -1,0 +1,15 @@
+# Architectural Decision Records (ADR)
+
+Recorded design decisions, rejected alternatives, and risk mitigations across the template and `dotskit`.
+
+- [ADR-001: Three-phase domain events](001-three-phase-domain-events.md) — Dispatches `IHasDomainEvents` via EF Core interceptors across pre-save (up to 20 in-transaction cascade rounds), post-commit, and rollback (fresh DI scopes), rejecting MediatR and `SaveChanges` overrides.
+- [ADR-002: Repositories on specifications](002-repositories-on-specifications.md) — Standardizes `ISpecificationRepository` / `EntityFrameworkRepository` with `LinqSpecs` (`&`, `|`, `!`), `ListPageAsync`, `Include`, and `ISortableRequest` allow-lists returning 400 on unknown sort fields.
+- [ADR-003: API schema generation](003-api-schema-generation.md) — Dumps OpenAPI specs directly from `SchemaHost.Build` via `--schema-only --dump-schema` and `normalise_api_schema.py` with no DB or secrets, avoiding build-time host disposal and HTTP port races.
+- [ADR-004: Product version by hand](004-product-version-by-hand.md) — Keeps semantic version and release notes in `version.json` stamped by `Directory.Build.props`, with `GIT_SHA` tracked separately and exposed in `/health` and `/ready`.
+- [ADR-005: Testing a service](005-testing-a-service.md) — Matches each layer to its cheapest falsifiable test: pure unit tests, sociable `InMemoryTestExecutionContext` (Guid DB + isolated Arrange/Act/Assert scopes), `TestHost` pipeline tests, reflection guards, and `[Integration]` tests on real servers.
+- [ADR-006: JSON metadata keys](006-json-metadata-key-convention.md) — Uses `_comment_<Key>` and `_note_<Topic>` metadata keys beside empty or non-obvious JSON config fields, enforced by `check-json-metadata.cs` and ignored by typed options binding.
+- [ADR-007: Code style](007-code-style.md) — Assigns deterministic formatting to `check-style.py` and `dotnet format`, puts unformatted taste rules at `suggestion`, keeps `AnalysisLevel 8.0` quality/CS1573 rules at `warning`, and avoids `s_` static prefixes.
+- [ADR-008: No AI attribution in history](008-no-ai-attribution-in-history.md) — Forbids AI co-authorship/trailers in commits via `commit-msg` hook and review, and protects `trunk` as a fast-forward-only line from the `dev` buffer so commit signatures and CI checks remain intact.
+- [ADR-009: The structure of the template](009-the-structure-of-the-template.md) — Separates `src/common` (team-owned kernel), `src/framework` (platform modules), `src/capabilities` (flag-isolated external integrations), and `.dotskitignore` with `@x.y` / `@major` upgrade pins.
+- [ADR-010: High blast radius files](010-high-blast-radius-files.md) — Splits file classification (wide-blast registry atoms: `impact`, `stage`, `merge`, `gate`, `allowForce`) from `dotskit` staging mechanics so every upgrade plan is deterministically derived from the project graph.
+- [ADR-011: Supply chain security](011-supply-chain-security.md) — Enforces CI-only OIDC NuGet publishing, SHA-256 verification against GitHub Releases (with `LegacyPackageHashes` for `<3.0`), deprecation rejection, 48h cooldown (`cooldownHours`), and `allowForce: false` execution gates.

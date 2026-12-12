@@ -1,0 +1,17 @@
+# Архитектура
+
+Устройство слоёв, конвейеры рантайма, работа с БД, безопасность, тестирование и движок обновления `dotskit`.
+
+- [Архитектура и механики вкратце](overview.ru.md) — Плотная карта структуры решения, механик возможностей, переключателей рантайма, движка `dotskit` и ADR 001–011.
+- [Проекты и слои](projects-and-layers.ru.md) — Граф зависимостей между `src/common`, `src/framework`, `src/capabilities`, `src/services/<Service>` и `gateway` с направлением строго внутрь (`DisableTransitiveProjectReferences=true`).
+- [Доменные события](domain-events.ru.md) — Трёхфазная диспетчеризация через EF Core-перехватчики (`IDomainPreSaveHandler` до 20 каскадных раундов в транзакции, `IDomainPostCommitHandler` и `IDomainRollbackHandler` в новых scope), а также `DomainEventScopeFilter` и `DomainEventJobActivator`.
+- [Хранение данных](persistence.ru.md) — Схема на сервис в PostgreSQL/SQL Server, `SchemaGuard` и `MigrationRunner` под блокировками, `EntityFrameworkRepository` + `LinqSpecs`, `ICaseInsensitiveSearch`, `IShortIdGenerator`, маппинг конфликтов `IUnitOfWork` в 409 и `IIdempotentExecutor`.
+- [Веб-слой](web-layer.ru.md) — `AddPlatformLogging`, `AddPlatformWebApi`, фиксированный 10-шаговый порядок `UsePlatformPipeline`, настройки `PlatformJson`, `Correlation.Current` (`X-Correlation-Id`), `ForwardedHeaders` и очистка Swagger-документов.
+- [Валидация и пагинация](validation-and-pagination.ru.md) — Автовалидация SharpGrip + FluentValidation с ответом 422 `VALIDATION_ERROR`, `PlainText.Normalize` (очистка zero-width/BOM/bidi-символов), `IPaginationRequest` (`1..1000`, `[PaginationLimit]`, `[SkipPaginationValidation]`) и 400 для неверных полей сортировки.
+- [Аутентификация и права](authentication-and-permissions.ru.md) — Композитная схема JWT Bearer / HttpOnly cookie / `X-API-Key` (`InternalApi:ApiKey`), `[RequiredPermissions]` через claims или `RemotePermissionService` (`CacheSeconds=30`, 503 при отказе) и `RequireCsrfHeader` (`X-CSRF`) для мутаций по cookie.
+- [Ошибки](errors.ru.md) — Контракт RFC 9457 `application/problem+json` с `code`, `traceId`, `correlationId` и camelCase `errors`, 499 `REQUEST_CANCELLED`, скрытие деталей `ConfigurationException` и приоритетный `IExceptionMapping`.
+- [Настройки](settings.ru.md) — Иерархия источников (`features.json` -> `appsettings*.json` -> env -> store), `AddReloadableOptions`/`IReloadable<T>` (сохраняет последний валидный снимок при ошибке обновления) vs `AddValidatedOptions` и отслеживание `Secrets:ReloadError`.
+- [Тестирование](testing.ru.md) — Единые атрибуты `--test-framework nunit|xunit` (`TestFramework.cs`, `TestSkip.Handler`) и `Shouldly`, социабельный `InMemoryTestExecutionContext` (отдельная Guid-БД и scope Arrange/Act/Assert) и интеграционные тесты `[Integration]` через `tests/servers/up.sh`.
+- [Движок обновления](upgrade-engine.ru.md) — Внутренняя архитектура `dotskit`: Strategy, Builder (`PlanBuilder`), Composite Graph и Persistent Saga (`Merging` -> `Conflicted` -> `Adapting` -> `Checking` -> `Advising` -> `PausedOnGate` -> `Committed`) с журналом в `.dotskit/plans/`.
+- [Нарезка плана](plan-cut.ru.md) — Пятислойный детерминированный вывод плана (`L1` сжатый граф `.csproj`, `L2` реестр wide-blast файлов, `L3` добавления, `L4` рёбра переносов, `L5` проверка покрытия и удаления), доказывающий инварианты C1–C6.
+- [Стиль кода](code-style.ru.md) — Корневой `.editorconfig`, проверка байтов и кириллицы через `scripts/check-style.py`, правила `dotnet format` и `AnalysisLevel 8.0` для `tool/`.
