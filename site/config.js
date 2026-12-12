@@ -32,7 +32,6 @@ window.SITE = {
       ["roadmap", "docs/roadmap", ["Roadmap", "Дорожная карта"], true],
     ]},
     { group: ["Architecture", "Архитектура"], docs: [
-      ["arch-overview", "docs/architecture/overview", ["Architecture and mechanics at a glance", "Архитектура и механики вкратце"], true],
       ["layers", "docs/architecture/projects-and-layers", ["Projects and layers", "Проекты и слои"], true],
       ["web-layer", "docs/architecture/web-layer", ["Web layer", "Веб-слой"], true],
       ["errors", "docs/architecture/errors", ["Errors", "Ошибки"], true],

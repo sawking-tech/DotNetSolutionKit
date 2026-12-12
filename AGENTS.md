@@ -57,7 +57,7 @@ merge that preserves the team's changes. Its manifest is `.dotskit/manifest.json
 `version.json` holds the version and release notes in English and Russian. The source carries the next
 minor with an `-rc` label. `dev` is the working branch; releases are published from `master` on a tag.
 For a dense map of all template capabilities, `dotskit` mechanics, invariants and ADRs, read
-`docs/architecture/overview.md`.
+`docs/README.md` and `docs/architecture/README.md`.
 
 ## Layout
 

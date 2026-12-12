@@ -4,7 +4,7 @@
 
 With minimal flags, the output is a nearly empty .NET solution suited for a single monolith and requires no DDD ceremony, deep git knowledge, or future upgrades. Capabilities (domain events, outbox messaging, Hangfire jobs, YARP gateway, audit, feature flags) are added per flag via `dotnet new` or `dotskit`, upgraded with `dotskit upgrade`, or kept standalone.
 
-For a single-page technical map of runtime invariants, capabilities, `dotskit` internals, and ADRs, read [Architecture and mechanics at a glance](architecture/overview.md). Each section below summarizes its area and links to a folder `README.md` with a factual digest of every document inside.
+For a detailed technical map of runtime invariants, project boundaries, and the `dotskit` upgrade engine, see [Architecture](architecture/README.md). Each section below summarizes its area and links to its folder `README.md` with a factual digest of every document inside.
 
 ```mermaid
 mindmap
@@ -59,7 +59,7 @@ Installing the `DotNetSolutionKit` template and the `dotskit` CLI (`new`, `init`
 ### [Architecture](architecture/README.md)
 
 Runtime architecture, project dependency rules (`DisableTransitiveProjectReferences=true`), and the `dotskit` upgrade engine:
-- [overview](architecture/overview.md), inward-pointing layers, 3-phase EF Core domain events (`PreSave` up to 20 cascades, `PostCommit`, `Rollback`), specification repositories (`LinqSpecs` + sort allow-lists), fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` defaults, SharpGrip 422 validation with `PlainText.Normalize`, composite JWT/cookie/`X-API-Key` auth with `X-CSRF` and `RemotePermissionService`, RFC 9457 `application/problem+json` errors, and reloadable vs startup-validated options.
+- inward-pointing layers (`src/common`, `src/framework`, `src/capabilities`, `src/services`), 3-phase EF Core domain events (`PreSave` up to 20 cascades, `PostCommit`, `Rollback`), specification repositories (`LinqSpecs` + sort allow-lists), fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` defaults, SharpGrip 422 validation with `PlainText.Normalize`, composite JWT/cookie/`X-API-Key` auth with `X-CSRF` and `RemotePermissionService`, RFC 9457 `application/problem+json` errors, and reloadable vs startup-validated options.
 - unified NUnit/xUnit harness (`InMemoryTestExecutionContext` per-test Guid DB + real-server `[Integration]` via `tests/servers/up.sh`), formatter-owned `.editorconfig` style, and the 5-layer `L1–L5` upgrade planner + Strategy/Builder/Composite/Persistent Saga engine.
 
 ### [Features](features/README.md)

@@ -4,7 +4,7 @@
 
 С минимальным набором флагов на выходе получается почти пустой проект, который подходит для одного монолита и не требует знать git в деталях, применять DDD или обновляться через `dotskit`. Нужные модули (доменные события, outbox, фоновые задачи, шлюз, аудит, фича-флаги) подключаются по флагам через `dotnet new` или `dotskit`, а дальше решение можно либо обновлять через `dotskit upgrade`, либо вести самостоятельно.
 
-Техническая карта инвариантов рантайма, возможностей, механик `dotskit` и ADR собрана на одной странице — [Архитектура и механики вкратце](architecture/overview.ru.md). Ниже — двухуровневый индекс: каждый раздел суммирует свою область и ведёт на `README.ru.md` каталога с выжимкой каждого документа.
+Техническая карта инвариантов рантайма, границ проектов и движка `dotskit` собрана в [Архитектуре](architecture/README.ru.md). Ниже — двухуровневый индекс: каждый раздел суммирует свою область и ведёт на `README.ru.md` каталога с выжимкой каждого документа.
 
 ```mermaid
 mindmap
@@ -59,7 +59,7 @@ mindmap
 ### [Архитектура](architecture/README.ru.md)
 
 Архитектура рантайма, правила зависимостей (`DisableTransitiveProjectReferences=true`) и движок обновления `dotskit`:
-- [обзор](architecture/overview.ru.md), слои внутрь, трёхфазные доменные события EF Core (`PreSave` до 20 каскадных раундов, `PostCommit`, `Rollback`), репозитории на спецификациях (`LinqSpecs` + белые списки сортировки), фиксированный 10-шаговый `UsePlatformPipeline`, настройки `PlatformJson`, автовалидация SharpGrip (422) с `PlainText.Normalize`, композитная аутентификация JWT/cookie/`X-API-Key` с `X-CSRF` и `RemotePermissionService`, ошибки RFC 9457 `application/problem+json` и перечитываемые vs фиксированные опции.
+- слои внутрь (`src/common`, `src/framework`, `src/capabilities`, `src/services`), трёхфазные доменные события EF Core (`PreSave` до 20 каскадных раундов, `PostCommit`, `Rollback`), репозитории на спецификациях (`LinqSpecs` + белые списки сортировки), фиксированный 10-шаговый `UsePlatformPipeline`, настройки `PlatformJson`, автовалидация SharpGrip (422) с `PlainText.Normalize`, композитная аутентификация JWT/cookie/`X-API-Key` с `X-CSRF` и `RemotePermissionService`, ошибки RFC 9457 `application/problem+json` и перечитываемые vs фиксированные опции.
 - единый каркас NUnit/xUnit (`InMemoryTestExecutionContext` с Guid-БД на тест + интеграционные `[Integration]` через `tests/servers/up.sh`), стиль кода под управлением форматтеров, 5-слойный вывод плана `L1–L5` и движок Strategy/Builder/Composite/Persistent Saga.
 
 ### [Возможности](features/README.ru.md)
