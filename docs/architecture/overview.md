@@ -1,8 +1,8 @@
 # Architecture and mechanics at a glance
 
-One dense map of what DotNetSolutionKit generates, how its runtime and `dotskit` mechanics work, and which invariants hold across the solution.
+Map of what DotNetSolutionKit generates, how its runtime and `dotskit` mechanics work, and which invariants hold across the solution.
 
-> **Minimal entry threshold, modular scale:** With minimal flags, a generated solution is an uncluttered, nearly empty .NET solution usable even for a single monolith without forcing DDD ceremony, expert git skills, or mandatory future upgrades. Every capability is modular and opt-in, so the same foundation scales from a simple service to a multi-service system with domain events, outbox messaging, and full operations.
+With minimal flags, a generated solution is a nearly empty .NET project suited even for a single monolith, without forcing DDD ceremony, deep git skills, or future upgrades. Capabilities (domain events, outbox messaging, Hangfire jobs, YARP gateway, audit, feature flags) are opt-in per flag and isolated by project.
 
 ## 1. Solution structure and dependency rules
 
@@ -36,12 +36,12 @@ Dependencies point strictly inward (`DisableTransitiveProjectReferences=true`); 
 
 `dotskit` (`SawKing.DotsKit.Tool`) owns `.dotskit/manifest.json` and installs `SawKing.DotsKit.Template` of its own version into an isolated hive (`DOTSKIT_TEMPLATE_PACKAGES` / `DOTSKIT_TEMPLATE_SOURCE` override).
 
-- **Safety & atomicity:** `SolutionLock` allows one run per solution; tree cleanliness checked before plan and before write (`--allow-dirty` commits uncommitted work beside the run); atomic file swap (`*.dotskit-new` / `*.dotskit-old`); symlinks outside solution refused; git-ignored files (local secrets) never overwritten; `All.sln` updated only via `dotnet sln`, never text-merged.
-- **3-way git merge (`dotskit/template`):** base adopted via `git commit-tree`/`update-ref` without firing team hooks; `StyleMergeDriver` normalizes line endings/BOM/trailing spaces and runs `dotnet format whitespace` + `style` on files touched by both sides using the union of template + team `.editorconfig` (layout rules raised to `warning` in a temp copy). `--force` applies `-X theirs` except where registry sets `allowForce: false`.
-- **Upgrade engine & plan derivation:**
-  1. *5-layer plan cut (`L1–L5`):* contracts services in `.csproj` `<ProjectReference>` graph (`L1`), applies wide-blast file registry classes (`L2`), groups additions (`L3`), adds move edges (`L4`), and asserts full diff coverage + deletion ordering (`L5`) — guaranteeing invariants C1–C6 (restore before compile, arrival before departure, reference before user, conflict-free additions, determinism, every prefix compiles).
-  2. *4 patterns:* Strategy (splitting, conflict resolution, repair, formatting, release source), Builder (`PlanBuilder`), Composite Graph (`shared` with `Directory.Build.props` / `Directory.Packages.props` always first), and Persistent Saga (`Merging` -> `[Conflicted]` -> `Adapting` -> `Checking` -> `[Advising -> PausedOnGate]` -> `Committed`) journaled in `manifest.json` + `.dotskit/plans/<branch>.<hash4>.json` (`--continue` resumes).
-- **Adaptation & supply chain:** Roslyn rewrites `ProjectReference` and `using` across moved types; `KeepReferenced` preserves versions still referenced by unmerged parts; `.dotskitignore` (root or subtrees) supports pins (`@2.9`, `@2`, `@major`); `IsMajorStep` resolves `"source"` to the tool's assembly major. Packages are verified against GitHub Release SHA-256 (or `LegacyPackageHashes` for `<3.0`), refuse deprecated releases, and enforce a 48h cooldown (`--cooldown 0` bypass).
+- `SolutionLock` allows one run per solution; tree cleanliness checked before plan and before write (`--allow-dirty` commits uncommitted work beside the run); atomic file swap (`*.dotskit-new` / `*.dotskit-old`); symlinks outside solution refused; git-ignored files (local secrets) never overwritten; `All.sln` updated only via `dotnet sln`, never text-merged.
+- 3-way git merge (`dotskit/template`): base adopted via `git commit-tree`/`update-ref` without firing team hooks; `StyleMergeDriver` normalizes line endings/BOM/trailing spaces and runs `dotnet format whitespace` + `style` on files touched by both sides using the union of template + team `.editorconfig` (layout rules raised to `warning` in a temp copy). `--force` applies `-X theirs` except where registry sets `allowForce: false`.
+- Upgrade engine & plan derivation:
+  1. 5-layer plan cut (`L1–L5`): contracts services in `.csproj` `<ProjectReference>` graph (`L1`), applies wide-blast file registry classes (`L2`), groups additions (`L3`), adds move edges (`L4`), and asserts full diff coverage + deletion ordering (`L5`) — guaranteeing invariants C1–C6 (restore before compile, arrival before departure, reference before user, conflict-free additions, determinism, every prefix compiles).
+  2. 4 patterns: Strategy (splitting, conflict resolution, repair, formatting, release source), Builder (`PlanBuilder`), Composite Graph (`shared` with `Directory.Build.props` / `Directory.Packages.props` always first), and Persistent Saga (`Merging` -> `[Conflicted]` -> `Adapting` -> `Checking` -> `[Advising -> PausedOnGate]` -> `Committed`) journaled in `manifest.json` + `.dotskit/plans/<branch>.<hash4>.json` (`--continue` resumes).
+- Adaptation & supply chain: Roslyn rewrites `ProjectReference` and `using` across moved types; `KeepReferenced` preserves versions still referenced by unmerged parts; `.dotskitignore` (root or subtrees) supports pins (`@2.9`, `@2`, `@major`); `IsMajorStep` resolves `"source"` to the tool's assembly major. Packages are verified against GitHub Release SHA-256 (or `LegacyPackageHashes` for `<3.0`), refuse deprecated releases, and enforce a 48h cooldown (`--cooldown 0` bypass).
 
 ## 4. Architectural decisions (ADR-001 to ADR-011)
 

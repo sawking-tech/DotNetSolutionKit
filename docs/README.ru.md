@@ -1,10 +1,10 @@
 # Документация
 
-**DotNetSolutionKit (dotskit)** генерирует решение .NET под нужды команды — каркас для DDD и чистой архитектуры, CI, развёртывание и тесты, а модули и интеграции с инфраструктурными сервисами включаются флагами. `dotskit` добавляет в решение сервисы, а в сервисы — флаги. Созданное решение — обычное .NET-решение, которое принадлежит команде.
+**DotNetSolutionKit (dotskit)** генерирует решение .NET под нужды команды: каркас для DDD и чистой архитектуры, CI, развёртывание и тесты, а модули и интеграции с инфраструктурными сервисами включаются флагами. `dotskit` добавляет в решение сервисы, а в сервисы — флаги. Созданное решение принадлежит команде и остаётся обычным .NET-решением.
 
-Структура решения намеренно минимальна, а порог входа — низкий: с минимальным набором флагов это почти пустой, простой проект, подходящий даже для одного монолита, без требования в совершенстве знать git, DDD или чистую архитектуру. По мере роста нужные модули (доменные события, outbox, фоновые задачи, шлюз, аудит, фича-флаги) подключаются по одному — через `dotnet new` или `dotskit`, с возможностью обновляться через `dotskit upgrade` или вообще не обновляться и жить как с обычным кодом.
+С минимальным набором флагов на выходе получается почти пустой проект, который подходит для одного монолита и не требует знать git в деталях, применять DDD или обновляться через `dotskit`. Нужные модули (доменные события, outbox, фоновые задачи, шлюз, аудит, фича-флаги) подключаются по флагам через `dotnet new` или `dotskit`, а дальше решение можно либо обновлять через `dotskit upgrade`, либо вести самостоятельно.
 
-Плотная техническая карта инвариантов рантайма, возможностей, механик `dotskit` и ADR на одной странице — в [Архитектуре и механиках вкратце](architecture/overview.ru.md). Ниже — двухуровневый индекс: каждый раздел суммирует свою область и ведёт на `README.ru.md` каталога с фактической выжимкой каждого документа.
+Техническая карта инвариантов рантайма, возможностей, механик `dotskit` и ADR собрана на одной странице — [Архитектура и механики вкратце](architecture/overview.ru.md). Ниже — двухуровневый индекс: каждый раздел суммирует свою область и ведёт на `README.ru.md` каталога с выжимкой каждого документа.
 
 ```mermaid
 mindmap
@@ -59,14 +59,14 @@ mindmap
 ### [Архитектура](architecture/README.ru.md)
 
 Архитектура рантайма, правила зависимостей (`DisableTransitiveProjectReferences=true`) и движок обновления `dotskit`:
-- **Ядро и конвейер:** [обзор](architecture/overview.ru.md), слои внутрь, трёхфазные доменные события EF Core (`PreSave` до 20 каскадных раундов, `PostCommit`, `Rollback`), репозитории на спецификациях (`LinqSpecs` + белые списки сортировки), фиксированный 10-шаговый `UsePlatformPipeline`, настройки `PlatformJson`, автовалидация SharpGrip (422) с `PlainText.Normalize`, композитная аутентификация JWT/cookie/`X-API-Key` с `X-CSRF` и `RemotePermissionService`, ошибки RFC 9457 `application/problem+json` и перечитываемые vs фиксированные опции.
-- **Тесты и движок:** единый каркас NUnit/xUnit (`InMemoryTestExecutionContext` с Guid-БД на тест + интеграционные `[Integration]` через `tests/servers/up.sh`), стиль кода под управлением форматтеров, 5-слойный вывод плана `L1–L5` и движок Strategy/Builder/Composite/Persistent Saga.
+- [обзор](architecture/overview.ru.md), слои внутрь, трёхфазные доменные события EF Core (`PreSave` до 20 каскадных раундов, `PostCommit`, `Rollback`), репозитории на спецификациях (`LinqSpecs` + белые списки сортировки), фиксированный 10-шаговый `UsePlatformPipeline`, настройки `PlatformJson`, автовалидация SharpGrip (422) с `PlainText.Normalize`, композитная аутентификация JWT/cookie/`X-API-Key` с `X-CSRF` и `RemotePermissionService`, ошибки RFC 9457 `application/problem+json` и перечитываемые vs фиксированные опции.
+- единый каркас NUnit/xUnit (`InMemoryTestExecutionContext` с Guid-БД на тест + интеграционные `[Integration]` через `tests/servers/up.sh`), стиль кода под управлением форматтеров, 5-слойный вывод плана `L1–L5` и движок Strategy/Builder/Composite/Persistent Saga.
 
 ### [Возможности](features/README.ru.md)
 
 Опциональные модули, изолированные по проектам и переключателям рантайма `<Area>:Enabled`:
-- **Платформа и API:** YARP `--api-gateway` (валидация JWT, очистка клиентских заголовков/CORS, `X-Forwarded-Prefix`, обрезанный Swagger), `--diff-api` (`oasdiff` по `--schema-only` дампам с истекающими по версии исключениями), `-FF` общий `features.json` с пинами `Pinned` и `[FeatureGate]`, `--hierarchy-rules` на материализованном пути `int[] Path`, `--code-style` с объединением стилей при обновлении и `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
-- **Инфраструктура и шина:** Hangfire (`-H`) с переносом актора и корреляции, `--messaging rabbitmq:outbox|direct`, `--audit` через outbox (сущности + массовые записи и `AuditGuardTests`), хранилища секретов `-I`/`--vault`, S3/SeaweedFS `--storage`, ClickHouse `-CH` с `ClickHouseSchemaGuard`, `--mongodb` рядом с основной БД и `--notify email` (`Smtp`/`GraphApi` + песочница вне Production).
+- YARP `--api-gateway` (валидация JWT, очистка клиентских заголовков/CORS, `X-Forwarded-Prefix`, обрезанный Swagger), `--diff-api` (`oasdiff` по `--schema-only` дампам с истекающими по версии исключениями), `-FF` общий `features.json` с пинами `Pinned` и `[FeatureGate]`, `--hierarchy-rules` на материализованном пути `int[] Path`, `--code-style` с объединением стилей при обновлении и `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
+- Hangfire (`-H`) с переносом актора и корреляции, `--messaging rabbitmq:outbox|direct`, `--audit` через outbox (сущности + массовые записи и `AuditGuardTests`), хранилища секретов `-I`/`--vault`, S3/SeaweedFS `--storage`, ClickHouse `-CH` с `ClickHouseSchemaGuard`, `--mongodb` рядом с основной БД и `--notify email` (`Smtp`/`GraphApi` + песочница вне Production).
 
 ### [Эксплуатация](operations/README.ru.md)
 

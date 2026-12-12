@@ -1,10 +1,10 @@
 # Documentation
 
-**DotNetSolutionKit (dotskit)** generates a .NET solution to a team's needs - the frame for DDD and Clean Architecture, CI, deployment and tests, with modules and integrations with infrastructure services turned on by flags. `dotskit` adds services to the solution and flags to its services. The generated solution is an ordinary .NET solution the team owns.
+**DotNetSolutionKit (dotskit)** generates a .NET solution to a team's needs: the frame for DDD and Clean Architecture, CI, deployment and tests, with modules and infrastructure integrations turned on by flags. `dotskit` adds services to the solution and flags to its services. The generated solution is an ordinary .NET solution the team owns.
 
-Its layout is deliberately minimal and the entry threshold is low: with minimal flags it starts as a clean, nearly empty solution suitable even for a single monolith, without forcing deep git, DDD, or Clean Architecture ceremony. As requirements grow, modular capabilities (domain events, outbox, background jobs, gateway, audit, feature flags) snap in cleanly — scaffolded via `dotnet new` or `dotskit`, upgraded later with `dotskit upgrade`, or kept standalone with zero lock-in.
+With minimal flags, the output is a nearly empty .NET solution suited for a single monolith and requires no DDD ceremony, deep git knowledge, or future upgrades. Capabilities (domain events, outbox messaging, Hangfire jobs, YARP gateway, audit, feature flags) are added per flag via `dotnet new` or `dotskit`, upgraded with `dotskit upgrade`, or kept standalone.
 
-For the full single-page technical map of runtime invariants, capabilities, `dotskit` internals, and ADRs, start with [Architecture and mechanics at a glance](architecture/overview.md). Below is the two-level index: each section summarizes its area and links to its folder `README.md`, which holds a factual digest of every document inside.
+For a single-page technical map of runtime invariants, capabilities, `dotskit` internals, and ADRs, read [Architecture and mechanics at a glance](architecture/overview.md). Each section below summarizes its area and links to a folder `README.md` with a factual digest of every document inside.
 
 ```mermaid
 mindmap
@@ -59,14 +59,14 @@ Installing the `DotNetSolutionKit` template and the `dotskit` CLI (`new`, `init`
 ### [Architecture](architecture/README.md)
 
 Runtime architecture, project dependency rules (`DisableTransitiveProjectReferences=true`), and the `dotskit` upgrade engine:
-- **Core & pipeline:** [overview](architecture/overview.md), inward-pointing layers, 3-phase EF Core domain events (`PreSave` up to 20 cascades, `PostCommit`, `Rollback`), specification repositories (`LinqSpecs` + sort allow-lists), fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` defaults, SharpGrip 422 validation with `PlainText.Normalize`, composite JWT/cookie/`X-API-Key` auth with `X-CSRF` and `RemotePermissionService`, RFC 9457 `application/problem+json` errors, and reloadable vs startup-validated options.
-- **Testing & engine:** unified NUnit/xUnit harness (`InMemoryTestExecutionContext` per-test Guid DB + real-server `[Integration]` via `tests/servers/up.sh`), formatter-owned `.editorconfig` style, and the 5-layer `L1–L5` upgrade planner + Strategy/Builder/Composite/Persistent Saga engine.
+- [overview](architecture/overview.md), inward-pointing layers, 3-phase EF Core domain events (`PreSave` up to 20 cascades, `PostCommit`, `Rollback`), specification repositories (`LinqSpecs` + sort allow-lists), fixed 10-step `UsePlatformPipeline` middleware order, `PlatformJson` defaults, SharpGrip 422 validation with `PlainText.Normalize`, composite JWT/cookie/`X-API-Key` auth with `X-CSRF` and `RemotePermissionService`, RFC 9457 `application/problem+json` errors, and reloadable vs startup-validated options.
+- unified NUnit/xUnit harness (`InMemoryTestExecutionContext` per-test Guid DB + real-server `[Integration]` via `tests/servers/up.sh`), formatter-owned `.editorconfig` style, and the 5-layer `L1–L5` upgrade planner + Strategy/Builder/Composite/Persistent Saga engine.
 
 ### [Features](features/README.md)
 
 Opt-in capabilities isolated into their own projects and runtime `<Area>:Enabled` switches:
-- **Platform & API:** YARP `--api-gateway` (JWT validation, header/CORS stripping, `X-Forwarded-Prefix`, pruned Swagger aggregation), `--diff-api` (`oasdiff` over `--schema-only` OpenAPI dumps with version-expiring ignores), `-FF` shared `features.json` with `Pinned` overrides and `[FeatureGate]`, `--hierarchy-rules` materialized `int[] Path` tree checks, `--code-style` union formatting on upgrades, and `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
-- **Infrastructure & messaging:** Hangfire (`-H`) with actor/correlation propagation, `--messaging rabbitmq:outbox|direct`, `--audit` outbox entity/set-based journal with `AuditGuardTests`, `-I`/`--vault` secret stores, `--storage` S3/SeaweedFS, `-CH` ClickHouse with `ClickHouseSchemaGuard`, `--mongodb` beside primary DB, and `--notify email` (`Smtp`/`GraphApi` + non-Production sandbox).
+- YARP `--api-gateway` (JWT validation, header/CORS stripping, `X-Forwarded-Prefix`, pruned Swagger aggregation), `--diff-api` (`oasdiff` over `--schema-only` OpenAPI dumps with version-expiring ignores), `-FF` shared `features.json` with `Pinned` overrides and `[FeatureGate]`, `--hierarchy-rules` materialized `int[] Path` tree checks, `--code-style` union formatting on upgrades, and `--github-cicd` (`ci.yml`, `coverage.yml`, `gitleaks`).
+- Hangfire (`-H`) with actor/correlation propagation, `--messaging rabbitmq:outbox|direct`, `--audit` outbox entity/set-based journal with `AuditGuardTests`, `-I`/`--vault` secret stores, `--storage` S3/SeaweedFS, `-CH` ClickHouse with `ClickHouseSchemaGuard`, `--mongodb` beside primary DB, and `--notify email` (`Smtp`/`GraphApi` + non-Production sandbox).
 
 ### [Operations](operations/README.md)
 
