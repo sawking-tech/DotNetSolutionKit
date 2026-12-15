@@ -108,7 +108,7 @@ internal static class Folders
         {
             try
             {
-                File.WriteAllText(Path.Combine(Run, PidFile), Environment.ProcessId.ToString());
+                File.WriteAllText(Path.Combine(Run, PidFile), Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -243,10 +243,16 @@ internal static class Folders
 
     public static void Copy(string from, string to)
     {
+        var created = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(to, Path.GetRelativePath(from, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var dir = Path.GetDirectoryName(target)!;
+            if (created.Add(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
             File.Copy(file, target, overwrite: true);
         }
     }
@@ -258,11 +264,17 @@ internal static class Folders
     public static string Overlay(string baseDir, string nextDir, Func<string, bool> fromNext)
     {
         var tree = NewTemp("overlay");
+        var created = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var (from, file) in RelativeFiles(baseDir).Where(f => !fromNext(f)).Select(f => (baseDir, f))
             .Concat(RelativeFiles(nextDir).Where(fromNext).Select(f => (nextDir, f))))
         {
             var target = Path.Combine(tree, file);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var dir = Path.GetDirectoryName(target)!;
+            if (created.Add(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
             File.Copy(Path.Combine(from, file), target);
         }
 
@@ -272,7 +284,7 @@ internal static class Folders
     /// <summary>The template's files of a tree, relative to it, with forward slashes.</summary>
     public static IEnumerable<string> RelativeFiles(string root) =>
         FilesOf(root).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/'))
-            .Where(f => !f.Split('/').Any(Layout.Ignored.Contains));
+            .Where(f => !Layout.IsIgnored(Path.GetFileName(f)));
 
     /// <summary>
     /// Every file of a tree, by full path, without descending into a folder that is a link: a committed link would
@@ -287,7 +299,7 @@ internal static class Folders
             var folder = folders.Pop();
             foreach (var child in Directory.EnumerateDirectories(folder))
             {
-                if (new DirectoryInfo(child).LinkTarget is null && !Layout.Ignored.Contains(Path.GetFileName(child)))
+                if (new DirectoryInfo(child).LinkTarget is null && !Layout.IsIgnored(Path.GetFileName(child)))
                 {
                     folders.Push(child);
                 }

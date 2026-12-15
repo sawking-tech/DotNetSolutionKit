@@ -37,15 +37,16 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             await projects.RemoveMissingAsync(root, ct);
         }
 
-        // Parallel: each service generated into its own folder by its own template instance, then the trees merged one by one.
+        // Generate each service into its own temp folder; reuse the already-installed hive for the first service
+        // and spin up parallel hives only for additional services.
         var serviceFolders = new List<(string Name, string Folder)>();
         try
         {
-            var tasks = services.Select(async service =>
+            var tasks = services.Select(async (service, index) =>
             {
                 var name = service.Service ?? "service";
                 var folder = Path.Combine(Folders.NewTemp("staging-service"), "solution");
-                var ownTemplate = templates.New(manifest.Template);
+                var ownTemplate = index == 0 ? template : templates.New(manifest.Template);
                 await ownTemplate.GenerateAsync(TemplateArgs.ForService(manifest.SolutionArgs, service).ForVersion(manifest.Template), manifest.Template, folder, ct);
                 return (name, folder);
             });

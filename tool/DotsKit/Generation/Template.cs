@@ -122,6 +122,7 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, Re
     public static string? SourcesFolder => Environment.GetEnvironmentVariable(SourcesVariable) is { Length: > 0 } folder ? folder : null;
 
     private readonly Dictionary<string, ITemplate> _templates = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<string>> _packages = new(StringComparer.Ordinal);
 
     public ITemplate Of(string version)
     {
@@ -151,15 +152,24 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, Re
             return Task.FromResult(SourcesFolder ?? throw new InvalidOperationException($"The solution was generated from the template's sources: set {SourcesVariable} to their folder."));
         }
 
-        return InstallAsync(version, ct);
+        // Resolve, verify, and download a published version once per run: parallel hives share the verified file.
+        Task<string> pending;
+        lock (_packages)
+        {
+            if (!_packages.TryGetValue(version, out pending!) || pending.IsFaulted || pending.IsCanceled)
+            {
+                _packages[version] = pending = InstallAsync(version, CancellationToken.None);
+            }
+        }
+
+        return pending.WaitAsync(ct);
     }
 
     private async Task<string> InstallAsync(string version, CancellationToken ct)
     {
         if (TemplateVersions.IsPublished(version))
         {
-            // ADR-011, section 3: a release younger than the cooldown is not taken; --cooldown 0 is the stated way to
-            // skip the wait.
+            // ADR-011, section 3: a release younger than the cooldown is not taken; --cooldown 0 skips the wait.
             var wait = cooldown();
             var packageId = TemplateVersions.PackageIdOf(version);
             if (await age.WhyTooYoungAsync(packageId, version, wait.Hours, wait.FromManifest, ct) is { } why)
@@ -168,20 +178,15 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, Re
             }
 
 #if DEBUG
-            // A Debug-only path for a package built on the machine but not published: its bytes are checked against the
-            // same hash any other install is, so the folder cannot carry a package the release does not name.
+            // A Debug-only path for a local package: verified against the same release hash as nuget.org.
             if (TemplatePackages.PackageInFolder(TemplatePackages.Folder, packageId, version, TemplateVersions.BridgeIdOf(version)) is { } local)
             {
                 return await trust.VerifiedLocalAsync(local, version, ct);
             }
 #endif
 
-            // ADR-011, section 2: the package from nuget.org is checked against the hash its release carries, and a
-            // mismatch stops the run. The package lands in a folder named for this install: two runs - two sandboxes of
-            // one test, two shells - download and check in parallel, and a shared path would have one read a file the
-            // other is still writing. The folder stays: dotnet new reads the package from it after the check.
-            var packageFolder = Path.Combine(Path.GetTempPath(), $"dotskit-packages-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(packageFolder);
+            // ADR-011, section 2: verify the downloaded nupkg against the release hash in a run-scoped temp folder.
+            var packageFolder = Folders.NewTemp("packages");
             return await trust.VerifiedAsync(packageId, version, packageFolder, ct);
         }
 

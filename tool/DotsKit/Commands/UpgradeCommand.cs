@@ -176,13 +176,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         await GitPreconditions.CheckAsync(git, root, options, ct);
         return await WithUncommittedAsync(root, options, async () =>
         {
-            // What the solution's git ignores is not the solution: a TestResults left by a test run is no part.
-            var leftAlone = await ignored.InAsync(root, ct);
-            var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
-            // The registry answers for the paths the tree does not place: a file it names goes with the shared part, and
-            // one it names either is a defect the derivation stops at (ADR-010).
-            var knownWide = await KnownWideAsync(root, files, ct);
-            IReadOnlyList<string> parts = PartsOf(root, upgrade, files, knownWide);
+            IReadOnlyList<string> parts = await PartsOfAsync(root, current, upgrade, ct);
 
             while (true)
             {
@@ -197,9 +191,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                     return code;
                 }
 
-                // The part stands: commit it, so the next part merges over it, and read what the step wrote. The commit
-                // the part ends the upgrade with says so: a part left in conflict and resolved is taken again, and its
-                // second run moves the version, not the finish step.
+                // Commit the merged part before taking the next one; the final part clears Upgrade and ends the run.
                 current = Manifest.Load(root)!;
                 await git.CommitAsync(root, merged is { } part && current.Upgrade is not null
                     ? $"dotskit: the upgrade to {upgrade.To}, part {part}"
@@ -207,7 +199,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 if (current.Upgrade is not { } next)
                 {
                     StoredPlan.Remove(root);
-                    FlexAsync(root, ct).Wait(ct);
+                    await FlexAsync(root, ct);
                     return ExitCode.Done;
                 }
 
@@ -218,20 +210,32 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     }
 
     /// <summary>
-    /// Whether the registry answers for a path of the solution: the template's entries read from the template's output
-    /// the upgrade goes to, the team's from the solution itself, matched by git's own masks (ADR-010).
+    /// Reads the parts from the stored plan when one exists for this upgrade; otherwise derives them from the
+    /// solution tree and the target template's protected-files registry (ADR-010).
     /// </summary>
-    /// <param name="root">The solution's root.</param>
-    /// <param name="files">The files of the solution, relative to the root with forward slashes.</param>
-    /// <param name="ct">Cancels the match.</param>
-    private async Task<Func<string, bool>> KnownWideAsync(string root, IReadOnlyList<string> files, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> PartsOfAsync(string root, Manifest current, UpgradeInProgress upgrade, CancellationToken ct)
     {
-        var nextDir = await staging.BuildAsync(Manifest.Load(root)!, withSolutionFile: false, ct);
+        if (StoredPlan.Load(root) is { } stored && stored.To == upgrade.To)
+        {
+            return [.. stored.ToNodes().Select(n => n.Name)];
+        }
+
+        // Ignore git-ignored folders such as TestResults when deriving parts.
+        var leftAlone = await ignored.InAsync(root, ct);
+        var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
+        var knownWide = await KnownWideAsync(root, current, upgrade.To, files, ct);
+        return UpgradeParts.In(files, knownWide, PartReferences.Read(root, files));
+    }
+
+    /// <summary>
+    /// Matches solution files against the target template's protected-files registry and the team's local overrides (ADR-010).
+    /// </summary>
+    private async Task<Func<string, bool>> KnownWideAsync(string root, Manifest current, string targetVersion, IReadOnlyList<string> files, CancellationToken ct)
+    {
+        var target = (current.InWordsOf(targetVersion).WithTemplate(targetVersion).Widened()) with { Upgrade = null };
+        var nextDir = await staging.BuildAsync(target, withSolutionFile: false, ct);
         var registry = ProtectedRegistry.Load(root, nextDir);
         var named = await registry.MatchAsync(root, patterns, files, ct);
-        // A registry that named nothing said nothing about this tree: there is nothing to cut by, and every path that
-        // is no module goes with the shared part - the whole upgrade rides as one node, checked at the end, the same
-        // ride --all-at-once takes. A registry that named something stays strict: silence on a placed path is a defect.
         return registry.Files.Count == 0 ? _ => true : named.ContainsKey;
     }
 
@@ -307,8 +311,8 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 terminal.Info($"Advice: {advice}");
             }
 
-            StoredPlan.Load(root)?.At(RunState.Advising, mayEnterFromOutside: false).Write(root);
-            StoredPlan.Load(root)?.At(RunState.PausedOnGate, mayEnterFromOutside: false).Write(root);
+            StoredPlan.Load(root)?.At(RunState.Advising, mayEnterFromOutside: false)
+                .At(RunState.PausedOnGate, mayEnterFromOutside: false).Write(root);
             return ExitCode.Failed;
         }
 
@@ -330,9 +334,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 return ExitCode.Done;
             }
 
-            var leftAlone = await ignored.InAsync(root, ct);
-            var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
-            IReadOnlyList<string> parts = PartsOf(root, upgrade, files, await KnownWideAsync(root, files, ct));
+            IReadOnlyList<string> parts = await PartsOfAsync(root, state, upgrade, ct);
             var (code, merged) = await RunPartAsync(root, state, upgrade, parts, options, ct);
             if (code is ExitCode.Conflicts or ExitCode.Failed)
             {
@@ -345,10 +347,9 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
             if (written.Upgrade is null)
             {
-                // The plan belongs to the upgrade that is over: the next upgrade derives its own, and a file left here
-                // would carry this run's state into it.
+                // Remove the finished upgrade's stored plan so the next upgrade derives a fresh one.
                 StoredPlan.Remove(root);
-                FlexAsync(root, ct).Wait(ct);
+                await FlexAsync(root, ct);
                 return ExitCode.Done;
             }
         }

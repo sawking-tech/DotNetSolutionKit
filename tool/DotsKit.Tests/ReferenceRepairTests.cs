@@ -428,6 +428,21 @@ internal sealed class ReferenceRepairTests
         error.Project.ShouldBe("/s/A/A.csproj");
     }
 
+    [Test]
+    public void TypeIndexRead_ToleratesTwoProjectFilesInOneFolder()
+    {
+        var root = Io.Folders.NewTemp("two-csproj");
+        var folder = Path.Combine(root, "src/common/Demo");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Demo.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(folder, "Demo.Backup.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(folder, "Thing.cs"), "namespace Demo;\npublic sealed class Thing {}\n");
+
+        var index = TypeIndex.Read(root);
+
+        index.Find("Thing").Count.ShouldBe(2);
+    }
+
     private sealed class FailingWriter : IRepairWriter
     {
         public Task<IReadOnlyList<Repair>> ApplyAsync(IReadOnlyList<Repair> repairs, CancellationToken ct) =>

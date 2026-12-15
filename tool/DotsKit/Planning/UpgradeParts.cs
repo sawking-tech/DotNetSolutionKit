@@ -175,6 +175,7 @@ internal static class UpgradeParts
     /// </summary>
     private static List<string> ByLevels(IReadOnlyList<string> parts, IReadOnlyDictionary<string, IReadOnlySet<string>> references)
     {
+        var partSet = parts.ToHashSet(StringComparer.Ordinal);
         var levels = new Dictionary<string, int>(StringComparer.Ordinal);
         var inProgress = new HashSet<string>(StringComparer.Ordinal);
         int Level(string part)
@@ -190,7 +191,7 @@ internal static class UpgradeParts
             }
 
             var below = references.TryGetValue(part, out var uses)
-                ? uses.Where(u => !string.Equals(u, part, StringComparison.Ordinal) && parts.Contains(u)).ToList()
+                ? uses.Where(u => !string.Equals(u, part, StringComparison.Ordinal) && partSet.Contains(u)).ToList()
                 : [];
             var level = below.Count == 0 ? 0 : 1 + below.Max(Level);
             inProgress.Remove(part);
@@ -216,9 +217,7 @@ internal static class UpgradeParts
         {
             // A part whose dependencies are all placed; a part that references nothing still left is placed as it is.
             var ready = left.FirstOrDefault(p => !references.TryGetValue(p, out var uses) || !uses.Any(u => u != p && left.Contains(u)))
-                ?? throw new InvalidOperationException($"The parts reference each other in a cycle, so no order of them settles their types: {string.Join(", ", left)}. "
-                    + "A type the template moves from one of them to another has a destination that needs the source, and the other way too: "
-                    + "name a part with --part, or take the upgrade --all-at-once, where the whole frame merges at once.");
+                ?? throw CycleOf(left);
             left.Remove(ready);
             yield return ready;
         }
@@ -286,8 +285,10 @@ internal static class UpgradeParts
 /// </param>
 /// <param name="PausedNode">The node a run before this one was paused on, from the manifest's flags: the state the plan starts in.</param>
 /// <param name="InConflictNode">The node a run before this one left in conflict, from the same flags.</param>
+/// <param name="PathParts">Node assignment per path from the stored plan, taking precedence over structural placement.</param>
 internal sealed record PartStep(IReadOnlySet<string> Done, string Part, IReadOnlyList<string>? Parts = null,
-    IReadOnlyDictionary<string, string>? MovedTo = null, PartMap? Map = null, string? PausedNode = null, string? InConflictNode = null)
+    IReadOnlyDictionary<string, string>? MovedTo = null, PartMap? Map = null, string? PausedNode = null, string? InConflictNode = null,
+    IReadOnlyDictionary<string, string>? PathParts = null)
 {
     public bool InDone(string path) => Done.Contains(PartOf(path));
 
@@ -295,7 +296,14 @@ internal sealed record PartStep(IReadOnlySet<string> Done, string Part, IReadOnl
 
     private string PartOf(string path)
     {
+        var resolved = MovedTo?.GetValueOrDefault(path) ?? path;
+        if (PathParts is not null && PathParts.TryGetValue(resolved, out var assigned))
+        {
+            return assigned;
+        }
+
         var map = Map ?? throw new InvalidOperationException("The step has no map of the trees yet: the planner sets it before the step is read.");
-        return map.PartOf(MovedTo?.GetValueOrDefault(path) ?? path) is var part && (Parts is null || Parts.Contains(part)) ? part : UpgradeParts.Shared;
+        var part = map.PartOf(resolved);
+        return Parts is null || Parts.Contains(part, StringComparer.Ordinal) ? part : UpgradeParts.Shared;
     }
 }

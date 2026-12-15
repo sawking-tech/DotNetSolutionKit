@@ -32,6 +32,11 @@ internal static class Layout
     /// <summary>What a tree holds that is not the template's: build output, git, the tool's own state, the folders of an IDE.</summary>
     public static readonly string[] Ignored = ["bin", "obj", ".git", ".dotskit", ".vs", ".idea", ".vscode"];
 
+    private static readonly HashSet<string> IgnoredSet = new(Ignored, StringComparer.Ordinal);
+
+    /// <summary>Whether a single path segment is excluded from template trees and solution scans.</summary>
+    public static bool IsIgnored(string segment) => IgnoredSet.Contains(segment);
+
     public static string ServicesOf(string root) => Path.Combine(root, ServicesFolder);
 
     /// <summary>The service folder a path relative to the root is in, src/services/&lt;service&gt;; null outside the services.</summary>

@@ -36,7 +36,7 @@ internal static partial class MissingReferenceRepairs
             .Where(e => e.Code is TypeCode or AssemblyCode)
             .Select(e => (Error: e, Name: FirstQuoted(e.Message)))
             .Where(e => e.Name is { } && !moved.Contains(e.Name))
-            .Select(e => (e.Error, e.Name, Homes: index.Find(e.Name!).Where(h => h.Project != e.Error.Project).Distinct().ToList()))
+            .Select(e => (e.Error, e.Name, Homes: index.Find(e.Name!).Where(h => !string.Equals(h.Project, Relative(root, e.Error.Project), StringComparison.OrdinalIgnoreCase)).Distinct().ToList()))
             .Where(e => e.Homes.Count == 1)
             .GroupBy(e => e.Error.Project + '|' + e.Homes[0].Project, StringComparer.Ordinal)
             .SelectMany(g => g.Select(e => Repairs(e.Error, e.Error.File, e.Homes[0], graph, root)).SelectMany(r => r));
@@ -46,7 +46,7 @@ internal static partial class MissingReferenceRepairs
             .Where(e => e.Code == NamespaceCode)
             .Select(e => (Error: e, Namespace: MissingNamespace(e.Message)))
             .Where(e => e.Namespace is { })
-            .Select(e => (e.Error, Homes: index.Namespace(e.Namespace!).Where(h => h.Project != e.Error.Project).Distinct().ToList()))
+            .Select(e => (e.Error, Homes: index.Namespace(e.Namespace!).Where(h => !string.Equals(h.Project, Relative(root, e.Error.Project), StringComparison.OrdinalIgnoreCase)).Distinct().ToList()))
             .Where(e => e.Homes.Count == 1)
             .GroupBy(e => e.Error.Project + '|' + e.Homes[0].Project, StringComparer.Ordinal)
             .SelectMany(g => g.Select(e => Repairs(e.Error, e.Error.File, e.Homes[0], graph, root)).SelectMany(r => r));
@@ -117,20 +117,31 @@ internal static partial class MissingReferenceRepairs
             return true;
         }
 
-        var reach = new HashSet<string>(StringComparer.Ordinal) { uses };
-        for (var grew = true; grew;)
+        var seen = new HashSet<string>(StringComparer.Ordinal) { uses };
+        var queue = new Queue<string>();
+        queue.Enqueue(uses);
+        while (queue.Count > 0)
         {
-            grew = false;
-            foreach (var (holder, referenced) in graph)
+            if (!graph.TryGetValue(queue.Dequeue(), out var referenced))
             {
-                if (reach.Contains(holder) && referenced.Any(reach.Add))
+                continue;
+            }
+
+            foreach (var next in referenced)
+            {
+                if (next == part)
                 {
-                    grew = true;
+                    return true;
+                }
+
+                if (seen.Add(next))
+                {
+                    queue.Enqueue(next);
                 }
             }
         }
 
-        return reach.Contains(part);
+        return false;
     }
 
     /// <summary>

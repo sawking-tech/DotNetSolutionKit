@@ -33,6 +33,16 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     private Compensation? nodeCompensation;
     private IReadOnlySet<string> waiting = new HashSet<string>();
     private PartStep? enriched = step;
+    private IReadOnlyList<string>? cachedSolutionFiles;
+    private IReadOnlyList<string>? cachedBaseFiles;
+    private IReadOnlyList<string>? cachedNextFiles;
+
+    private IReadOnlyList<string> RootFiles() => cachedSolutionFiles ??= [.. Folders.RelativeFiles(root)];
+    private IReadOnlyList<string> BaseFiles() => baseDir is null ? [] : cachedBaseFiles ??= [.. Folders.RelativeFiles(baseDir)];
+    private IReadOnlyList<string> NextFiles() => cachedNextFiles ??= [.. Folders.RelativeFiles(nextDir!)];
+
+    private IReadOnlyList<string> AllCandidates() =>
+        [.. RootFiles().Concat(NextFiles()).Concat(BaseFiles()).Distinct(StringComparer.Ordinal)];
 
     /// <summary>The template's output the solution came from, laid out by the union of the two styles with the target.</summary>
     public async Task<PlanBuilder> From()
@@ -56,6 +66,8 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             nextDir = await style.LaidOutAsync(root, nextDir, both, ct);
             baseDir = await style.LaidOutAsync(root, baseDir, both, ct);
             formatted = style.Formatted;
+            cachedNextFiles = null;
+            cachedBaseFiles = null;
         }
 
         return this;
@@ -72,11 +84,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         ignore = await Ignored();
         if (current is not null)
         {
-            IReadOnlyList<string> candidates = [.. Folders.RelativeFiles(root)
-                .Concat(Folders.RelativeFiles(nextDir!))
-                .Concat(baseDir is null ? [] : Folders.RelativeFiles(baseDir))
-                .Distinct(StringComparer.Ordinal)];
-            registry = await ProtectedRegistry.Load(root, nextDir!).MatchAsync(root, patterns, candidates, ct);
+            registry = await ProtectedRegistry.Load(root, nextDir).MatchAsync(root, patterns, AllCandidates(), ct);
         }
 
         return this;
@@ -98,23 +106,17 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         }
 
         var leftAlone = await ignored.InAsync(root, ct);
-        var solutionFiles = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
-        var nextFiles = Folders.RelativeFiles(nextDir!).ToList();
-        // The paths the plan cuts, each once and without the files a structural command writes: a file of the solution
-        // and of the target is one path of these two sides, not two, and a solution file is written by dotnet sln from
-        // the projects it lists - it enters no node and no merge (ADR-010, phase 1).
+        var solutionFiles = RootFiles().Where(f => !leftAlone.Contains(f)).ToList();
+        var solutionSet = solutionFiles.ToHashSet(StringComparer.Ordinal);
+        var nextFiles = NextFiles();
         bool WrittenByTheTool(string path) =>
             registry.TryGetValue(path, out var entry) && entry.Class == FileClass.StructuralAggregator;
-        // Only a path of the diff is cut: a file of the solution that neither template output holds is the team's
-        // own - the merge takes no side of it and writes no line, so it enters no node. A file under a project is
-        // still a project's own (the csproj that holds it is the diff's), since the structure places it by its
-        // project and a project's file may be moved by the template's own change.
-        var baseFiles = baseDir is null ? [] : Folders.RelativeFiles(baseDir).ToHashSet(StringComparer.Ordinal);
+        var baseFiles = BaseFiles().ToHashSet(StringComparer.Ordinal);
         var nextSet = nextFiles.ToHashSet(StringComparer.Ordinal);
         var inDiff = solutionFiles.Where(f => baseFiles.Contains(f) || nextSet.Contains(f)
             || f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.Ordinal);
         var planFiles = solutionFiles.Concat(nextFiles)
-            .Where(p => !WrittenByTheTool(p) && (!solutionFiles.Contains(p) || inDiff.Contains(p)))
+            .Where(p => !WrittenByTheTool(p) && (!solutionSet.Contains(p) || inDiff.Contains(p)))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -185,9 +187,31 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             movedTo.TryAdd(from, to);
         }
 
-        enriched = enriched with { Parts = parts, MovedTo = movedTo, Map = map };
+        var pathParts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (stored is not null)
+        {
+            foreach (var n in stored.Nodes)
+            {
+                foreach (var p in n.Paths)
+                {
+                    pathParts[p] = n.Name;
+                }
+
+                foreach (var child in n.Children)
+                {
+                    foreach (var p in child.Paths)
+                    {
+                        pathParts[p] = n.Name;
+                    }
+                }
+            }
+        }
+
+        enriched = enriched with { Parts = parts, MovedTo = movedTo, Map = map, PathParts = pathParts };
         types = moves.Within(enriched.InDoneOrThis);
         (baseDir, nextDir) = (Folders.Overlay(baseDir, nextDir!, enriched.InDone), Folders.Overlay(baseDir, nextDir!, enriched.InDoneOrThis));
+        cachedBaseFiles = null;
+        cachedNextFiles = null;
         // The repair of the trees covers the files of the parts merged so far and this one: a file of a part not
         // merged yet is repaired on the solution's side by the build's errors and by its own part later, and the two
         // sides of a merge never carry two repairs of one file. A file the rules hold takes the base's text back after
@@ -199,7 +223,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         PackageVersions.KeepReferenced(nextDir!, before, root, ignore.Held);
         // The repair by the build's errors cannot be carried by the trees: the template's files of the parts not merged
         // yet wait for their part, which brings them repaired.
-        waiting = Folders.RelativeFiles(nextDir!).Where(p => !enriched.InDoneOrThis(p)).ToHashSet(StringComparer.Ordinal);
+        waiting = NextFiles().Where(p => !enriched.InDoneOrThis(p)).ToHashSet(StringComparer.Ordinal);
         return this;
     }
 
@@ -305,16 +329,12 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             return IgnoreDecision.None;
         }
 
-        // Every path the upgrade could write: the solution's own, the template's next output, and the base's, so a held
-        // path the template removes is held too.
-        IReadOnlyList<string> candidates = [.. Folders.RelativeFiles(root)
-            .Concat(Folders.RelativeFiles(nextDir!))
-            .Concat(baseDir is null ? [] : Folders.RelativeFiles(baseDir))
-            .Distinct(StringComparer.Ordinal)];
-        // The sources carry no version of their own: a pin is read and renewed by the tool's, which is the line they
-        // become. The solution's release stands as the one it came from, so a pin of the major is read against it.
-        var decision = await rules.DecideAsync(root, LineOf(next.Template), LineOf(current.Template), candidates, ct);
+        var decision = await rules.DecideAsync(root, LineOf(next.Template), LineOf(current.Template), AllCandidates(), ct);
         HeldFiles.Apply(nextDir!, baseDir, decision.Held);
+        if (decision.Held.Count > 0)
+        {
+            cachedNextFiles = null;
+        }
         return decision;
     }
 

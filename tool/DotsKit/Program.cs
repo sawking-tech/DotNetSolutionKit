@@ -61,9 +61,10 @@ try
     var options = Options.Parse(args[0], args[1..]);
     var random = new Random();
     var folder = Folders.RealPath(Directory.GetCurrentDirectory());
+    var root = SolutionRoot.Find(folder);
     // ADR-011: the manifest may raise the cooldown and never lower the tool's own; --cooldown 0 is the stated skip.
-    cooldown = new Cooldown(Manifest.ReadCooldown(SolutionRoot.Find(folder)), options.CooldownHours);
-    using var solutionLock = SolutionLock.TryTake(SolutionRoot.Find(folder) ?? folder)
+    cooldown = new Cooldown(Manifest.ReadCooldown(root), options.CooldownHours);
+    using var solutionLock = SolutionLock.TryTake(root ?? folder)
         ?? throw new InvalidOperationException("Another dotskit is running in this solution: wait for it to finish, then run the command again.");
     var code = args[0] switch
     {

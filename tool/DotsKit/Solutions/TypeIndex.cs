@@ -12,14 +12,19 @@ internal sealed record TypeHome(string Name, string Namespace, string Project);
 /// </summary>
 internal sealed partial class TypeIndex
 {
-    private const string SourcePattern = "*.cs";
-
     private readonly Dictionary<string, List<TypeHome>> byName;
+    private readonly Dictionary<string, List<TypeHome>> byNamespace;
 
-    private TypeIndex(IEnumerable<TypeHome> types) =>
-        byName = types.Distinct()
+    private TypeIndex(IEnumerable<TypeHome> types)
+    {
+        var unique = types.Distinct().ToList();
+        byName = unique
             .GroupBy(t => t.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        byNamespace = unique
+            .GroupBy(t => t.Namespace, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+    }
 
     [GeneratedRegex(@"^\s*namespace\s+(?<name>[\w.]+)\s*[;{]?\s*$", RegexOptions.Multiline)]
     private static partial Regex Namespace();
@@ -30,12 +35,21 @@ internal sealed partial class TypeIndex
     /// <summary>The types of every project under <paramref name="root"/>, build output and git left out.</summary>
     public static TypeIndex Read(string root)
     {
-        var projects = Directory.GetFiles(root, "*" + Layout.ProjectExtension, SearchOption.AllDirectories)
-            .Where(p => !IsIgnored(root, p))
+        var files = Io.Folders.FilesOf(root).ToList();
+        var projects = files
+            .Where(p => p.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var folders = projects.Select(Path.GetDirectoryName).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Of(projects.SelectMany(project => SourcesOf(Path.GetDirectoryName(project)!, folders)
-            .Select(file => (Relative(root, project), File.ReadAllText(file)))));
+        var byFolder = projects.ToLookup(p => Path.GetDirectoryName(p), p => Relative(root, p), StringComparer.OrdinalIgnoreCase);
+        return Of(files
+            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(file => (Owner: OwnerOf(file, folders), File: file))
+            .Where(x => x.Owner is not null)
+            .SelectMany(x =>
+            {
+                var text = File.ReadAllText(x.File);
+                return byFolder[x.Owner].Select(project => (project, text));
+            }));
     }
 
     /// <summary>An extension method reads as a name the repair can follow the way it follows a type: <c>public static X Name(this ...)</c>.</summary>
@@ -52,8 +66,8 @@ internal sealed partial class TypeIndex
     /// <summary>The projects a namespace is declared in, each with one of its types: a namespace a build cannot
     /// see is answered by the project that declares it, the same way a type not found is (ADR-010, the inferred
     /// compensation). None when no source of the solution declares it - a namespace of a package.</summary>
-    public IReadOnlyList<TypeHome> Namespace(string name) => byName.Values
-        .SelectMany(homes => homes).Where(h => string.Equals(h.Namespace, name, StringComparison.Ordinal)).Distinct().ToList();
+    public IReadOnlyList<TypeHome> Namespace(string name) =>
+        byNamespace.TryGetValue(name, out var homes) ? homes : [];
 
     public IEnumerable<TypeHome> All => byName.Values.SelectMany(h => h);
 
@@ -68,11 +82,6 @@ internal sealed partial class TypeIndex
             .Concat(ExtensionMethod().Matches(text).Select(m => new TypeHome(m.Groups["name"].Value, ns.Groups["name"].Value, project)));
     }
 
-    /// <summary>The sources of a project: its folder and below, without a folder of another project inside it.</summary>
-    private static IEnumerable<string> SourcesOf(string folder, HashSet<string> projectFolders) =>
-        Directory.GetFiles(folder, SourcePattern, SearchOption.AllDirectories)
-            .Where(file => !IsIgnored(folder, file) && string.Equals(OwnerOf(file, projectFolders), folder, StringComparison.OrdinalIgnoreCase));
-
     private static string? OwnerOf(string file, HashSet<string> projectFolders)
     {
         for (var dir = Path.GetDirectoryName(file); dir is not null; dir = Path.GetDirectoryName(dir))
@@ -85,9 +94,6 @@ internal sealed partial class TypeIndex
 
         return null;
     }
-
-    private static bool IsIgnored(string root, string path) =>
-        Relative(root, path).Split('/').Any(segment => Layout.Ignored.Contains(segment));
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 }

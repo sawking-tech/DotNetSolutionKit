@@ -437,6 +437,23 @@ internal sealed class UpgradeByPartTests
         placed.ShouldBe(paths.Order(StringComparer.Ordinal).ToList(), ignoreOrder: false);
     }
 
+    [Test]
+    public void PartStep_RespectsStoredPlanAssignment_ForWholeFilesInServiceFolders()
+    {
+        var csproj = $"src/services/{Orders}/{Orders}.API/{Orders}.API.csproj";
+        var program = $"src/services/{Orders}/{Orders}.API/Program.cs";
+        var map = PartMap.Of([csproj, program]);
+        var pathParts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [csproj] = UpgradeParts.Shared,
+            [program] = Orders,
+        };
+        var step = new PartStep(new HashSet<string>(), UpgradeParts.Shared, [UpgradeParts.Shared, Orders], Map: map, PathParts: pathParts);
+
+        step.InDoneOrThis(csproj).ShouldBeTrue("Split.Whole files placed in shared by StoredPlan must merge in the shared step");
+        step.InDoneOrThis(program).ShouldBeFalse("Regular service files stay in the service step");
+    }
+
     private static string Tree(params (string Path, string Text)[] files)
     {
         var root = Folders.NewTemp("parts");

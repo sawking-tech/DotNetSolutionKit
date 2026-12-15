@@ -74,9 +74,12 @@ internal sealed class ProcessRunner : IProcessRunner
         // to its end would never finish.
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
-        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        if (environment is not null)
         {
-            start.Environment[name] = value;
+            foreach (var (name, value) in environment)
+            {
+                start.Environment[name] = value;
+            }
         }
 
         var clock = Stopwatch.StartNew();

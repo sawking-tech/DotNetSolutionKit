@@ -41,7 +41,7 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
         var built = await inner.BuildAsync(manifest, withSolutionFile, ct);
         TrimToCap(Folder, Cap, Folders.SizeOf(built));
         Keep(built, cached);
-        return TryCopy(cached) ?? CopyOf(built);
+        return built;
     }
 
     /// <summary>

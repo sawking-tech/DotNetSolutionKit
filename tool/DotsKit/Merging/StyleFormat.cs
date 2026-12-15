@@ -43,15 +43,20 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
     public async Task<string> LaidOutAsync(string root, string tree, IReadOnlyCollection<string> paths, CancellationToken ct)
     {
         var team = Path.Combine(root, TeamFile);
+        if (paths.Count == 0 || !File.Exists(team))
+        {
+            return tree;
+        }
+
         // Separate arguments: one holding several paths matches no file, and the formatter then exits zero having
         // changed nothing.
         var include = paths
             .Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            .Where(p => FileText.Read(tree, p) is not null)
+            .Where(p => File.Exists(Path.Combine(tree, p)))
             .Select(p => p.Replace('\\', '/'))
             .Order(StringComparer.Ordinal)
             .ToList();
-        if (include.Count == 0 || !File.Exists(team))
+        if (include.Count == 0)
         {
             return tree;
         }

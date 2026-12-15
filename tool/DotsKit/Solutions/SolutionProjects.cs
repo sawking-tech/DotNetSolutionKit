@@ -55,11 +55,19 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
     /// The projects a generated tree has, as All.sln lists them, relative to it: the template's All.sln lists every
     /// project under src, so the files say it without a <c>dotnet sln list</c>.
     /// </summary>
-    public static HashSet<string> InTree(string root) =>
-        Directory.GetFiles(Path.Combine(root, Layout.SourceFolder), ProjectPattern, SearchOption.AllDirectories)
+    public static HashSet<string> InTree(string root)
+    {
+        var src = Path.Combine(root, Layout.SourceFolder);
+        if (!Directory.Exists(src))
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return Folders.FilesOf(src)
+            .Where(p => p.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
             .Select(p => Path.GetRelativePath(Layout.ServicesOf(root), p).Replace('\\', '/'))
-            .Where(p => !p.Split('/').Any(Layout.Ignored.Contains))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     public static string FolderOf(string serviceFolderName) => serviceFolderName[(serviceFolderName.LastIndexOf('.') + 1)..];
 
@@ -126,7 +134,7 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
     public async Task AddMissingAsync(string root, CancellationToken ct)
     {
         var solutionFile = Layout.SolutionFileOf(root);
-        var listed = await ListAsync(solutionFile, ct);
+        var listed = await ListedFastAsync(solutionFile, ct);
         await AddAsync(solutionFile, [.. ServiceProjects(root).Select(p => Relative(solutionFile, p)).Where(p => !listed.Contains(p))], ct);
     }
 
@@ -134,8 +142,25 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
     public async Task RemoveMissingAsync(string root, CancellationToken ct)
     {
         var solutionFile = Layout.SolutionFileOf(root);
-        var gone = (await ListAsync(solutionFile, ct)).Where(p => !File.Exists(Path.Combine(DirectoryOf(solutionFile), p))).ToList();
+        var gone = (await ListedFastAsync(solutionFile, ct)).Where(p => !File.Exists(Path.Combine(DirectoryOf(solutionFile), p))).ToList();
         await RemoveAsync(solutionFile, gone, ct);
+    }
+
+    /// <summary>Reads classic .sln files in-process after malformation check; falls back to dotnet sln list for .slnx.</summary>
+    private async Task<HashSet<string>> ListedFastAsync(string solutionFile, CancellationToken ct)
+    {
+        if (!solutionFile.EndsWith(".sln", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ListAsync(solutionFile, ct);
+        }
+
+        var text = await File.ReadAllTextAsync(solutionFile, ct);
+        if (WhyMalformed(text) is { } why)
+        {
+            throw new InvalidOperationException($"{solutionFile} {why}: fix the pairing, then run again.");
+        }
+
+        return ReadListed(text);
     }
 
     /// <summary>

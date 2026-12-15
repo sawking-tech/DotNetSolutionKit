@@ -208,20 +208,15 @@ internal sealed record Manifest
         this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. Upgrade?.Done ?? []], PausedOnGate = part } };
 
     /// <summary>
-    /// The upgrade kept open while its current part waits on conflicts: <paramref name="parts"/> are kept, and Done
-    /// names only the parts whose merge is committed. Written when a part's merge stops at conflicts; the run after
-    /// the resolution takes the part again, and Done takes it once its merge is committed.
-    /// </summary>
-    public Manifest WithPartInConflict(string to, IReadOnlyList<string> parts) =>
-        this with { Upgrade = new UpgradeInProgress { To = to, Parts = [.. parts], Done = [.. Upgrade?.Done ?? []] } };
-
-    /// <summary>
     /// The parameters of the whole solution a command names with another value than the solution has, the
     /// template's default counting as a value: a service cannot change them, and dropping them would be silent.
     /// </summary>
-    public IReadOnlyList<string> OtherSolutionValues(TemplateArgs command) =>
-        [.. TemplateArgs.SolutionOnly.Where(n => command.Has(n)
-            && !string.Equals(SolutionArgs[n], command[n], StringComparison.OrdinalIgnoreCase))];
+    public IReadOnlyList<string> OtherSolutionValues(TemplateArgs command)
+    {
+        var solution = SolutionArgs;
+        return [.. TemplateArgs.SolutionOnly.Where(n => command.Has(n)
+            && !string.Equals(solution[n], command[n], StringComparison.OrdinalIgnoreCase))];
+    }
 }
 
 /// <summary>An upgrade made a part at a time: where it goes and which parts are merged.</summary>

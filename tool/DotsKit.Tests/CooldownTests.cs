@@ -25,4 +25,12 @@ internal sealed class CooldownTests
         cooldown.Hours.ShouldBe(hours);
         cooldown.FromManifest.ShouldBe(fromManifest);
     }
+
+    [Test]
+    public void MissingCooldownValue_SuggestsZeroHours()
+    {
+        var error = Should.Throw<ArgumentException>(() => Options.Parse(["--cooldown"]));
+
+        error.Message.ShouldContain("--cooldown 0");
+    }
 }

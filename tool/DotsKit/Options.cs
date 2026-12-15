@@ -7,8 +7,8 @@ internal sealed class Options
         dotskit - makes a solution with DotNetSolutionKit, adds services and flags to it and upgrades it, keeping your changes.
 
           dotskit new -N MyCompany -P MyProduct -S Orders   in a folder with no solution: make one with this service
-          dotskit new -S Billing --Storage true             in a solution: add a service; it takes the solution's names
-          dotskit new -S Orders --MongoDB true              in a solution: add a flag to a service it has
+          dotskit new -S Billing --storage true             in a solution: add a service; it takes the solution's names
+          dotskit new -S Orders --mongodb true              in a solution: add a flag to a service it has
           dotskit init                                      in a solution made without dotskit: describe it in its manifest
           dotskit upgrade                                   in a solution: bring it to this version of the template, a part at a time until its conflicts
           dotskit upgrade --continue                        in a solution: continue the upgrade stopped at its conflicts
@@ -113,9 +113,15 @@ internal sealed class Options
         var (part, afterPart) = Valued(afterTo, PartOption);
         var (style, afterStyle) = Valued(afterPart, ConflictStyleOption);
         var (cooldown, rest) = Valued(afterStyle, CooldownOption);
-        if (cooldown is not null && (!int.TryParse(cooldown, out var hours) || hours < 0))
+        int? cooldownHours = null;
+        if (cooldown is not null)
         {
-            throw new ArgumentException($"{CooldownOption} {cooldown}: name the hours a release waits, or 0 to take it once published.");
+            if (!int.TryParse(cooldown, System.Globalization.CultureInfo.InvariantCulture, out var hours) || hours < 0)
+            {
+                throw new ArgumentException($"{CooldownOption} {cooldown}: name the hours a release waits, or 0 to take it once published.");
+            }
+
+            cooldownHours = hours;
         }
         if (style is not null and not (Zdiff3Style or "plain"))
         {
@@ -134,7 +140,7 @@ internal sealed class Options
             AllAtOnce = rest.Any(a => Is(a, AllAtOnceOption)),
             Continue = rest.Any(a => Is(a, ContinueOption)),
             MarkBase = style == Zdiff3Style,
-            CooldownHours = cooldown is null ? null : int.Parse(cooldown),
+            CooldownHours = cooldownHours,
             TemplateArgs = [.. rest.Where(a => !flags.Any(f => Is(a, f)))],
         };
     }
@@ -142,7 +148,15 @@ internal sealed class Options
     /// <summary>The value of an option that takes one, and the arguments without the two.</summary>
     private static (string? Value, IReadOnlyList<string> Others) Valued(IReadOnlyList<string> args, string option)
     {
-        var at = args.ToList().FindIndex(a => Is(a, option));
+        var at = -1;
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (Is(args[i], option))
+            {
+                at = i;
+                break;
+            }
+        }
         if (at < 0)
         {
             return (null, args);
@@ -150,7 +164,7 @@ internal sealed class Options
 
         if (at + 1 >= args.Count)
         {
-            throw new ArgumentException($"{option} needs a value: {option} {option switch { PartOption => "Orders", ConflictStyleOption => Zdiff3Style, _ => "2.7.0" }}.");
+            throw new ArgumentException($"{option} needs a value: {option} {option switch { PartOption => "Orders", ConflictStyleOption => Zdiff3Style, CooldownOption => "0", _ => "2.7.0" }}.");
         }
 
         return (args[at + 1], [.. args.Take(at), .. args.Skip(at + 2)]);
