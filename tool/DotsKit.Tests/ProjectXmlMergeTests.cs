@@ -181,4 +181,49 @@ internal sealed class ProjectXmlMergeTests
         merged.ShouldContain("A.csproj");
         merged.ShouldContain("B.csproj");
     }
+
+    [Test]
+    public void AnUpdatedReferenceFromTheTemplate_ReplacesTheExistingElement()
+    {
+        var baseXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Serilog" />
+              </ItemGroup>
+            </Project>
+            """;
+        var templateXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <PackageReference Include="Serilog" PrivateAssets="all" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        var merged = ProjectXmlMerge.Of(baseXml, baseXml, templateXml, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("PrivateAssets=\"all\"");
+    }
+
+    [Test]
+    public void AFirstReferenceOfAKind_CreatesAnItemGroupWhenNoneExisted()
+    {
+        var baseXml = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>";
+        var templateXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Shouldly" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        var merged = ProjectXmlMerge.Of(baseXml, baseXml, templateXml, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        merged.ShouldContain("Shouldly");
+    }
 }

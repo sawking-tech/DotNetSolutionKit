@@ -18,19 +18,26 @@ internal static class BothChanged
     public static IReadOnlyList<string> CSharp(string root, string baseDir, string nextDir) =>
         [.. Folders.RelativeFiles(nextDir)
             .Where(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            .Where(p => ChangedAgainst(baseDir, nextDir, p) && (FileText.Read(baseDir, p) is null || ChangedAgainst(baseDir, root, p)))
+            .Where(p => IsBothChanged(root, baseDir, nextDir, p))
             .Order(StringComparer.Ordinal)];
 
-    /// <summary>Whether the file at <paramref name="path"/> in <paramref name="side"/> differs from the base's, its absence included.</summary>
-    private static bool ChangedAgainst(string baseDir, string side, string path)
+    private static bool IsBothChanged(string root, string baseDir, string nextDir, string path)
     {
         var before = FileText.Read(baseDir, path);
-        var now = FileText.Read(side, path);
-        return (before, now) switch
+        var next = FileText.Read(nextDir, path);
+        if (!Differs(before, next))
+        {
+            return false;
+        }
+
+        return before is null || Differs(before, FileText.Read(root, path));
+    }
+
+    private static bool Differs(FileText? before, FileText? now) =>
+        (before, now) switch
         {
             (null, null) => false,
             (null, { }) or ({ }, null) => true,
             ({ } was, { } isNow) => !isNow.SameTextAs(was),
         };
-    }
 }

@@ -223,7 +223,7 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
         }
 
         var build = result.Build;
-        if (UpgradeReport.Write(plan, written, build.Output) is { } reportPath)
+        if (UpgradeReport.Write(plan, written, build) is { } reportPath)
         {
             terminal.Info($"  report    {Path.GetRelativePath(plan.Root, reportPath)} (not in git)");
         }

@@ -18,7 +18,8 @@ internal static partial class ProjectReferences
     /// <summary>The text with a reference to <paramref name="referenced"/>; the same text when it has one.</summary>
     public static string Add(string text, string project, string referenced)
     {
-        if (Item().Matches(text).Any(m => Same(project, m.Groups["path"].Value, referenced)))
+        var matches = Item().Matches(text);
+        if (matches.Any(m => Same(project, m.Groups["path"].Value, referenced)))
         {
             return text;
         }
@@ -26,7 +27,7 @@ internal static partial class ProjectReferences
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var line = $"    <ProjectReference Include=\"{Path.GetRelativePath(Path.GetDirectoryName(project)!, referenced).Replace('/', '\\')}\" />";
         // Beside the other references when there are some, else in an item group of its own before the end.
-        if (Item().Matches(text).LastOrDefault() is { } last)
+        if (matches.LastOrDefault() is { } last)
         {
             var at = last.Index + last.Length;
             var indent = last.Value[..(last.Value.Length - last.Value.TrimStart(' ', '\t').Length)];

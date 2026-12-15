@@ -59,7 +59,9 @@ internal sealed partial record Pin(int Major, int? Minor, bool EveryMajor)
     public string RenewedTo(string version) =>
         !Version.TryParse(version.Split('-')[0], out var target)
             ? "major"
-            : EveryMajor ? target.Major.ToString() : Minor is not null ? $"{target.Major}.{target.Minor}" : target.Major.ToString();
+            : EveryMajor ? target.Major.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Minor is not null ? $"{target.Major}.{target.Minor}"
+            : target.Major.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Letters and digits of a version, never a path: a pin goes into a comparison alone.</summary>
     [GeneratedRegex(@"^\d{1,9}(\.\d{1,9})?\z")]

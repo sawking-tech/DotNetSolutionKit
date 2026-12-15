@@ -70,7 +70,7 @@ internal sealed class GitPatterns(IProcessRunner runner) : IGitPatterns
         // The last field is empty after the final NUL; a group is four fields.
         for (var i = 0; i + 3 < fields.Length; i += 4)
         {
-            if (fields[i].Length == 0 || !int.TryParse(fields[i + 1], out var line))
+            if (fields[i].Length == 0 || !int.TryParse(fields[i + 1], System.Globalization.CultureInfo.InvariantCulture, out var line))
             {
                 break;
             }

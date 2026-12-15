@@ -33,8 +33,7 @@ internal sealed record Reproduction(int Total, IReadOnlyList<string> Differ)
 
     /// <summary>All.sln, and what is not the template's files: the manifest, build output, the editors' folders.</summary>
     private static bool NotCompared(string path) =>
-        (path.StartsWith(Layout.ServicesFolder + "/", StringComparison.Ordinal) && path.EndsWith(Layout.SolutionSuffix, StringComparison.Ordinal))
-        || path.Split('/').Any(Layout.Ignored.Contains);
+        Layout.IsMainSolutionFile(path) || path.Split('/').Any(Layout.IsIgnored);
 
     /// <summary>The report's lines: the count, then the files that differ, the first <see cref="Listed"/> of them.</summary>
     public IEnumerable<string> Lines()

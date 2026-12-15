@@ -18,8 +18,8 @@ internal static class UpgradeReport
     /// <summary>Writes the page and returns where it went; null when there is nothing to report.</summary>
     /// <param name="plan">The plan the run was made from.</param>
     /// <param name="written">What the write left: the conflicts, the repairs, the files --force took.</param>
-    /// <param name="build">The output of the build after the write, or null when it was skipped.</param>
-    public static string? Write(Plan plan, WriteResult written, string? build)
+    /// <param name="build">The result of the build after the write, or null when it was skipped.</param>
+    public static string? Write(Plan plan, WriteResult written, ProcessResult? build)
     {
         if (plan.ByGit is null && plan.Changes.Count == 0)
         {
@@ -62,8 +62,10 @@ internal static class UpgradeReport
 
         if (build is not null)
         {
-            var errors = BuildErrors.ByProject(build).ToList();
-            Section(lines, "The build after the write", errors.Count == 0 ? ["the solution builds"] : [.. errors.Select(e => $"  {e}")]);
+            var linesOfBuild = build.Code == 0
+                ? ["the solution builds"]
+                : BuildErrors.ByProject(build.Output).Select(e => $"  {e}").ToList();
+            Section(lines, "The build after the write", linesOfBuild);
         }
 
         var path = Path.Combine(plan.Root, Folder, $"{plan.Next.Template}-{DateTime.Now:yyyy-MM-dd-HHmm}.md");

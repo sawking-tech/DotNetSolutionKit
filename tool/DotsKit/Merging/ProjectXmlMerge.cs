@@ -148,25 +148,40 @@ internal static class ProjectXmlMerge
         }
 
         var anchor = merged.Descendants().FirstOrDefault(e => e.Elements(kind).Any());
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in merged.Descendants().Where(e => e.Elements(kind).Any()).ToList())
         {
             foreach (var element in group.Elements(kind).ToList())
             {
-                if (!result.ContainsKey(keyOf(element)))
+                var key = keyOf(element);
+                if (!result.TryGetValue(key, out var updated))
                 {
                     element.Remove();
+                    continue;
+                }
+
+                present.Add(key);
+                if (!XNode.DeepEquals(element, updated))
+                {
+                    element.ReplaceWith(new XElement(updated));
                 }
             }
         }
 
         foreach (var (key, element) in result)
         {
-            if (merged.Descendants(kind).Any(e => keyOf(e) == key))
+            if (!present.Add(key))
             {
                 continue;
             }
 
-            anchor?.Add(new XElement(element));
+            if (anchor is null)
+            {
+                anchor = new XElement("ItemGroup");
+                merged.Root?.Add(anchor);
+            }
+
+            anchor.Add(new XElement(element));
         }
     }
 

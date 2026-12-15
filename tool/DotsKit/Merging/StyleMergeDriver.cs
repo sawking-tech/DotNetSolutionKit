@@ -109,21 +109,22 @@ internal sealed class StyleMergeDriver(ITextMerger merger)
             return Conflicted;
         }
 
+        // Template did not change (or both sides made the same change): keep solution's side as-is.
         if (solution.Text == template.Text || @base.Text == template.Text)
         {
-            await File.WriteAllBytesAsync(args[1], template.ToBytes(), ct);
             return Merged;
         }
 
+        // Solution did not change: take the template's side whole.
         if (@base.Text == solution.Text)
         {
             await File.WriteAllBytesAsync(args[1], template.ToBytes(), ct);
             return Merged;
         }
 
-        const string markers = "<<<<<<< solution\r\n{0}\r\n=======\r\n{1}\r\n>>>>>>> template\r\n";
-        await File.WriteAllBytesAsync(args[1],
-            (solution with { Text = string.Format(markers, solution.Text, template.Text) }).ToBytes(), ct);
+        var nl = LineEndings.Of(solution.Text);
+        var conflict = $"<<<<<<< solution{nl}{solution.Text}{nl}======={nl}{template.Text}{nl}>>>>>>> template{nl}";
+        await File.WriteAllBytesAsync(args[1], (solution with { Text = conflict }).ToBytes(), ct);
         return Conflicted;
     }
 

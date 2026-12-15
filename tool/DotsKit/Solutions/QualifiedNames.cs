@@ -23,7 +23,8 @@ internal static class QualifiedNames
 
     /// <summary>Whether the code of the text names the identifier anywhere: a string or a comment does not count.</summary>
     public static bool NamesIdentifier(string text, string name) =>
-        CSharpSyntaxTree.ParseText(text).GetRoot().DescendantTokens()
+        text.Contains(name, StringComparison.Ordinal)
+        && CSharpSyntaxTree.ParseText(text).GetRoot().DescendantTokens()
             .Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == name);
 
     /// <summary>The text with every full name of <paramref name="type"/> in <paramref name="ns"/> naming it in <paramref name="with"/> instead.</summary>

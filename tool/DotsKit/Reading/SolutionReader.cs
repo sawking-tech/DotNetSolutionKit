@@ -232,7 +232,7 @@ internal static partial class SolutionReader
 
         try
         {
-            using var document = JsonDocument.Parse(json.TrimStart('﻿'), JsonOptions);
+            using var document = JsonDocument.Parse(json.TrimStart('\uFEFF'), JsonOptions);
             return document.RootElement.ValueKind == JsonValueKind.Object
                 ? document.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal)
                 : [];
