@@ -13,13 +13,17 @@ namespace DotsKit.Commands;
 /// </summary>
 internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git)
 {
-    public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct)
+    public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct) =>
+        (await ExecuteAsync(plan, options, start, ct)).Code;
+
+    /// <summary>Executes the plan and reports whether the plan was actually written (false when the user declined confirmation).</summary>
+    public async Task<(ExitCode Code, bool Written)> ExecuteAsync(Plan plan, Options options, TreeStart start, CancellationToken ct)
     {
         report.Show(plan);
         if (!options.Yes && !terminal.Confirm("Write these changes?"))
         {
             terminal.Info("Nothing written: answer y to write, or pass --yes where no one can answer.");
-            return ExitCode.Failed;
+            return (ExitCode.Failed, false);
         }
 
         if (!await start.IsStillAsync(git, plan.Root, ct))
@@ -70,7 +74,7 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
             });
         }
 
-        return code;
+        return (code, true);
     }
 
     /// <summary>

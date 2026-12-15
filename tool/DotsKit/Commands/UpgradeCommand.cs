@@ -336,7 +336,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
 
             IReadOnlyList<string> parts = await PartsOfAsync(root, state, upgrade, ct);
             var (code, merged) = await RunPartAsync(root, state, upgrade, parts, options, ct);
-            if (code is ExitCode.Conflicts or ExitCode.Failed)
+            if (code is ExitCode.Conflicts or ExitCode.Failed || options.Part is not null)
             {
                 return code;
             }
@@ -450,7 +450,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 entering?.At(RunState.Merging, part, mayEnterFromOutside: true).Write(root);
             }
         }
-        var code = await execution.RunAsync(step, options, start, ct);
+        var (code, written) = await execution.ExecuteAsync(step, options, start, ct);
         if (code == ExitCode.Conflicts)
         {
             StoredPlan.Load(root)?.At(RunState.Conflicted, part, mayEnterFromOutside: true).Write(root);
@@ -463,7 +463,8 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
 
         // A red build stops the run where it stands: the part is written and not committed, and the manifest says so.
         // Nothing is taken back, since the place the run reached is the work a person needs.
-        if (code != ExitCode.Done && !options.NoBuild)
+        // When the user declined confirmation before writing, nothing was written and neither manifest nor journal moves.
+        if (code != ExitCode.Done && !options.NoBuild && written)
         {
             var paused = current.WithPausedOnGate(upgrade.To, part, all);
             Folders.WriteWhole(Path.Combine(root, Layout.ManifestPath), System.Text.Encoding.UTF8.GetBytes(paused.Serialize()));

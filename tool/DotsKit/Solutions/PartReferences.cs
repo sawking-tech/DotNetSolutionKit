@@ -35,18 +35,23 @@ internal static partial class PartReferences
     /// the solution file's own word read from the same lines every other edge comes from (ADR-010, Split.Graph).</summary>
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> Projects(string root, IEnumerable<string> files)
     {
-        var projects = files.Where(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
-        return projects.ToDictionary(
-            f => f[..f.LastIndexOf('/')],
-            f => (IReadOnlySet<string>)ReferencedFolders(root, f).ToHashSet(StringComparer.Ordinal),
-            StringComparer.Ordinal);
+        return files.Where(f => f.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.Ordinal)
+            .GroupBy(FolderOf, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlySet<string>)g.SelectMany(f => ReferencedFolders(root, f)).ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal);
     }
 
     private static IEnumerable<string> ReferencedFolders(string root, string project) =>
         Reference().Matches(File.ReadAllText(Path.Combine(root, project)))
             .Select(m => Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(project)!, m.Groups["path"].Value.Replace('\\', '/'))))
             .Select(full => Path.GetRelativePath(root, full).Replace('\\', '/'))
-            .Select(relative => relative[..relative.LastIndexOf('/')]);
+            .Select(FolderOf);
+
+    private static string FolderOf(string path) =>
+        path.LastIndexOf('/') is >= 0 and var slash ? path[..slash] : "";
 
     /// <summary>
     /// The graph with the template's type moves added as edges: a project a type leaves goes after the one it goes

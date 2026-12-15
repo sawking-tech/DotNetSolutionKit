@@ -602,4 +602,20 @@ internal sealed class UpgradeCommandTests
 
         refused.Next.ShouldBeNull();
     }
+
+    [Test]
+    public async Task DecliningWriteConfirmation_DoesNotMarkPausedOnGate_OrCorruptManifest()
+    {
+        var root = Solution("2.7.0");
+        Directory.CreateDirectory(Path.Combine(root, ".git"));
+        File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+        StoredPlan.Of([new PlanNode(UpgradeParts.Shared, ["README.md"], []) { Gate = true }], ToolVersion).Write(root);
+        var fakes = new Fakes();
+
+        var code = await fakes.Command().RunAsync(Options.Parse([]), root, CancellationToken.None);
+
+        code.ShouldBe(ExitCode.Failed);
+        fakes.Written.ShouldBeNull();
+        Manifest.Load(root)!.Upgrade.ShouldBeNull();
+    }
 }

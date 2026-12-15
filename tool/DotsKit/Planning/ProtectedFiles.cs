@@ -154,6 +154,12 @@ internal sealed record ProtectedRegistry(IReadOnlyList<ProtectedFile> Files, int
         var found = new Dictionary<string, ProtectedFile>(StringComparer.Ordinal);
         foreach (var match in matches)
         {
+            // Negated gitignore patterns (!pattern) cancel an earlier match and unprotect the path.
+            if (match.Pattern.StartsWith('!'))
+            {
+                continue;
+            }
+
             // A pattern answers for the entry on its line; a line of no entry is none - the matcher adds none of its own.
             if (match.Line >= 1 && match.Line <= Files.Count)
             {

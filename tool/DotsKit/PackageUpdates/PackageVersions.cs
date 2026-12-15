@@ -39,9 +39,17 @@ internal static partial class PackageVersions
     /// </summary>
     private const string RootCentral = "Directory.Packages.props";
 
-    /// <summary>Every package of a text with its version.</summary>
-    public static Dictionary<string, string> Read(string text) =>
-        Line().Matches(text).ToDictionary(m => m.Groups["name"].Value, m => m.Groups["version"].Value, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every package of a text with its version; a later declaration wins, matching MSBuild evaluation.</summary>
+    public static Dictionary<string, string> Read(string text)
+    {
+        var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in Line().Matches(text))
+        {
+            versions[match.Groups["name"].Value] = match.Groups["version"].Value;
+        }
+
+        return versions;
+    }
 
     /// <summary>The text with each package's version as <paramref name="versionOf"/> gives it.</summary>
     public static string Rewrite(string text, Func<string, string, string> versionOf) =>

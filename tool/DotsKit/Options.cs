@@ -167,6 +167,14 @@ internal sealed class Options
             throw new ArgumentException($"{option} needs a value: {option} {option switch { PartOption => "Orders", ConflictStyleOption => Zdiff3Style, CooldownOption => "0", _ => "2.7.0" }}.");
         }
 
+        for (var i = at + 2; i < args.Count; i++)
+        {
+            if (Is(args[i], option))
+            {
+                throw new ArgumentException($"{option} is given more than once: name it once.");
+            }
+        }
+
         return (args[at + 1], [.. args.Take(at), .. args.Skip(at + 2)]);
     }
 

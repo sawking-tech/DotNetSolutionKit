@@ -28,15 +28,19 @@ internal sealed class PartMap
     /// <summary>The map of the trees these paths are of: every folder holding a .csproj is a project.</summary>
     public static PartMap Of(IEnumerable<string> paths) =>
         new([.. paths.Where(p => p.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
-            .Select(p => p[..p.LastIndexOf('/')])
+            .Select(FolderOf)
+            .Where(f => f.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .OrderByDescending(f => f.Length)]);
 
     /// <summary>The project folder the path sits in - the deepest one above it - or null when no project holds it. A project file is its own folder's.</summary>
     public string? ProjectFolderOf(string path) =>
         path.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase)
-            ? path[..path.LastIndexOf('/')]
+            ? FolderOf(path)
             : projects.FirstOrDefault(f => path.StartsWith(f + "/", StringComparison.Ordinal));
+
+    private static string FolderOf(string path) =>
+        path.LastIndexOf('/') is >= 0 and var slash ? path[..slash] : "";
 
     /// <summary>
     /// The part the structure places the path in, with no word of the registry: its service's, its project's, or the

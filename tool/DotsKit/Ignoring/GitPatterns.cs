@@ -38,25 +38,39 @@ internal sealed class GitPatterns(IProcessRunner runner) : IGitPatterns
             return [];
         }
 
-        var repository = Path.Combine(Folders.NewTemp("patterns"), "repository");
-        Directory.CreateDirectory(repository);
-        await runner.RunCheckedAsync("git", ["init", "-q", "."], repository, ct);
-        foreach (var file in files)
+        var temp = Folders.NewTemp("patterns");
+        try
         {
-            var folder = file.Source.Length == 0 ? repository : Path.Combine(repository, file.Source);
-            Directory.CreateDirectory(folder);
-            await File.WriteAllTextAsync(Path.Combine(folder, ".gitignore"), string.Join('\n', file.Lines), ct);
-        }
+            var repository = Path.Combine(temp, "repository");
+            Directory.CreateDirectory(repository);
+            await runner.RunCheckedAsync("git", ["init", "-q", "."], repository, ct);
+            foreach (var file in files)
+            {
+                var folder = file.Source.Length == 0 ? repository : Path.Combine(repository, file.Source);
+                Directory.CreateDirectory(folder);
+                await File.WriteAllTextAsync(Path.Combine(folder, ".gitignore"), string.Join('\n', file.Lines), ct);
+            }
 
-        var listed = await runner.RunAsync("git", ["check-ignore", "--no-index", "-v", "-z", "--stdin"], repository, ct,
-            input: string.Join('\0', candidates) + '\0');
-        // check-ignore exits with 1 when none of the candidates matches, which is not a failure.
-        return listed.Code switch
+            var listed = await runner.RunAsync("git", ["check-ignore", "--no-index", "-v", "-z", "--stdin"], repository, ct,
+                input: string.Join('\0', candidates) + '\0');
+            // check-ignore exits with 1 when none of the candidates matches, which is not a failure.
+            return listed.Code switch
+            {
+                0 => Parse(repository, listed.Output),
+                1 => [],
+                _ => throw new InvalidOperationException($"git could not read the patterns: {listed.Error.Trim()}"),
+            };
+        }
+        finally
         {
-            0 => Parse(repository, listed.Output),
-            1 => [],
-            _ => throw new InvalidOperationException($"git could not read the patterns: {listed.Error.Trim()}"),
-        };
+            try
+            {
+                Folders.DeleteTree(temp);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     /// <summary>

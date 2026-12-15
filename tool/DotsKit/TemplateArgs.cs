@@ -167,7 +167,9 @@ internal sealed partial class TemplateArgs
     private static string? WhyNotAValue(string name, string value) => name switch
     {
         _ when Names.Contains(name) => DottedName().IsMatch(value) ? null : "a name is letters, digits and _ in parts by dots, as a namespace of C#.",
-        HttpPort => PortNumber().IsMatch(value) ? null : "a port is a number.",
+        HttpPort => PortNumber().IsMatch(value) && int.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535
+            ? null
+            : "a port is a number from 1 to 65535.",
         Messaging => Transport().IsMatch(value) ? null : "the bus is none, rabbitmq:outbox or rabbitmq:direct.",
         _ => Choice().IsMatch(value) ? null : "a value of the template is letters and digits.",
     };

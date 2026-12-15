@@ -139,8 +139,16 @@ internal sealed class FileTransaction(string root)
 
     private void KeepAside(List<(string Target, bool Existed)> swapped)
     {
+        var tracked = swapped.Select(s => s.Target).ToHashSet(PathComparer);
         foreach (var target in _guarded.Select(Full).Where(File.Exists))
         {
+            // A file already swapped in has its original backup (or non-existence) recorded by SwapIn;
+            // copying it again here would overwrite the original backup with the newly written content.
+            if (!tracked.Add(target))
+            {
+                continue;
+            }
+
             File.Copy(target, target + OldSuffix, overwrite: true);
             swapped.Add((target, true));
         }
