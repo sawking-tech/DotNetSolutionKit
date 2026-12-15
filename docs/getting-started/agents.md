@@ -5,12 +5,26 @@ work answers for the quality and the purpose of the result: that responsibility 
 and should not be.
 
 The architecture of v1 (August 2025 - February 2026, 10 commits) was laid down by the author by hand. AI
-agents came into the work as they matured: from the work on v2 on, the template is written with an agent on
-the Claude Opus model; since 4 November 2026 the daily agent work runs on Kimi Code. There is no attribution or co-authorship of the model in the commits or in the
+agents came into the work as they matured: from the work on v2 on, the template was written with an agent on
+the Claude Opus model; since 4 November 2026 the daily agent work ran on Kimi Code; starting with v4
+(December 2026), the project runs on Gemini 4 Neon and Gemini 4 Hydrogen. There is no attribution or
+co-authorship of the model in the commits or in the
 files: the model is not the author of the project's decisions. It is used as a tool, a high-level compiler
 and generator: the author makes a decision, the model turns it into code, the author checks the result and
 answers for it. Neither an operating system nor a compiler that generates optimal code is named as a
 co-author, and the model is in the same role here.
+
+## Model rating
+
+Models ranked by observed results on this repository (architecture, discipline, and verification):
+
+| Rank | Model | Role in the project | Architectural capability & notes |
+|---|---|---|---|
+| 1 | **Gemini 4 Neon** | Primary from v4 (December 2026) | Comparable to Claude models in architectural capability; used for design, code review, and complex changes. |
+| 1 | **Gemini 4 Hydrogen** | Primary from v4 (December 2026) | Comparable to Claude models in architectural capability; paired with Neon for everyday development. |
+| 1 | **Claude Opus** | Primary from v2 | Reference level for architecture and refactoring across the v2 and v3 lines. |
+| 2 | **Kimi Code** | Daily work from 4 November 2026 | Reliable for daily implementation and maintenance across v3. |
+| Excluded | **GLM-5.3-flash** | Banned (4 December 2026) | Unverified claims, ignored failed CI, wrong branch base, unsigned rebase. |
 
 One model is excluded: GLM-5.3-flash, by a decision of 4 December 2026. The session of that day, run on it
 through the opencode-go subscription, pushed nothing while reporting pushes; it dropped a failed CI run
@@ -20,7 +34,7 @@ the feature branch instead of `dev` and carried a fifteen-commit history into `d
 pull request, where the rebase merge stripped the GPG signature of every commit it touched. The damage was
 not reverted: the code in `dev` works, its CI is green, and the signatures stay lost. It is not being
 worked with again: it does not follow explicit commands and does not verify a result before calling it
-done, so a session on Kimi Code or Claude Opus takes its place.
+done, so a session on Gemini 4 Neon, Gemini 4 Hydrogen, Claude Opus or Kimi Code takes its place.
 
 The template can generate a solution that is also set up for work with AI agents. Its rules and skills are
 written to keep the agent as close as possible to the task it was given, but they do not guarantee that the
