@@ -64,4 +64,7 @@ internal static partial class LogEvents
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to roll back uncommitted commit {Commit}")]
     public static partial void UncommittedRollbackFailed(this ILogger logger, string commit, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "HTTP {Method} {Uri} failed ({Reason}); retrying attempt {Attempt} in {DelayMs} ms")]
+    public static partial void HttpRetryScheduled(this ILogger logger, string method, string uri, string reason, int attempt, long delayMs);
 }

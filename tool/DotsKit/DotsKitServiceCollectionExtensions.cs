@@ -64,9 +64,10 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<ITextMerger, GitMergeFile>();
         services.AddTransient<StyleMergeDriver>();
         services.AddScoped<ITemplateReleases, GitTemplateReleases>();
-        services.AddHttpClient<ITagArchive, TagArchive>();
-        services.AddHttpClient<IReleaseAge, ReleaseAge>();
-        services.AddHttpClient<IPackageTrust, PackageTrust>();
+        services.AddTransient<TransientHttpRetryHandler>();
+        services.AddHttpClient<ITagArchive, TagArchive>().AddHttpMessageHandler<TransientHttpRetryHandler>();
+        services.AddHttpClient<IReleaseAge, ReleaseAge>().AddHttpMessageHandler<TransientHttpRetryHandler>();
+        services.AddHttpClient<IPackageTrust, PackageTrust>().AddHttpMessageHandler<TransientHttpRetryHandler>();
 
         // State stores, loaders & saga
         services.AddScoped<IPlanStore, FileSystemPlanStore>();

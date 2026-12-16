@@ -188,18 +188,20 @@ internal static partial class SolutionReader
             args = args.With("Audit", On).With("Messaging", Transport(version, "outbox"));
         }
 
-        return RootOnly(files, args, version);
+        return RootOnly(files, prefix, firstService, args, version);
     }
 
     /// <summary>
-    /// Hangfire and the bus of the solution show only in .env.example of compose; elsewhere the services' own
-    /// give them, as dotskit new widens the solution by each service.
+    /// Hangfire and the bus of the solution show in .env.example of compose; when compose is not present
+    /// (<c>--Deploy none</c> or <c>k8s</c>), Hangfire is inferred from the first service's <c>appsettings.json</c>
+    /// instead of unconditionally forcing it off.
     /// </summary>
-    private static TemplateArgs RootOnly(ISolutionFiles files, TemplateArgs args, string version)
+    private static TemplateArgs RootOnly(ISolutionFiles files, string prefix, string firstService, TemplateArgs args, string version)
     {
         if (files.Read(Markers.EnvExamplePath) is not { } env)
         {
-            return args.With("Hangfire", Off);
+            var firstSettings = Sections(files.Read(ServicePath(Markers.AppSettings, prefix, firstService)));
+            return firstSettings.Contains(Markers.HangfireSection) ? args : NotDefault(args, "Hangfire", Off);
         }
 
         args = NotDefault(args, "Hangfire", env.Contains(Markers.HangfireEnvLine, StringComparison.Ordinal) ? On : Off);

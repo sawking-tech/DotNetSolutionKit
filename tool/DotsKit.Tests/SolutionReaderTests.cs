@@ -184,6 +184,33 @@ internal sealed class SolutionReaderTests
         manifest.SolutionArgs["Messaging"].ShouldBe("none");
     }
 
+    [TestCase("none", true, true)]
+    [TestCase("none", false, false)]
+    [TestCase("k8s", true, true)]
+    [TestCase("k8s", false, false)]
+    [TestCase("compose", true, true)]
+    [TestCase("compose", false, false)]
+    public void HangfireFlag_WithoutComposeEnvExample_IsInferredFromFirstServiceSettings(
+        string deploy, bool hasHangfire, bool expectedOn)
+    {
+        var files = hasHangfire
+            ? new Files().WithService(Orders, 5000, "HangfireSettings")
+            : new Files().WithService(Orders, 5000);
+        if (deploy == "k8s")
+        {
+            files = files.With("deploy/k8s/namespace.yaml");
+        }
+        else if (deploy == "compose")
+        {
+            files = files.With("deploy/compose/docker-compose.yml")
+                .With("deploy/compose/.env.example", hasHangfire ? "HANGFIRE_DASHBOARD_PASSWORD=secret\n" : "POSTGRES_USER=app\n");
+        }
+
+        var manifest = Read(files);
+        manifest.SolutionArgs["Deploy"].ShouldBe(deploy);
+        manifest.SolutionArgs.IsOn("Hangfire").ShouldBe(expectedOn);
+    }
+
     [Test]
     public void AServiceWithoutHangfireSettings_HasNoJobs()
     {
