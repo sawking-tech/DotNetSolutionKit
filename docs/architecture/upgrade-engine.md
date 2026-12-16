@@ -38,26 +38,19 @@ of their own land between two large ones.
 
 The run is a state machine over nodes, not a loop over a list.
 
-```
-[the journal is created in Merging]
-   │
-   ▼
-[Merging] ──(conflict)──► [Conflicted] ──(the merge committed)─────┐
-   │                                                               │
- (clean)                                                           │
-   │                                                               │
-   ▼                                                               │
-[Adapting] ◄───────────────────────────────────────────────────────┘
-   │  the node's strategy: versions into the central file for shared,
-   │  project references for a service node
-   ▼
-[Checking] ◄──────────────────(a run after a pause)─────── [PausedOnGate]
-   │  gate: a node holding a file the registry gates is built, and the last node always
-   │  the inferred repairs run inside this state - apply, build, commit, next - and the
-   │  journal stays in Checking for all of them
-   ├──(green)──► [Committed] ──(the next node)──► [Merging]
-   │
-   └──(red)──► [Advising] ──► [PausedOnGate]
+```mermaid
+stateDiagram-v2
+    [*] --> Merging : journal created
+    Merging --> Conflicted : conflict
+    Merging --> Adapting : clean merge
+    Conflicted --> Adapting : --continue (merge committed)
+    Adapting --> Checking : node strategy applied
+    Checking --> Committed : green or ungated (--no-build)
+    Checking --> Advising : red build after repairs
+    Advising --> PausedOnGate : pause
+    PausedOnGate --> Checking : --continue
+    Committed --> Merging : next node
+    Committed --> [*] : last node
 ```
 
 `Adapting` runs on every node, green or red: it applies what the version change is known to require - a `using`
@@ -148,10 +141,7 @@ A file that merits no stage of its own goes with the shared node, and so does a 
 ones: `deploy`, `.github`, `scripts` and `tests` are no node of their own. A node with no paths of its own does exist -
 a service every file of which sits inside its projects.
 
-A path neither the structure nor the registry places stops the run, with the path in the message, before any file is
-written.
-
-Every changed path is placed here, before any file is written - by the structure or the registry - and a path
+Every changed path is placed here before any file is written - by the structure or the registry - and a path
 neither places stops the run with its name in the message. The nodes are built from the files of the solution and of
 the target's output alike, so a file either of them holds is never left unplaced.
 
@@ -294,24 +284,6 @@ flowchart TD
     Template --> Io
     Merge --> Io
     Commands --> Diag
-```
-
-### Persistent saga state machine (`UpgradeSaga`)
-
-```mermaid
-stateDiagram-v2
-    [*] --> Merging
-    Merging --> Conflicted : git merge leaves conflicts
-    Merging --> Adapting : clean merge
-    Conflicted --> Adapting : --continue (conflicts resolved)
-    Adapting --> Checking : gated node
-    Adapting --> Committed : ungated node
-    Checking --> Committed : dotnet build green
-    Checking --> Advising : dotnet build red
-    Advising --> Checking : repair applied
-    Advising --> PausedOnGate : unresolvable errors
-    PausedOnGate --> Committed : --continue (build green)
-    Committed --> [*]
 ```
 
 ### Single upgrade step sequence
