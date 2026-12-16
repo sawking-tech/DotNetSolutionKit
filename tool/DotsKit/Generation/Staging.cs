@@ -72,6 +72,11 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             {
                 Folders.DeleteTree(folder);
             }
+
+            foreach (var svcTemplate in serviceTemplates)
+            {
+                svcTemplate.CleanupClonedHive();
+            }
         }
 
         return root;

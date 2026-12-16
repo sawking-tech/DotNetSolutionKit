@@ -284,10 +284,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
                 PreferTemplate: mode.PreferTemplate, MarkBase: mode.MarkBase, NextTree: nextDir, Ignore: ignore, Protected: protectedFiles);
         }
 
-        // Every solution file the plan writes by dotnet sln (ADR-010): one of the structural-aggregator class, merged
-        // beside the branch and listed by its projects. All.sln is one of them, not the only one.
-        var solutionFiles = registry.Where(kv => kv.Value.Class == FileClass.StructuralAggregator && Layout.IsSolutionName(kv.Key))
-            .Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
+        var solutionFiles = ExistingSolutionFiles(root, registry);
         var membership = SolutionProjects.MembershipOf(root, baseDir!, nextDir!, solutionFiles);
         return new Plan(root, next, [.. changes.Where(c => !solutionFiles.Contains(c.Path))], membership, packages, types,
             (new TemplateCommit(baseDir!, current.Template), new TemplateCommit(nextDir!, next.Template)), mode.PreferTemplate, mode.MarkBase,
@@ -295,6 +292,19 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             Formatted: formatted, From: current.Template, Protected: protectedFiles, NodeGated: nodeGated, Stored: stored,
             NodeCompensation: nodeCompensation);
     }
+
+    /// <summary>
+    /// Every existing solution file the plan writes by dotnet sln (ADR-010): one of the structural-aggregator class,
+    /// merged beside the branch and listed by its projects. A brand-new .sln (such as a newly added service's own
+    /// .sln not yet on disk in root) stays in changes so the merge adds it whole from the template.
+    /// </summary>
+    internal static IReadOnlyList<string> ExistingSolutionFiles(string root, IReadOnlyDictionary<string, ProtectedFile> registry) =>
+        [.. registry
+            .Where(kv => kv.Value.Class == FileClass.StructuralAggregator
+                && Layout.IsSolutionName(kv.Key)
+                && File.Exists(Path.Combine(root, kv.Key)))
+            .Select(kv => kv.Key)
+            .Order(StringComparer.Ordinal)];
 
     /// <summary>
     /// The compensation of a node (ADR-010): the strictest of the strategies of the registry files it holds, its

@@ -20,6 +20,9 @@ internal interface ITemplate
     /// skip redundant <c>dotnet new install</c> invocations; returns null if not yet installed.
     /// </summary>
     ITemplate? TryCloneInstalled() => null;
+
+    /// <summary>Deletes a temporary cloned hive folder if this instance owns one; no-op for the primary hive.</summary>
+    void CleanupClonedHive() { }
 }
 
 /// <summary>Makes the template of a version; the version a manifest names may be older than the tool.</summary>
@@ -56,6 +59,7 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     private const int ManualPostAction = 105;
 
     private readonly string _hive = preinstalledHive ?? Folders.NewTemp("hive");
+    private readonly bool _isClonedHive = preinstalledHive is not null;
     /// <summary>One dotnet new at a time in this hive.</summary>
     private readonly SemaphoreSlim _generating = new(1, 1);
     /// <summary>The one install of this hive: the base and the next tree of one version may ask for it at once.</summary>
@@ -100,6 +104,14 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
         finally
         {
             _generating.Release();
+        }
+    }
+
+    public void CleanupClonedHive()
+    {
+        if (_isClonedHive)
+        {
+            Folders.DeleteTree(_hive);
         }
     }
 
