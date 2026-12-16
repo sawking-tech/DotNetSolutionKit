@@ -109,9 +109,19 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
 
     public void CleanupClonedHive()
     {
-        if (_isClonedHive)
+        if (!_isClonedHive)
+        {
+            return;
+        }
+
+        try
         {
             Folders.DeleteTree(_hive);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A transient lock (AV/indexer on Windows) must not fail a succeeded staging run or mask an exception;
+            // the run folder cleanup sweeps any leftover hive on exit or on the next invocation.
         }
     }
 
