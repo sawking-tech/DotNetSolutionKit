@@ -100,18 +100,8 @@ internal static class UpgradeParts
         var nodes = order
             .Select(part => Node(part, byPart.GetValueOrDefault(part) ?? [], structure, gateOn, projectGraph))
             .ToList();
-        // Every path the tree changes lands in a node, its own or a child's: a cut that loses one merges it
-        // nowhere, which is a defect of the derivation and not of the tree. Asserted here, not held by the
-        // construction - the surgery of the whole-file class and the grouping of children both move paths, and a
-        // future edit of either loses one silently without this.
-        var placed = nodes.SelectMany(n => n.Paths.Concat(n.Children.SelectMany(c => c.Paths))).ToHashSet(StringComparer.Ordinal);
-        var lost = files.Where(f => !placed.Contains(f)).Order(StringComparer.Ordinal).ToList();
-        if (lost.Count > 0)
-        {
-            throw new InvalidOperationException(
-                $"The plan holds {lost.Count} file(s) of the diff in no node, which is a defect of the cut: {string.Join(", ", lost.Take(8))}"
-                + (lost.Count > 8 ? $" and {lost.Count - 8} more." : string.Empty));
-        }
+        // Validate plan invariants in memory before returning: 1-to-1 path coverage, zero duplicates, no empty non-shared nodes (#270/#274).
+        PlanValidator.ValidatePlan(nodes, files.Distinct(StringComparer.Ordinal).ToList());
 
         return nodes;
     }

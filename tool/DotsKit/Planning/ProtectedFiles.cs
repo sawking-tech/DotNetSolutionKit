@@ -43,9 +43,28 @@ internal enum FileClass
 /// <param name="StatesAllowForce">Whether the entry states <paramref name="AllowForce"/>; false when the file leaves it out.</param>
 /// <param name="StatesClass">Whether the entry states <paramref name="Class"/>; false when the file leaves it out.</param>
 /// <param name="StatesRationale">Whether the entry states <paramref name="Rationale"/>; false when the file leaves it out.</param>
+/// <param name="StatedImpact">Explicit v2 impact atom when stated in JSON; null when omitted.</param>
+/// <param name="StatedStage">Explicit v2 stage atom when stated in JSON; null when omitted.</param>
+/// <param name="StatedMerge">Explicit v2 merge atom when stated in JSON; null when omitted.</param>
 internal sealed record ProtectedFile(string Pattern, FileClass Class, bool Gate, bool AllowForce, string Rationale,
-    bool StatesGate = true, bool StatesAllowForce = true, bool StatesClass = true, bool StatesRationale = true)
+    bool StatesGate = true, bool StatesAllowForce = true, bool StatesClass = true, bool StatesRationale = true,
+    FileImpact? StatedImpact = null, FileStage? StatedStage = null, FileMerge? StatedMerge = null)
 {
+    /// <summary>Effective v2 atoms for this rule (stated atoms override the v1 class preset).</summary>
+    public FileAtoms Atoms
+    {
+        get
+        {
+            var preset = FileAtoms.PresetOf(Class, Gate, AllowForce);
+            return new FileAtoms(
+                Impact: StatedImpact ?? preset.Impact,
+                Stage: StatedStage ?? preset.Stage,
+                Merge: StatedMerge ?? preset.Merge,
+                Gate: Gate,
+                AllowForce: AllowForce);
+        }
+    }
+
     /// <summary>The class an entry names; a name the tool has not heard of, and no name at all, is opaque.</summary>
     public static FileClass ClassOf(string? name) => name?.Trim().ToLowerInvariant() switch
     {
@@ -118,8 +137,20 @@ internal sealed record ProtectedRegistry(IReadOnlyList<ProtectedFile> Files, int
     /// a team answering "may --force take this file" would silently drop the class and turn the check off by not
     /// repeating the gate.
     /// </summary>
-    private static ProtectedFile Stricter(ProtectedFile template, ProtectedFile local) =>
-        template with
+    private static ProtectedFile Stricter(ProtectedFile template, ProtectedFile local)
+    {
+        var baseAtoms = template.Atoms;
+        var hasAtomOverride = local.StatesClass || local.StatedImpact is not null || local.StatedStage is not null || local.StatedMerge is not null;
+        var localBase = local.StatesClass ? FileAtoms.PresetOf(local.Class, local.Gate, local.AllowForce) : baseAtoms;
+        var localEffective = new FileAtoms(
+            Impact: local.StatedImpact ?? localBase.Impact,
+            Stage: local.StatedStage ?? localBase.Stage,
+            Merge: local.StatedMerge ?? localBase.Merge,
+            Gate: local.StatesGate ? local.Gate : baseAtoms.Gate,
+            AllowForce: local.StatesAllowForce ? local.AllowForce : baseAtoms.AllowForce);
+        var joined = FileAtoms.Join(baseAtoms, localEffective);
+
+        return template with
         {
             Class = local.StatesClass ? local.Class : template.Class,
             Rationale = local.StatesRationale ? local.Rationale : template.Rationale,
@@ -129,7 +160,11 @@ internal sealed record ProtectedRegistry(IReadOnlyList<ProtectedFile> Files, int
             StatesRationale = true,
             StatesGate = true,
             StatesAllowForce = true,
+            StatedImpact = hasAtomOverride ? joined.Impact : template.StatedImpact,
+            StatedStage = hasAtomOverride ? joined.Stage : template.StatedStage,
+            StatedMerge = hasAtomOverride ? joined.Merge : template.StatedMerge,
         };
+    }
 
     /// <summary>
     /// The entries that match the paths, the team's over the template's: the patterns go to git as one list, the
@@ -216,10 +251,18 @@ internal sealed record ProtectedRegistry(IReadOnlyList<ProtectedFile> Files, int
 
             // An atom the file leaves out is no statement: the cautious reading is what the absence must give, and the
             // flags say the file stated nothing so a team's entry keeps the template's word on that atom.
-            entries.Add(new ProtectedFile(pattern.Trim(), ProtectedFile.ClassOf(entry.Class),
-                Gate: entry.Gate ?? true, AllowForce: entry.AllowForce ?? false, Rationale: entry.Rationale ?? "",
+            var @class = ProtectedFile.ClassOf(entry.Class);
+            var gate = entry.Gate ?? true;
+            var allowForce = entry.AllowForce ?? false;
+            var statedImpact = FileAtoms.ParseImpact(StringOrNull(entry.Impact));
+            var statedStage = FileAtoms.ParseStage(StringOrNull(entry.Stage));
+            var statedMerge = FileAtoms.ParseMerge(StringOrNull(entry.Merge));
+
+            entries.Add(new ProtectedFile(pattern.Trim(), @class,
+                Gate: gate, AllowForce: allowForce, Rationale: entry.Rationale ?? "",
                 StatesGate: entry.Gate is not null, StatesAllowForce: entry.AllowForce is not null,
-                StatesClass: entry.Class is not null, StatesRationale: entry.Rationale is not null));
+                StatesClass: entry.Class is not null, StatesRationale: entry.Rationale is not null,
+                StatedImpact: statedImpact, StatedStage: statedStage, StatedMerge: statedMerge));
         }
 
         return new(entries, document?.SchemaVersion ?? 1);
@@ -249,6 +292,16 @@ internal sealed record ProtectedRegistry(IReadOnlyList<ProtectedFile> Files, int
             public bool? AllowForce { get; init; }
 
             public string? Rationale { get; init; }
+
+            // Open schema (ADR-010): read as JsonElement so unknown non-string values are ignored instead of failing deserialization.
+            public JsonElement? Impact { get; init; }
+
+            public JsonElement? Stage { get; init; }
+
+            public JsonElement? Merge { get; init; }
         }
     }
+
+    private static string? StringOrNull(JsonElement? element) =>
+        element is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
 }

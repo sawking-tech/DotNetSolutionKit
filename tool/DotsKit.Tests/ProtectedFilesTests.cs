@@ -268,4 +268,87 @@ internal sealed class ProtectedFilesTests
         matched.ContainsKey("Directory.Build.props").ShouldBeTrue();
         matched.ContainsKey("local.props").ShouldBeFalse("A negated !pattern should unprotect, not protect");
     }
+
+    [Test]
+    public void SchemaV2Atoms_JoinStricterValuesAcrossTemplateAndLocalOverrides()
+    {
+        var templateTree = Io.Folders.NewTemp("protected-v2-tpl");
+        var solutionRoot = Io.Folders.NewTemp("protected-v2-sol");
+        Directory.CreateDirectory(Path.Combine(templateTree, ".dotskit"));
+        Directory.CreateDirectory(Path.Combine(solutionRoot, ".dotskit"));
+
+        File.WriteAllText(Path.Combine(templateTree, ".dotskit/protected-files.json"), """
+            {
+              "schemaVersion": 2,
+              "files": [
+                {
+                  "pattern": "deploy/compose.yml",
+                  "class": "mergeable",
+                  "impact": "none",
+                  "stage": "absorbed",
+                  "merge": "auto",
+                  "gate": false,
+                  "allowForce": true,
+                  "rationale": "compose"
+                }
+              ]
+            }
+            """);
+
+        File.WriteAllText(Path.Combine(solutionRoot, ".dotskit/protected-files.local.json"), """
+            {
+              "schemaVersion": 2,
+              "files": [
+                {
+                  "pattern": "deploy/compose.yml",
+                  "impact": "horizontal",
+                  "merge": "preserve-user",
+                  "gate": true,
+                  "allowForce": false
+                }
+              ]
+            }
+            """);
+
+        var registry = ProtectedRegistry.Load(solutionRoot, templateTree);
+        var entry = registry.Files.ShouldHaveSingleItem();
+
+        entry.Atoms.Impact.ShouldBe(FileImpact.Horizontal);
+        entry.Atoms.Stage.ShouldBe(FileStage.Absorbed);
+        entry.Atoms.Merge.ShouldBe(FileMerge.PreserveUser);
+        entry.Atoms.Gate.ShouldBeTrue();
+        entry.Atoms.AllowForce.ShouldBeFalse();
+    }
+
+    [Test]
+    public void SchemaV2Atoms_WeakerLocalClassDoesNotWeakenTemplateAtoms()
+    {
+        var templateTree = Io.Folders.NewTemp("protected-v2-atomic-tpl");
+        var solutionRoot = Io.Folders.NewTemp("protected-v2-atomic-sol");
+        Directory.CreateDirectory(Path.Combine(templateTree, ".dotskit"));
+        Directory.CreateDirectory(Path.Combine(solutionRoot, ".dotskit"));
+
+        File.WriteAllText(Path.Combine(templateTree, ".dotskit/protected-files.json"), """
+            {
+              "schemaVersion": 2,
+              "files": [
+                { "pattern": "global.json", "class": "atomic", "gate": true, "allowForce": false, "rationale": "sdk" }
+              ]
+            }
+            """);
+        File.WriteAllText(Path.Combine(solutionRoot, ".dotskit/protected-files.local.json"), """
+            {
+              "schemaVersion": 2,
+              "files": [
+                { "pattern": "global.json", "class": "mergeable" }
+              ]
+            }
+            """);
+
+        var entry = ProtectedRegistry.Load(solutionRoot, templateTree).Files.ShouldHaveSingleItem();
+
+        entry.Atoms.Impact.ShouldBe(FileImpact.Both);
+        entry.Atoms.Stage.ShouldBe(FileStage.Self);
+        entry.Atoms.Merge.ShouldBe(FileMerge.ManualOnly);
+    }
 }

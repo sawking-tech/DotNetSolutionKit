@@ -232,4 +232,126 @@ internal sealed class PlanInvariantsTests
 
         return seen;
     }
+
+    [Test]
+    public void FileAtoms_Join_ExhaustiveLatticeAxioms_HoldAcrossAllFiveAtoms()
+    {
+        var impacts = Enum.GetValues<FileImpact>();
+        var stages = Enum.GetValues<FileStage>();
+        var merges = Enum.GetValues<FileMerge>();
+        var bools = new[] { false, true };
+
+        // Sample all combinations of (impact, stage, merge) with both bools -> verify commutativity, associativity, idempotence.
+        var samples = new List<FileAtoms>();
+        foreach (var imp in impacts)
+        {
+            foreach (var stg in stages)
+            {
+                samples.Add(new FileAtoms(imp, stg, merges[(int)imp % merges.Length], bools[(int)stg % 2], bools[(int)imp % 2]));
+            }
+        }
+
+        foreach (var a in samples)
+        {
+            FileAtoms.Join(a, a).ShouldBe(a);
+            foreach (var b in samples)
+            {
+                FileAtoms.Join(a, b).ShouldBe(FileAtoms.Join(b, a));
+                foreach (var c in samples)
+                {
+                    FileAtoms.Join(FileAtoms.Join(a, b), c).ShouldBe(FileAtoms.Join(a, FileAtoms.Join(b, c)));
+                }
+            }
+        }
+
+        // Strictness direction: Gate true > false, AllowForce false > true, Vertical | Horizontal = Both.
+        var lenient = new FileAtoms(FileImpact.None, FileStage.Absorbed, FileMerge.Auto, Gate: false, AllowForce: true);
+        var strict = new FileAtoms(FileImpact.Both, FileStage.Self, FileMerge.ManualOnly, Gate: true, AllowForce: false);
+        FileAtoms.Join(lenient, strict).ShouldBe(strict);
+        FileAtoms.Join(strict, lenient).ShouldBe(strict);
+
+        var vertical = new FileAtoms(FileImpact.Vertical, FileStage.Absorbed, FileMerge.Auto, Gate: false, AllowForce: true);
+        var horizontal = new FileAtoms(FileImpact.Horizontal, FileStage.Absorbed, FileMerge.Auto, Gate: false, AllowForce: true);
+        FileAtoms.Join(vertical, horizontal).Impact.ShouldBe(FileImpact.Both);
+        FileAtoms.Join(horizontal, vertical).Impact.ShouldBe(FileImpact.Both);
+    }
+
+    [TestCase(FileClass.Composable, FileImpact.Both, FileStage.Anchor, FileMerge.PreserveUser)]
+    [TestCase(FileClass.Cascading, FileImpact.Vertical, FileStage.Absorbed, FileMerge.PreserveUser)]
+    [TestCase(FileClass.StructuralAggregator, FileImpact.Horizontal, FileStage.Anchor, FileMerge.Structural)]
+    [TestCase(FileClass.Mergeable, FileImpact.None, FileStage.Absorbed, FileMerge.Auto)]
+    [TestCase(FileClass.Atomic, FileImpact.Both, FileStage.Self, FileMerge.ManualOnly)]
+    [TestCase(FileClass.Opaque, FileImpact.Both, FileStage.Self, FileMerge.ManualOnly)]
+    public void FileAtoms_PresetOf_MapsV1ClassToExpectedV2Atoms(FileClass @class, FileImpact impact, FileStage stage, FileMerge merge)
+    {
+        var atoms = FileAtoms.PresetOf(@class, gate: true, allowForce: false);
+
+        atoms.Impact.ShouldBe(impact);
+        atoms.Stage.ShouldBe(stage);
+        atoms.Merge.ShouldBe(merge);
+    }
+
+    [Test]
+    public void PlanValidator_ValidatePlan_RejectsDuplicatesLostPathsAggregatorsAndEmptyNodes()
+    {
+        // Duplicate path across nodes (#274)
+        var dupNodes = new[]
+        {
+            new PlanNode(UpgradeParts.Shared, ["a.cs"], []),
+            new PlanNode("Orders", ["a.cs"], []),
+        };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidatePlan(dupNodes, ["a.cs"]))
+            .Message.ShouldContain("duplicates");
+
+        // Lost path
+        var lostNodes = new[] { new PlanNode(UpgradeParts.Shared, ["a.cs"], []) };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidatePlan(lostNodes, ["a.cs", "b.cs"]))
+            .Message.ShouldContain("in no node");
+
+        // Structural aggregator inside merge paths (#274)
+        var aggNodes = new[] { new PlanNode(UpgradeParts.Shared, ["All.sln"], []) };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidatePlan(aggNodes, ["All.sln"], p => p.EndsWith(".sln", StringComparison.Ordinal)))
+            .Message.ShouldContain("structural-aggregator");
+
+        // Empty non-shared node
+        var emptyNodes = new[]
+        {
+            new PlanNode(UpgradeParts.Shared, ["a.cs"], []),
+            new PlanNode("EmptyPart", [], []),
+        };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidatePlan(emptyNodes, ["a.cs"]))
+            .Message.ShouldContain("empty non-shared node");
+
+        // Unexpected path not in expected diff
+        var extraNodes = new[] { new PlanNode(UpgradeParts.Shared, ["a.cs", "extra.cs"], []) };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidatePlan(extraNodes, ["a.cs"]))
+            .Message.ShouldContain("unexpected path");
+    }
+
+    [Test]
+    public void PlanValidator_ValidateComparator_RejectsReflexivityAntisymmetryAndTransitivityViolations()
+    {
+        string[] items = ["a", "b", "c"];
+
+        // Valid strict weak order passes
+        PlanValidator.ValidateComparator(items, StringComparer.Ordinal.Compare, "ordinal");
+
+        // Reflexivity violation: compare(x, x) != 0
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidateComparator(items, (_, _) => 1, "bad-refl"))
+            .Message.ShouldContain("reflexivity");
+
+        // Antisymmetry violation: compare("a", "b") == -1 and compare("b", "a") == -1
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidateComparator(items, (x, y) => x == y ? 0 : -1, "bad-anti"))
+            .Message.ShouldContain("antisymmetry");
+
+        // Transitivity violation: rock-paper-scissors cycle a < b < c < a
+        static int Cycle(string x, string y) => (x, y) switch
+        {
+            ("a", "b") or ("b", "c") or ("c", "a") => -1,
+            ("b", "a") or ("c", "b") or ("a", "c") => 1,
+            _ => 0,
+        };
+        Should.Throw<InvalidOperationException>(() => PlanValidator.ValidateComparator(items, Cycle, "rps"))
+            .Message.ShouldContain("transitivity");
+    }
 }

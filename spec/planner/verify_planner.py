@@ -76,14 +76,28 @@ def prove_min_stages() -> None:
 
 
 def prove_atom_lattices() -> None:
-    # Issue #270 strictness lattices (higher integer = stricter):
-    # impact: none(0) < vertical(1) < horizontal(2) < both(3)
+    # Issue #270 strictness lattices:
+    # impact: 2D bitmask lattice None(00), Vertical(01), Horizontal(10), Both(11) with bitwise OR join
+    a_imp, b_imp, c_imp = z3.BitVecs("a_imp b_imp c_imp", 2)
+    s = z3.Solver()
+    s.add((a_imp | b_imp) != (b_imp | a_imp))
+    assert s.check() == z3.unsat, "impact join not commutative"
+    s = z3.Solver()
+    s.add(((a_imp | b_imp) | c_imp) != (a_imp | (b_imp | c_imp)))
+    assert s.check() == z3.unsat, "impact join not associative"
+    s = z3.Solver()
+    s.add((a_imp | a_imp) != a_imp)
+    assert s.check() == z3.unsat, "impact join not idempotent"
+    s = z3.Solver()
+    s.add((z3.BitVecVal(1, 2) | z3.BitVecVal(2, 2)) != z3.BitVecVal(3, 2))
+    assert s.check() == z3.unsat, "Vertical | Horizontal must equal Both"
+
+    # Linear strictness lattices (higher integer = stricter):
     # stage: absorbed(0) < anchor(1) < self(2)
     # merge: auto(0) < structural(1) < preserve-user(2) < manual-only(3)
     # gate: false(0) < true(1)
     # allowForce: true(0) < false(1)
     atoms = [
-        ("impact", 0, 3),
         ("stage", 0, 2),
         ("merge", 0, 3),
         ("gate", 0, 1),
