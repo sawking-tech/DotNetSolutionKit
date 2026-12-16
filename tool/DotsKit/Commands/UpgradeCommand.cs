@@ -29,7 +29,7 @@ namespace DotsKit.Commands;
 /// <param name="saga">Owns the upgrade state machine and stored plan transitions; defaults to the file system saga.</param>
 /// <param name="manifestStore">Reads and writes <c>.dotskit/manifest.json</c>; defaults to the file system store.</param>
 /// <param name="registryLoader">Loads the protected-files registry; defaults to the file system loader.</param>
-internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
+internal sealed class UpgradeCommand(IPlanner planner, IPlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
     IStaging staging, IGitPatterns patterns, ITerminal terminal, Random random, string toolVersion, bool onSources,
     IUpgradeSaga? saga = null, IManifestStore? manifestStore = null, IProtectedRegistryLoader? registryLoader = null)
 {

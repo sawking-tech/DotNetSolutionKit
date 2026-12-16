@@ -35,7 +35,7 @@ internal sealed record WriteResult(IReadOnlyList<string> Conflicts, IReadOnlyLis
     public static readonly WriteResult Nothing = new([], [], [], []);
 }
 
-internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, ReferenceRepair repair) : IPlanWriter
+internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, IReferenceRepair repair) : IPlanWriter
 {
     public async Task<WriteResult> WriteAsync(Plan plan, bool mergeStands, CancellationToken ct)
     {

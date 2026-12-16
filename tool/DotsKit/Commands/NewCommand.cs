@@ -15,7 +15,7 @@ namespace DotsKit.Commands;
 /// <param name="git">Tells whether the solution's working tree is clean, and whether it is at the root of its repository, before anything is written.</param>
 /// <param name="toolVersion">The version of the tool, the template's version a new service is generated with.</param>
 /// <param name="onSources">The tool runs against the template's sources: it generates with them, as version "source".</param>
-internal sealed class NewCommand(IPlanner planner, PlanExecution execution, IGit git, string toolVersion, bool onSources)
+internal sealed class NewCommand(IPlanner planner, IPlanExecution execution, IGit git, string toolVersion, bool onSources)
 {
     private string Target => onSources ? TemplateSource.SourcesVersion : toolVersion;
 

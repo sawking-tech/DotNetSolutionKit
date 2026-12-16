@@ -4,8 +4,13 @@ using DotsKit.Merging;
 
 namespace DotsKit.Planning;
 
+internal interface IPlanReport
+{
+    void Show(Plan plan);
+}
+
 /// <summary>Shows a plan before it is written: every file with what happens to it and why, the projects of All.sln, the manifest.</summary>
-internal sealed class PlanReport(ITerminal terminal)
+internal sealed class PlanReport(ITerminal terminal) : IPlanReport
 {
     public void Show(Plan plan)
     {

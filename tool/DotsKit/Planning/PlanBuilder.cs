@@ -15,7 +15,7 @@ namespace DotsKit.Planning;
 /// feeds it the services and the inputs.
 /// </summary>
 internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFiles ignored,
-    ReferenceRepair repair, IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns,
+    IReferenceRepair repair, IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns,
     string root, Manifest? current, Manifest next, MergeMode mode, PartStep? step, CancellationToken ct,
     bool readPlan = false, IPlanStore? planStore = null, IProtectedRegistryLoader? registryLoader = null,
     IRunWorkspace? workspace = null)

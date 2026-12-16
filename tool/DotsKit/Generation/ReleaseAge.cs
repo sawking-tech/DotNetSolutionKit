@@ -2,13 +2,18 @@ using System.Text.Json;
 
 namespace DotsKit.Generation;
 
+internal interface IReleaseAge
+{
+    Task<string?> WhyTooYoungAsync(string packageId, string version, int hours, bool fromManifest, CancellationToken ct);
+}
+
 /// <summary>
 /// ADR-011, section 3: a release is not taken young. The tool reads the publication date of the version it is about
 /// to install and refuses a release younger than a cooldown - 48 hours by default - because the report of a malicious
 /// release comes after it is out, and the window is the time the project and the community have to notice. A local
 /// feed named by <c>DOTSKIT_TEMPLATE_PACKAGES</c> is exempt: a package on the machine is not a published release.
 /// </summary>
-internal sealed class ReleaseAge(HttpClient http)
+internal sealed class ReleaseAge(HttpClient http) : IReleaseAge
 {
     /// <summary>The manifest's field and the option's name that set the cooldown in hours.</summary>
     public const string CooldownHours = "cooldownHours";

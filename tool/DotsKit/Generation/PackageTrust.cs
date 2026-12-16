@@ -2,6 +2,13 @@ using System.Security.Cryptography;
 
 namespace DotsKit.Generation;
 
+internal interface IPackageTrust
+{
+    Task<string> VerifiedAsync(string packageId, string version, string folder, CancellationToken ct);
+
+    Task<string> VerifiedLocalAsync(string path, string version, CancellationToken ct);
+}
+
 /// <summary>
 /// ADR-011, section 2: one hash per version, and it is the same everywhere - what the tool states, what nuget.org serves,
 /// what GitHub Packages holds and what GitHub Releases carries. The tool checks its own pair of that invariant: the
@@ -11,7 +18,7 @@ namespace DotsKit.Generation;
 /// The hash the tool trusts comes from the release page, and for a release that predates the page's hashes - everything
 /// before 3.0 - from <see cref="LegacyPackageHashes"/>. A version with neither has no way in.
 /// </summary>
-internal sealed class PackageTrust(HttpClient http)
+internal sealed class PackageTrust(HttpClient http) : IPackageTrust
 {
     /// <summary>Where the release's packages and their hashes live.</summary>
     private static readonly Uri Releases = new("https://github.com/sawking-tech/DotNetSolutionKit/releases/download/");

@@ -5,13 +5,20 @@ using DotsKit.Solutions;
 
 namespace DotsKit.Commands;
 
+internal interface IPlanExecution
+{
+    Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct);
+
+    Task<(ExitCode Code, bool Written)> ExecuteAsync(Plan plan, Options options, TreeStart start, CancellationToken ct);
+}
+
 /// <summary>
 /// The end every command that changes a solution shares: show the plan, ask, write it in one transaction, then
 /// build - or stop at the conflicts a person resolves first. The plan holds the files as they were read: the tree is
 /// written only while it is as the command found it (<see cref="TreeStart"/>), so a file saved, a branch checked out
 /// or a commit made while the plan was built or waited for a yes is not written over.
 /// </summary>
-internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null, IUpgradeReportWriter? reportWriter = null)
+internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBuilder builder, IReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null, IUpgradeReportWriter? reportWriter = null) : IPlanExecution
 {
     private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), new FileSystemManifestStore());
     private readonly IUpgradeReportWriter reportWriter = reportWriter ?? new FileSystemUpgradeReportWriter();

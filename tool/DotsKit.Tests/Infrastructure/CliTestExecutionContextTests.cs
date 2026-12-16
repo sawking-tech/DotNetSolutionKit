@@ -40,7 +40,12 @@ internal sealed class CliTestExecutionContextTests
             sp.GetRequiredService<ISdkChecker>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanner>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanWriter>().ShouldNotBeNull();
-            sp.GetRequiredService<PlanExecution>().ShouldNotBeNull();
+            sp.GetRequiredService<IPlanExecution>().ShouldNotBeNull();
+            sp.GetRequiredService<IPlanReport>().ShouldNotBeNull();
+            sp.GetRequiredService<DotsKit.Solutions.IReferenceRepair>().ShouldNotBeNull();
+            sp.GetRequiredService<DotsKit.Solutions.ISolutionRootLocator>().ShouldNotBeNull();
+            sp.GetRequiredService<DotsKit.Generation.IReleaseAge>().ShouldNotBeNull();
+            sp.GetRequiredService<DotsKit.Generation.IPackageTrust>().ShouldNotBeNull();
         });
     }
 

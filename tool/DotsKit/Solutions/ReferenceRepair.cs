@@ -68,13 +68,25 @@ internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> A
         (build, applied, stopped) = (Build, Applied, Stopped);
 }
 
+/// <summary>Repairs references and usings for types moved by the template before and after a build.</summary>
+internal interface IReferenceRepair
+{
+    Task<RepairResult> RunAsync(string root, TypeMap map, ProcessResult build, CancellationToken ct, IReadOnlySet<string>? held = null,
+        Func<IReadOnlyList<Repair>, bool>? agree = null, Func<IReadOnlyList<Repair>, int, Task>? commit = null);
+
+    Task<IReadOnlyList<Repair>> ApplyAsync(IReadOnlyList<Repair> repairs, CancellationToken ct);
+
+    Task<IReadOnlyList<Repair>> BeforeBuildAsync(string root, TypeMap map, IReadOnlyList<string> conflicts, CancellationToken ct,
+        Func<string, bool>? ofThisStepOnly = null, IReadOnlySet<string>? held = null, List<string>? notes = null);
+}
+
 /// <summary>
 /// After a build that fails, repairs the references and usings of the types the template moved and builds again,
 /// round after round, while each round finds a repair it has not made: a project that builds lets the projects
 /// that use it show their own errors in the next round (#117). It runs after the plan is written, so a write that
 /// fails stops the repair and is reported, and what is written stays for git to show.
 /// </summary>
-internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, ISolutionTypes solutionTypes)
+internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, ISolutionTypes solutionTypes) : IReferenceRepair
 {
     /// <summary>Repairs a build that fails, round after round.</summary>
     /// <param name="root">The solution's root.</param>

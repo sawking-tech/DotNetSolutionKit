@@ -111,7 +111,7 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     }
 }
 
-internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, ReleaseAge age, PackageTrust trust, Func<Cooldown> cooldown) : ITemplateSource
+internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, IReleaseAge age, IPackageTrust trust, Func<Cooldown> cooldown) : ITemplateSource
 {
     private const string SourcesVariable = "DOTSKIT_TEMPLATE_SOURCE";
 

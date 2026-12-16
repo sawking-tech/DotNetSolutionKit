@@ -22,9 +22,9 @@ internal static class DotsKitServiceCollectionExtensions
 {
     public static IServiceCollection AddDotsKit(this IServiceCollection services, DotsKitRunOptions runOptions)
     {
+        // Root singletons (no dependencies on overridable ports): immutable options and shared RNG.
         services.AddSingleton(runOptions);
-        services.AddSingleton<HttpClient>();
-        services.AddSingleton<Random>(_ => new Random());
+        services.AddSingleton(Random.Shared);
         services.AddScoped<IRunWorkspace>(_ => new RunWorkspace());
 
         // Infrastructure ports
@@ -42,10 +42,14 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<ISdkChecker, DotnetSdkChecker>();
         services.AddScoped<IRepairWriter, RepairWriter>();
         services.AddScoped<ISolutionTypes, SolutionTypesOnDisk>();
-        services.AddScoped<ReferenceRepair>();
+        services.AddScoped<ISolutionRootLocator, FileSystemSolutionRootLocator>();
+        services.AddScoped<IReferenceRepair, ReferenceRepair>();
         services.AddScoped<ITextMerger, GitMergeFile>();
-        services.AddScoped<StyleMergeDriver>();
+        services.AddTransient<StyleMergeDriver>();
         services.AddScoped<ITemplateReleases, GitTemplateReleases>();
+        services.AddHttpClient<ITagArchive, TagArchive>();
+        services.AddHttpClient<IReleaseAge, ReleaseAge>();
+        services.AddHttpClient<IPackageTrust, PackageTrust>();
 
         // State stores, loaders & saga
         services.AddScoped<IPlanStore, FileSystemPlanStore>();
@@ -57,13 +61,12 @@ internal static class DotsKitServiceCollectionExtensions
         // Staging & template source
         services.AddScoped<ITemplateSource>(sp =>
         {
-            var http = sp.GetRequiredService<HttpClient>();
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             return new TemplateSource(
                 sp.GetRequiredService<IProcessRunner>(),
-                new TagArchive(http),
-                new ReleaseAge(http),
-                new PackageTrust(http),
+                sp.GetRequiredService<ITagArchive>(),
+                sp.GetRequiredService<IReleaseAge>(),
+                sp.GetRequiredService<IPackageTrust>(),
                 () => opts.Cooldown);
         });
         services.AddScoped<IStaging>(sp =>
@@ -78,7 +81,7 @@ internal static class DotsKitServiceCollectionExtensions
             sp.GetRequiredService<IStaging>(),
             sp.GetRequiredService<IRenames>(),
             sp.GetRequiredService<IIgnoredFiles>(),
-            sp.GetRequiredService<ReferenceRepair>(),
+            sp.GetRequiredService<IReferenceRepair>(),
             sp.GetRequiredService<IIgnoreRules>(),
             sp.GetRequiredService<IStyleFormat>(),
             sp.GetRequiredService<IGitPatterns>(),
@@ -86,12 +89,12 @@ internal static class DotsKitServiceCollectionExtensions
             planStore: sp.GetRequiredService<IPlanStore>(),
             registryLoader: sp.GetRequiredService<IProtectedRegistryLoader>(),
             workspace: sp.GetRequiredService<IRunWorkspace>()));
-        services.AddScoped<PlanReport>();
+        services.AddScoped<IPlanReport, PlanReport>();
         services.AddScoped<IGitMerge>(sp => new GitTemplateMerge(
             sp.GetRequiredService<IProcessRunner>(),
             sp.GetRequiredService<DotsKitRunOptions>().SelfCommand));
         services.AddScoped<IPlanWriter, PlanWriter>();
-        services.AddScoped<PlanExecution>();
+        services.AddScoped<IPlanExecution, PlanExecution>();
 
         // Commands
         services.AddScoped<NewCommand>(sp =>
@@ -99,7 +102,7 @@ internal static class DotsKitServiceCollectionExtensions
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             return new NewCommand(
                 sp.GetRequiredService<IPlanner>(),
-                sp.GetRequiredService<PlanExecution>(),
+                sp.GetRequiredService<IPlanExecution>(),
                 sp.GetRequiredService<IGit>(),
                 opts.ToolVersion,
                 opts.OnSources);
@@ -109,7 +112,7 @@ internal static class DotsKitServiceCollectionExtensions
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             return new UpgradeCommand(
                 sp.GetRequiredService<IPlanner>(),
-                sp.GetRequiredService<PlanExecution>(),
+                sp.GetRequiredService<IPlanExecution>(),
                 sp.GetRequiredService<IGit>(),
                 sp.GetRequiredService<IIgnoredFiles>(),
                 sp.GetRequiredService<IBuilder>(),

@@ -29,7 +29,7 @@ internal interface IPlanner
 /// <param name="planStore">Reads stored plans for an upgrade in progress; defaults to the file system store.</param>
 /// <param name="registryLoader">Loads the protected-files registry; defaults to the file system loader.</param>
 /// <param name="workspace">Optional scoped workspace for temporary overlay trees.</param>
-internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, ReferenceRepair repair,
+internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, IReferenceRepair repair,
     IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null,
     IPlanStore? planStore = null, IProtectedRegistryLoader? registryLoader = null, IRunWorkspace? workspace = null) : IPlanner
 {
