@@ -19,7 +19,8 @@ internal static class UpgradeReport
     /// <param name="plan">The plan the run was made from.</param>
     /// <param name="written">What the write left: the conflicts, the repairs, the files --force took.</param>
     /// <param name="build">The result of the build after the write, or null when it was skipped.</param>
-    public static string? Write(Plan plan, WriteResult written, ProcessResult? build)
+    /// <param name="time">Optional clock for deterministic report timestamps; defaults to <see cref="TimeProvider.System"/>.</param>
+    public static string? Write(Plan plan, WriteResult written, ProcessResult? build, TimeProvider? time = null)
     {
         if (plan.ByGit is null && plan.Changes.Count == 0)
         {
@@ -68,7 +69,8 @@ internal static class UpgradeReport
             Section(lines, "The build after the write", linesOfBuild);
         }
 
-        var path = Path.Combine(plan.Root, Folder, $"{plan.Next.Template}-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
+        var now = (time ?? TimeProvider.System).GetLocalNow();
+        var path = Path.Combine(plan.Root, Folder, $"{plan.Next.Template}-{now:yyyy-MM-dd-HHmm}.md");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

@@ -22,9 +22,10 @@ internal static class DotsKitServiceCollectionExtensions
 {
     public static IServiceCollection AddDotsKit(this IServiceCollection services, DotsKitRunOptions runOptions)
     {
-        // Root singletons (no dependencies on overridable ports): immutable options and shared RNG.
+        // Root singletons (no dependencies on overridable ports): immutable options, system clock, and RNG.
         services.AddSingleton(runOptions);
-        services.AddSingleton(Random.Shared);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IRandom, SystemRandom>();
         services.AddScoped<IRunWorkspace>(_ => new RunWorkspace());
 
         // Infrastructure ports
@@ -77,18 +78,11 @@ internal static class DotsKitServiceCollectionExtensions
         });
 
         // Planning & execution
+        services.AddScoped<PlannerServices>();
+        services.AddScoped<IPlanBuilderFactory, PlanBuilderFactory>();
         services.AddScoped<IPlanner>(sp => new Planner(
-            sp.GetRequiredService<IStaging>(),
-            sp.GetRequiredService<IRenames>(),
-            sp.GetRequiredService<IIgnoredFiles>(),
-            sp.GetRequiredService<IReferenceRepair>(),
-            sp.GetRequiredService<IIgnoreRules>(),
-            sp.GetRequiredService<IStyleFormat>(),
-            sp.GetRequiredService<IGitPatterns>(),
-            sp.GetRequiredService<ITerminal>(),
-            planStore: sp.GetRequiredService<IPlanStore>(),
-            registryLoader: sp.GetRequiredService<IProtectedRegistryLoader>(),
-            workspace: sp.GetRequiredService<IRunWorkspace>()));
+            sp.GetRequiredService<IPlanBuilderFactory>(),
+            sp.GetRequiredService<ITerminal>()));
         services.AddScoped<IPlanReport, PlanReport>();
         services.AddScoped<IGitMerge>(sp => new GitTemplateMerge(
             sp.GetRequiredService<IProcessRunner>(),
@@ -107,25 +101,13 @@ internal static class DotsKitServiceCollectionExtensions
                 opts.ToolVersion,
                 opts.OnSources);
         });
-        services.AddScoped<UpgradeCommand>(sp =>
-        {
-            var opts = sp.GetRequiredService<DotsKitRunOptions>();
-            return new UpgradeCommand(
-                sp.GetRequiredService<IPlanner>(),
-                sp.GetRequiredService<IPlanExecution>(),
-                sp.GetRequiredService<IGit>(),
-                sp.GetRequiredService<IIgnoredFiles>(),
-                sp.GetRequiredService<IBuilder>(),
-                sp.GetRequiredService<IStaging>(),
-                sp.GetRequiredService<IGitPatterns>(),
-                sp.GetRequiredService<ITerminal>(),
-                sp.GetRequiredService<Random>(),
-                opts.ToolVersion,
-                opts.OnSources,
-                sp.GetRequiredService<IUpgradeSaga>(),
-                sp.GetRequiredService<IManifestStore>(),
-                sp.GetRequiredService<IProtectedRegistryLoader>());
-        });
+        services.AddScoped<UpgradeServices>();
+        services.AddScoped<UpgradeCommand>(sp => new UpgradeCommand(
+            sp.GetRequiredService<IPlanner>(),
+            sp.GetRequiredService<IPlanExecution>(),
+            sp.GetRequiredService<IUpgradeSaga>(),
+            sp.GetRequiredService<UpgradeServices>(),
+            sp.GetRequiredService<DotsKitRunOptions>()));
         services.AddScoped<InitCommand>(sp =>
         {
             var opts = sp.GetRequiredService<DotsKitRunOptions>();

@@ -42,6 +42,9 @@ internal sealed class CliTestExecutionContextTests
             sp.GetRequiredService<IPlanWriter>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanExecution>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanReport>().ShouldNotBeNull();
+            sp.GetRequiredService<IPlanBuilderFactory>().ShouldNotBeNull();
+            sp.GetRequiredService<IRandom>().ShouldNotBeNull();
+            sp.GetRequiredService<TimeProvider>().ShouldNotBeNull();
             sp.GetRequiredService<DotsKit.Solutions.IReferenceRepair>().ShouldNotBeNull();
             sp.GetRequiredService<DotsKit.Solutions.ISolutionRootLocator>().ShouldNotBeNull();
             sp.GetRequiredService<DotsKit.Generation.IReleaseAge>().ShouldNotBeNull();

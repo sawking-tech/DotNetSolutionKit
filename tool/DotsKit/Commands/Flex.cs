@@ -55,7 +55,7 @@ internal static class Flex
     ];
 
     /// <summary>The line the run earned, or null when there is too much left for the team to call the run good.</summary>
-    public static string? LineOf(int conflicts, int errors, Random random)
+    public static string? LineOf(int conflicts, int errors, Io.IRandom random)
     {
         var worst = Math.Max(conflicts, errors);
         if (worst < Pleased)
@@ -64,5 +64,14 @@ internal static class Flex
         }
 
         return worst < Honest ? HeavyLines[random.Next(HeavyLines.Length)] : null;
+    }
+
+    /// <summary>The line the run earned, or null when there is too much left for the team to call the run good.</summary>
+    public static string? LineOf(int conflicts, int errors, Random random) =>
+        LineOf(conflicts, errors, new RandomAdapter(random));
+
+    private sealed class RandomAdapter(Random inner) : Io.IRandom
+    {
+        public int Next(int maxValue) => inner.Next(maxValue);
     }
 }

@@ -680,4 +680,36 @@ internal sealed class ReferenceRepairTests
 
         edited.ShouldStartWith($"using {addedNamespace};\n");
     }
+
+    [Test]
+    public void ProjectReferences_HandlesNonSelfClosingAndCommentedOutReferences()
+    {
+        const string project = "C:/repo/src/A/A.csproj";
+        const string referenced = "C:/repo/src/Common/Common.csproj";
+        const string nonSelfClosing = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <ProjectReference Include="..\Common\Common.csproj">
+                  <PrivateAssets>all</PrivateAssets>
+                </ProjectReference>
+              </ItemGroup>
+            </Project>
+            """;
+
+        // Add must recognize existing non-self-closing reference and not duplicate it
+        ProjectReferences.Add(nonSelfClosing, project, referenced).ShouldBe(nonSelfClosing);
+        // Remove must delete the full non-self-closing element
+        ProjectReferences.Remove(nonSelfClosing, project, referenced).ShouldNotContain("Common.csproj");
+
+        const string commented = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <!-- <ProjectReference Include="..\Old\Old.csproj" /> -->
+            </Project>
+            """;
+        var added = ProjectReferences.Add(commented, project, referenced);
+        // Must not insert inside the XML comment; creates a real <ItemGroup>
+        var doc = System.Xml.Linq.XDocument.Parse(added);
+        doc.Descendants("ProjectReference").ShouldHaveSingleItem()
+            .Attribute("Include")!.Value.ShouldBe(@"..\Common\Common.csproj");
+    }
 }

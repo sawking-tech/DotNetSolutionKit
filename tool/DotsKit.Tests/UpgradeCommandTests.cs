@@ -85,9 +85,14 @@ internal sealed class UpgradeCommandTests
                 ctx.Register<IIgnoredFiles, NoIgnores>(new NoIgnores());
                 ctx.Register<IStaging, NoStaging>(new NoStaging());
                 ctx.Register<IGitPatterns, NoPatterns>(new NoPatterns());
-                ctx.Register(new Random(1));
+                ctx.Register<IRandom, FixedRandom>(new FixedRandom(0));
                 return await ctx.ActAsync(sp => sp.GetRequiredService<UpgradeCommand>().RunAsync(options, folder, ct));
             }
+        }
+
+        private sealed class FixedRandom(int value) : IRandom
+        {
+            public int Next(int maxValue) => value % maxValue;
         }
 
         /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>

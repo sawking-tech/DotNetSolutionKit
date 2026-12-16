@@ -17,23 +17,24 @@ internal interface IPlanner
     Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false);
 }
 
-/// <param name="staging">Generates the template's output, the base and the target of the merge.</param>
-/// <param name="renames">The files the template moved between its versions, from git's rename detection.</param>
-/// <param name="ignored">The files the solution's git ignores: they are no part of the plan.</param>
-/// <param name="repair">Repairs the references the merge leaves broken: the moved types and the missing projects.</param>
-/// <param name="rules">The ignore rules of the solution, for the files the plan leaves alone.</param>
-/// <param name="style">The format of the solution's files, for the merge to write in it.</param>
-/// <param name="patterns">Matches the registry's masks, as git reads them.</param>
+/// <param name="factory">Creates a fresh <see cref="PlanBuilder"/> for each planning run.</param>
 /// <param name="terminal">The console the phases of the plan are reported to when DOTSKIT_PHASES is set; the rest of the time they are not measured.</param>
 /// <param name="report">Takes the measured phases as one line; null writes them to the terminal's stderr. A test reads the line here.</param>
-/// <param name="planStore">Reads stored plans for an upgrade in progress; defaults to the file system store.</param>
-/// <param name="registryLoader">Loads the protected-files registry; defaults to the file system loader.</param>
-/// <param name="workspace">Optional scoped workspace for temporary overlay trees.</param>
-internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, IReferenceRepair repair,
-    IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null,
-    IPlanStore? planStore = null, IProtectedRegistryLoader? registryLoader = null, IRunWorkspace? workspace = null) : IPlanner
+internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, Action<string>? report = null) : IPlanner
 {
     private static readonly bool Phases = Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
+
+    /// <summary>Direct constructor for unit tests wiring individual fakes without a DI container.</summary>
+    public Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, IReferenceRepair repair,
+        IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null,
+        IPlanStore? planStore = null, IProtectedRegistryLoader? registryLoader = null, IRunWorkspace? workspace = null)
+        : this(new PlanBuilderFactory(new PlannerServices(
+            staging, renames, ignored, repair, rules, style, patterns,
+            planStore ?? new FileSystemPlanStore(),
+            registryLoader ?? new FileSystemProtectedRegistryLoader(),
+            workspace)), terminal, report)
+    {
+    }
 
     /// <param name="root">The solution's root, or the folder a new solution is made in.</param>
     /// <param name="current">The solution's manifest; null when there is no solution yet, and the base is empty.</param>
@@ -50,7 +51,7 @@ internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles 
     /// </param>
     public async Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
     {
-        var builder = new PlanBuilder(staging, renames, ignored, repair, rules, style, patterns, root, current, next, mode, step, ct, readPlan, planStore, registryLoader, workspace);
+        var builder = factory.Create(new PlanRequest(root, current, next, mode, step, readPlan), ct);
         var phases = new List<(string Name, long Ms)>();
         async Task Step(string name, Func<Task> run)
         {

@@ -12,13 +12,13 @@ internal static partial class ProjectReferences
     private const string ItemGroupEnd = "</ItemGroup>";
     private const string ProjectEnd = "</Project>";
 
-    [GeneratedRegex(@"[ \t]*<ProjectReference\b[^>]*?\sInclude=""(?<path>[^""]+)""[^>]*/>[ \t]*\r?\n?")]
+    [GeneratedRegex(@"[ \t]*<ProjectReference\b[^>]*?\sInclude=""(?<path>[^""]+)""[^>]*?(?:/>|>[\s\S]*?</ProjectReference>)[ \t]*\r?\n?")]
     private static partial Regex Item();
 
     /// <summary>The text with a reference to <paramref name="referenced"/>; the same text when it has one.</summary>
     public static string Add(string text, string project, string referenced)
     {
-        var matches = Item().Matches(text);
+        var matches = ActiveMatches(text);
         if (matches.Any(m => Same(project, m.Groups["path"].Value, referenced)))
         {
             return text;
@@ -42,7 +42,22 @@ internal static partial class ProjectReferences
 
     /// <summary>The text without its reference to <paramref name="referenced"/>; the same text when it has none.</summary>
     public static string Remove(string text, string project, string referenced) =>
-        Item().Replace(text, m => Same(project, m.Groups["path"].Value, referenced) ? "" : m.Value);
+        Item().Replace(text, m => !IsInsideXmlComment(text, m.Index) && Same(project, m.Groups["path"].Value, referenced) ? "" : m.Value);
+
+    private static List<Match> ActiveMatches(string text) =>
+        [.. Item().Matches(text).Where(m => !IsInsideXmlComment(text, m.Index))];
+
+    private static bool IsInsideXmlComment(string text, int index)
+    {
+        var open = text.LastIndexOf("<!--", index, StringComparison.Ordinal);
+        if (open < 0)
+        {
+            return false;
+        }
+
+        var close = text.LastIndexOf("-->", index, StringComparison.Ordinal);
+        return close < open;
+    }
 
     private static bool Same(string project, string include, string referenced) =>
         string.Equals(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, include.Replace('\\', '/'))), Path.GetFullPath(referenced),

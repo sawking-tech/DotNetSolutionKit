@@ -9,8 +9,8 @@ internal interface IUpgradeReportWriter
     string? Write(Plan plan, WriteResult written, ProcessResult? build);
 }
 
-internal sealed class FileSystemUpgradeReportWriter : IUpgradeReportWriter
+internal sealed class FileSystemUpgradeReportWriter(TimeProvider? time = null) : IUpgradeReportWriter
 {
     public string? Write(Plan plan, WriteResult written, ProcessResult? build) =>
-        UpgradeReport.Write(plan, written, build);
+        UpgradeReport.Write(plan, written, build, time);
 }

@@ -196,7 +196,7 @@ internal sealed class DotnetSdkChecker(IProcessRunner runner) : ISdkChecker
 
             var matches = policy switch
             {
-                "disable" => candidate == required,
+                "disable" => candidate.CompareTo(required) == 0,
                 "patch" or "latestpatch" => candidate.Major == required.Major
                     && candidate.Minor == required.Minor
                     && candidate.FeatureBand == required.FeatureBand
