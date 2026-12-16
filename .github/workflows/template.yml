@@ -410,6 +410,13 @@ jobs:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props', 'tool/**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
+      - name: Git for the tests
+        if: needs.scope.outputs.code == 'true'
+        shell: bash
+        run: |
+          git config --global user.name "dotskit tests"
+          git config --global user.email "tests@dotskit.invalid"
+          git config --global core.longpaths true
       - name: Build
         if: needs.scope.outputs.code == 'true'
         run: dotnet build tool/DotsKit.Tests -warnaserror
