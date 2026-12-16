@@ -69,6 +69,12 @@ internal static class UpgradeParts
                     list.RemoveAll(whole.Contains);
                 }
 
+                // Prune non-shared parts emptied by Split.Whole hoisting so no phantom empty stage is emitted.
+                foreach (var empty in byPart.Where(kv => kv.Key != Shared && kv.Value.Count == 0).Select(kv => kv.Key).ToList())
+                {
+                    byPart.Remove(empty);
+                }
+
                 byPart.TryGetValue(Shared, out var own);
                 byPart[Shared] = [.. own ?? [], .. whole.Order(StringComparer.Ordinal)];
             }

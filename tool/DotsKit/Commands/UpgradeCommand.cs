@@ -26,9 +26,14 @@ namespace DotsKit.Commands;
 /// <param name="random">Picks the line the finished upgrade says of its own run (<see cref="Flex"/>).</param>
 /// <param name="toolVersion">The version of the tool, where an upgrade goes when --to names no release.</param>
 /// <param name="onSources">The tool runs against the template's sources: it upgrades any release to them.</param>
+/// <param name="saga">Owns the upgrade state machine and stored plan transitions; defaults to the file system saga.</param>
+/// <param name="manifestStore">Reads and writes <c>.dotskit/manifest.json</c>; defaults to the file system store.</param>
 internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
-    IStaging staging, IGitPatterns patterns, ITerminal terminal, Random random, string toolVersion, bool onSources)
+    IStaging staging, IGitPatterns patterns, ITerminal terminal, Random random, string toolVersion, bool onSources,
+    IUpgradeSaga? saga = null, IManifestStore? manifestStore = null)
 {
+    private readonly IManifestStore manifestStore = manifestStore ?? new FileSystemManifestStore();
+    private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), manifestStore ?? new FileSystemManifestStore());
     public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
     {
         if (options.TemplateArgs.Count > 0)
@@ -38,7 +43,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
 
         var root = SolutionRoot.Find(folder)
             ?? throw new InvalidOperationException($"No solution here: dotskit upgrade runs in a solution, a folder with {Layout.ServicesFolder}/{Layout.SolutionPattern} or below it.");
-        var current = Manifest.Load(root)
+        var current = manifestStore.Load(root)
             ?? throw new InvalidOperationException($"{Layout.ManifestPath} is missing: describe the solution first, dotskit init.");
         if (current.Upgrade is { } inProgress)
         {
@@ -174,39 +179,37 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         await ReportConflictsLeftAsync(root, upgrade, ct);
 
         await GitPreconditions.CheckAsync(git, root, options, ct);
-        return await WithUncommittedAsync(root, options, async () =>
+        return await WithUncommittedAsync(root, options, () => RunPartsLoopAsync(root, current, upgrade, options, ct), ct);
+    }
+
+    /// <summary>Runs parts sequentially until conflicts, failure, single-part completion, or upgrade finish.</summary>
+    private async Task<ExitCode> RunPartsLoopAsync(string root, Manifest current, UpgradeInProgress upgrade, Options options, CancellationToken ct)
+    {
+        var parts = await PartsOfAsync(root, current, upgrade, ct);
+
+        while (true)
         {
-            IReadOnlyList<string> parts = await PartsOfAsync(root, current, upgrade, ct);
-
-            while (true)
+            var (code, merged) = await RunPartAsync(root, current, upgrade, parts, options, ct);
+            if (code is ExitCode.Conflicts or ExitCode.Failed || options.Part is not null)
             {
-                var (code, merged) = await RunPartAsync(root, current, upgrade, parts, options, ct);
-                if (code == ExitCode.Conflicts)
-                {
-                    return ExitCode.Conflicts;
-                }
-
-                if (code != ExitCode.Done || options.Part is not null)
-                {
-                    return code;
-                }
-
-                // Commit the merged part before taking the next one; the final part clears Upgrade and ends the run.
-                current = Manifest.Load(root)!;
-                await git.CommitAsync(root, merged is { } part && current.Upgrade is not null
-                    ? $"dotskit: the upgrade to {upgrade.To}, part {part}"
-                    : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
-                if (current.Upgrade is not { } next)
-                {
-                    StoredPlan.Remove(root);
-                    await FlexAsync(root, ct);
-                    return ExitCode.Done;
-                }
-
-                upgrade = next;
-                parts = upgrade.Parts ?? parts;
+                return code;
             }
-        }, ct);
+
+            // Commit the merged part before taking the next one; the final part clears Upgrade and ends the run.
+            current = manifestStore.Load(root)!;
+            await git.CommitAsync(root, merged is { } part && current.Upgrade is not null
+                ? $"dotskit: the upgrade to {upgrade.To}, part {part}"
+                : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
+            if (current.Upgrade is not { } next)
+            {
+                saga.RemovePlan(root);
+                await FlexAsync(root, ct);
+                return ExitCode.Done;
+            }
+
+            upgrade = next;
+            parts = upgrade.Parts ?? parts;
+        }
     }
 
     /// <summary>
@@ -215,7 +218,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     /// </summary>
     private async Task<IReadOnlyList<string>> PartsOfAsync(string root, Manifest current, UpgradeInProgress upgrade, CancellationToken ct)
     {
-        if (StoredPlan.Load(root) is { } stored && stored.To == upgrade.To)
+        if (saga.LoadPlan(root) is { } stored && stored.To == upgrade.To)
         {
             return [.. stored.ToNodes().Select(n => n.Name)];
         }
@@ -286,20 +289,11 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         }
 
         terminal.Info($"Continuing the upgrade to {upgrade.To}, paused on {paused}: the build is checked before the part is taken again.");
-        // --continue enters from the pause, which is outside the machine: the node goes to Checking, and the journal
-        // stays there unless this check already left it there - an entry of a state into itself is no transition.
-        if (StoredPlan.Load(root) is { State: RunState.PausedOnGate } entered)
-        {
-            entered.At(RunState.Checking, paused, mayEnterFromOutside: true).Write(root);
-        }
+        saga.EnterResumeCheck(root, paused);
         // --no-build goes with the resumed run as it came: the pause is not checked, and the part is taken as the tree holds it.
         var build = options.NoBuild ? new ProcessResult(0, "", "") : await builder.BuildAsync(root, ct);
         if (build.Code != 0)
         {
-            // A red check walks the machine's own way out (ADR-010): the advice a person is given on the first run is
-            // given here too, and the journal holds the pause the way a first run writes it - Advising, then the pause -
-            // rather than a step the diagram refuses. The repairs of the first run are not inferred again: they are in
-            // the tree already, and a person fixed what they did not cover.
             terminal.Info("The build still fails, so the run does not go on:");
             foreach (var line in BuildErrors.ByProject(build.Output))
             {
@@ -311,48 +305,18 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
                 terminal.Info($"Advice: {advice}");
             }
 
-            StoredPlan.Load(root)?.At(RunState.Advising, mayEnterFromOutside: false)
-                .At(RunState.PausedOnGate, mayEnterFromOutside: false).Write(root);
+            saga.PauseAfterFailedResume(root);
             return ExitCode.Failed;
         }
 
         terminal.Info("The build passes: the part is taken again over what the tree holds.");
-        // The tree holds the written part, whoever committed it: a person's fix may be in a commit of its own. The pause
-        // goes with the manifest the next step writes - a part merged, in conflict or the finish - all of which build a
-        // fresh UpgradeInProgress, so a run that stops again says where it stopped and no stale pause survives.
-        return await WithUncommittedAsync(root, options, () => RunRemainingAsync(root, options, ct), ct);
-    }
-
-    /// <summary>The parts from the paused one on, each written and committed before the next, as a run of its own does.</summary>
-    private async Task<ExitCode> RunRemainingAsync(string root, Options options, CancellationToken ct)
-    {
-        while (true)
+        return await WithUncommittedAsync(root, options, () =>
         {
-            var state = Manifest.Load(root)!;
-            if (state.Upgrade is not { } upgrade)
-            {
-                return ExitCode.Done;
-            }
-
-            IReadOnlyList<string> parts = await PartsOfAsync(root, state, upgrade, ct);
-            var (code, merged) = await RunPartAsync(root, state, upgrade, parts, options, ct);
-            if (code is ExitCode.Conflicts or ExitCode.Failed || options.Part is not null)
-            {
-                return code;
-            }
-
-            var written = Manifest.Load(root)!;
-            await git.CommitAsync(root, merged is { } part && written.Upgrade is not null
-                ? $"dotskit: the upgrade to {upgrade.To}, part {part}"
-                : $"dotskit: the upgrade to {upgrade.To}, finished", ct);
-            if (written.Upgrade is null)
-            {
-                // Remove the finished upgrade's stored plan so the next upgrade derives a fresh one.
-                StoredPlan.Remove(root);
-                await FlexAsync(root, ct);
-                return ExitCode.Done;
-            }
-        }
+            var state = manifestStore.Load(root)!;
+            return state.Upgrade is { } active
+                ? RunPartsLoopAsync(root, state, active, options, ct)
+                : Task.FromResult(ExitCode.Done);
+        }, ct);
     }
 
     /// <summary>
@@ -393,6 +357,9 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
             new PartStep(upgrade.Done.ToHashSet(StringComparer.Ordinal), part, upgrade.Parts,
                 PausedNode: upgrade.PausedOnGate, InConflictNode: upgrade.InConflict is { Count: > 0 } ? part : null),
             readPlan: current.Upgrade is not null);
+        // Persist the derived plan once on first derivation (PlanBuilder stays side-effect-free on the repo).
+        // When starting a fresh upgrade (current.Upgrade is null), overwrite any stale plan file left behind by git reset --hard.
+        saga.EnsurePlanSaved(root, plan.Stored, overwrite: current.Upgrade is null);
         // The first run takes the parts from the template's next output too: a project it adds is a part, possibly after
         // this one, so the count is said once the plan has them.
         var all = plan.Parts ?? parts;
@@ -407,53 +374,11 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
             Next = last ? next.Widened() : next,
             OnConflicts = current.WithPartInConflict(upgrade.To, all),
         };
-        // The state of the run goes beside the plan, one state at a time (ADR-010): a part merges, adapts to the
-        // release and is checked; a conflict or a red check leaves the machine, and only --continue enters it again.
-        // A node starts by its merge (ADR-010): the state goes to Merging for this node, and the merge, the adaptation and
-        // the check follow. A run that comes back through --continue after a conflict adapts the node it was left in and
-        // never merges it again, so the merge stands only when the run is not entering from a conflict.
-        // A run paused by a red check holds the part merged already, checked and failed: its --continue has nothing to
-        // merge, so it carries the node from Checking to Committed - the check that paused it was its own, and a person's
-        // fix is what it re-runs. Only the step the node was paused on is taken that way; a part after it merges as usual.
-        var entering = StoredPlan.Load(root);
-        var resumed = entering is { State: RunState.Checking } && part == upgrade.PausedOnGate;
-        if (entering is { State: RunState.Conflicted })
-        {
-            // A journal read from the manifest's flags names no node for a conflict (StoredPlan.Migrated): the part this
-            // run takes is the one the conflict was left in, and --continue adapts it rather than merging it again.
-            entering.At(RunState.Adapting, entering.Node ?? part, mayEnterFromOutside: true).Write(root);
-        }
-        else if (!resumed)
-        {
-            // A run that died inside the machine on this very node - a kill during the merge, the adaptation, the check,
-            // or the advice before the pause was written - left the journal where it stood. The entry of a state into
-            // itself is no transition, and what the state names is what this run does again: the journal is not moved,
-            // and the run carries on. PausedOnGate is no part of this: a pause is read from the manifest and resumed.
-            // A journal in Checking of a node the manifest has done is the same death seen from the other side: the
-            // build passed and the process died before the journal took the Committed the manifest states, so the run
-            // carries the node to Committed rather than refusing to enter its Merging a second time: the node the
-            // journal holds is the manifest's done one, so the journal goes to Committed and then to Merging of the
-            // node this run takes, since Checking's own graph offers no Merging at all.
-            var completing = entering is { State: RunState.Checking, Node: { } held } && upgrade.Done.Contains(held) ? entering : null;
-            var stands = entering is { Node: { } same } && string.Equals(same, part, StringComparison.Ordinal)
-                && completing is null
-                && entering.State is RunState.Merging or RunState.Adapting or RunState.Checking or RunState.Advising;
-            if (completing is { } done)
-            {
-                // The done node the journal still holds in Checking goes to its Committed, the word the manifest already
-                // stated, and the node this run takes enters its Merging from there as any node does.
-                done.At(RunState.Committed, done.Node, mayEnterFromOutside: false)
-                    .At(RunState.Merging, part, mayEnterFromOutside: false).Write(root);
-            }
-            else if (!stands)
-            {
-                entering?.At(RunState.Merging, part, mayEnterFromOutside: true).Write(root);
-            }
-        }
+        saga.EnterNode(root, part, upgrade);
         var (code, written) = await execution.ExecuteAsync(step, options, start, ct);
         if (code == ExitCode.Conflicts)
         {
-            StoredPlan.Load(root)?.At(RunState.Conflicted, part, mayEnterFromOutside: true).Write(root);
+            saga.MarkConflicted(root, part);
             var left = all.Count(p => !upgrade.Done.Contains(p));
             terminal.Info(last
                 ? $"Conflicts in {part}, the last part of the upgrade to {upgrade.To}: resolve them, commit, then dotskit upgrade --continue repairs the usings, builds and finishes the upgrade."
@@ -466,9 +391,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
         // When the user declined confirmation before writing, nothing was written and neither manifest nor journal moves.
         if (code != ExitCode.Done && !options.NoBuild && written)
         {
-            var paused = current.WithPausedOnGate(upgrade.To, part, all);
-            Folders.WriteWhole(Path.Combine(root, Layout.ManifestPath), System.Text.Encoding.UTF8.GetBytes(paused.Serialize()));
-            StoredPlan.Load(root)?.At(RunState.PausedOnGate, part, mayEnterFromOutside: false).Write(root);
+            saga.PauseOnGate(root, current, upgrade, part, all);
             terminal.Info($"The part {part} is written and the build fails: fix the build, commit what the fix needs, then dotskit upgrade --continue takes the part again. "
                 + "Nothing is taken back; git diff shows what is written.");
             return (code, null);
@@ -476,7 +399,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
 
         if (code == ExitCode.Done)
         {
-            StoredPlan.Load(root)?.At(RunState.Committed, part, mayEnterFromOutside: false).Write(root);
+            saga.MarkCommitted(root, part);
         }
 
         return (code, code == ExitCode.Done ? part : null);

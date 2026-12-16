@@ -59,8 +59,14 @@ internal sealed class RepairWriter : IRepairWriter
     }
 }
 
-/// <summary>What the repair did: the last build, the repairs that changed a file, and why it stopped when a write failed.</summary>
-internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> Applied, string? Stopped);
+/// <summary>What the repair did: the last build, the repairs that changed a file, why it stopped when a write failed, and any notes for the user.</summary>
+internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> Applied, string? Stopped, IReadOnlyList<string>? Notes = null)
+{
+    public IReadOnlyList<string> AllNotes => Notes ?? [];
+
+    public void Deconstruct(out ProcessResult build, out IReadOnlyList<Repair> applied, out string? stopped) =>
+        (build, applied, stopped) = (Build, Applied, Stopped);
+}
 
 /// <summary>
 /// After a build that fails, repairs the references and usings of the types the template moved and builds again,
@@ -70,12 +76,6 @@ internal sealed record RepairResult(ProcessResult Build, IReadOnlyList<Repair> A
 /// </summary>
 internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, ISolutionTypes solutionTypes)
 {
-    /// <summary>
-    /// What the repair could not do and a person has to settle, gathered as it runs: a file whose folder holds two
-    /// projects, and a repair that ran out of rounds. The command prints them, so nothing is left out silently.
-    /// </summary>
-    public List<string> Notes { get; } = [];
-
     /// <summary>Repairs a build that fails, round after round.</summary>
     /// <param name="root">The solution's root.</param>
     /// <param name="map">The types the template moved.</param>
@@ -100,6 +100,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
     {
         var made = new HashSet<Repair>();
         var applied = new List<Repair>();
+        var notes = new List<string>();
         // The solution is read once, before the first round: the index of its types does not change with a repair, and
         // the graph changes only by the references the rounds write - added to it in memory (SolutionGraph.With), not
         // read again from the tree. Reading both per round cost 1.9 s on a 34-project solution, every round.
@@ -123,7 +124,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
             {
                 if (advised.Add(note))
                 {
-                    Notes.Add(note);
+                    notes.Add(note);
                 }
             }
 
@@ -138,7 +139,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
 
             if (agree is not null && !agree(repairs))
             {
-                return new(build, applied, "a derived repair needs a person's word, and it was not given");
+                return new(build, applied, "a derived repair needs a person's word, and it was not given", notes);
             }
 
             try
@@ -147,7 +148,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                return new(build, applied, e.Message.Split('\n')[0].Trim());
+                return new(build, applied, e.Message.Split('\n')[0].Trim(), notes);
             }
             made.UnionWith(repairs);
             graph = SolutionGraph.With(graph, repairs, root);
@@ -165,10 +166,10 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
             : null;
         if (stopped is { } why)
         {
-            Notes.Add(why);
+            notes.Add(why);
         }
 
-        return new(build, applied, stopped);
+        return new(build, applied, stopped, notes);
     }
 
     private static string TextOf(string file) => File.Exists(file) ? File.ReadAllText(file) : "";
@@ -193,7 +194,9 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
     /// The paths <c>.dotskitignore</c> holds, relative to the root: no file of them is repaired, since the upgrade
     /// writes no line of one, a using of a type the template moved among them.
     /// </param>
-    public async Task<IReadOnlyList<Repair>> BeforeBuildAsync(string root, TypeMap map, IReadOnlyList<string> conflicts, CancellationToken ct, Func<string, bool>? ofThisStepOnly = null, IReadOnlySet<string>? held = null)
+    /// <param name="notes">Optional sink collecting unrepairable-file notes for this call.</param>
+    public async Task<IReadOnlyList<Repair>> BeforeBuildAsync(string root, TypeMap map, IReadOnlyList<string> conflicts, CancellationToken ct,
+        Func<string, bool>? ofThisStepOnly = null, IReadOnlySet<string>? held = null, List<string>? notes = null)
     {
         var left = conflicts.Select(c => Path.GetFullPath(Path.Combine(root, c))).ToHashSet(PathComparer);
         List<string> unrepairable = [];
@@ -206,7 +209,7 @@ internal sealed class ReferenceRepair(IRepairWriter writer, IBuilder builder, IS
         // The files are read here, not lazily: SourceFiles fills what it cannot place as it yields, so a deferred
         // enumeration would leave the notes written before the files were ever looked at.
         var sources = files.ToList();
-        Notes.AddRange(unrepairable.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        notes?.AddRange(unrepairable.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
         var repairs = ReferenceRepairs.FromText(sources, map, root);
         return repairs.Count == 0 ? [] : await writer.ApplyAsync(repairs, ct);
     }

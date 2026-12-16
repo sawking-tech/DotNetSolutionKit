@@ -41,9 +41,8 @@ internal enum Compensation
 internal sealed record FileStrategy(Split Split, Compensation Compensation, string Name, string Offer)
 {
     /// <summary>
-    /// The compensation of a node (ADR-010): the strictest of the strategies of the registry files it holds. An exact
-    /// repair outweighs a stub (None or Never); null when the node holds no registry file - an ordinary node, where the
-    /// build decides and the inference still runs.
+    /// The compensation of a node (ADR-010): commutative combination of the strategies of the registry files it holds.
+    /// Exact outweighs Never and None; Never outweighs None; null when the node holds no registry file.
     /// </summary>
     public static Compensation? OfNode(IEnumerable<ProtectedFile> entries)
     {
@@ -51,13 +50,21 @@ internal sealed record FileStrategy(Split Split, Compensation Compensation, stri
         foreach (var entry in entries)
         {
             var compensation = Of(entry.Class).Compensation;
-            found = found is null || (found is Compensation.None or Compensation.Never && compensation is Compensation.Exact)
+            found = found is null || Rank(compensation) > Rank(found.Value)
                 ? compensation
                 : found;
         }
 
         return found;
     }
+
+    private static int Rank(Compensation compensation) => compensation switch
+    {
+        Compensation.None => 0,
+        Compensation.Never => 1,
+        Compensation.Exact => 2,
+        _ => 0,
+    };
 
     /// <summary>
     /// The strategy of a class. A class the registry states and the tool has not heard of reaches here as

@@ -26,8 +26,10 @@ internal interface IPlanner
 /// <param name="patterns">Matches the registry's masks, as git reads them.</param>
 /// <param name="terminal">The console the phases of the plan are reported to when DOTSKIT_PHASES is set; the rest of the time they are not measured.</param>
 /// <param name="report">Takes the measured phases as one line; null writes them to the terminal's stderr. A test reads the line here.</param>
+/// <param name="planStore">Reads stored plans for an upgrade in progress; defaults to the file system store.</param>
 internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, ReferenceRepair repair,
-    IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null) : IPlanner
+    IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns, ITerminal terminal, Action<string>? report = null,
+    IPlanStore? planStore = null) : IPlanner
 {
     private static readonly bool Phases = Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
 
@@ -46,7 +48,7 @@ internal sealed class Planner(IStaging staging, IRenames renames, IIgnoredFiles 
     /// </param>
     public async Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
     {
-        var builder = new PlanBuilder(staging, renames, ignored, repair, rules, style, patterns, root, current, next, mode, step, ct, readPlan);
+        var builder = new PlanBuilder(staging, renames, ignored, repair, rules, style, patterns, root, current, next, mode, step, ct, readPlan, planStore);
         var phases = new List<(string Name, long Ms)>();
         async Task Step(string name, Func<Task> run)
         {

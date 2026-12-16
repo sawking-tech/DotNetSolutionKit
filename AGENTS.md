@@ -58,6 +58,8 @@ python -m pytest scripts/test_check_style.py
 
 - Code, comments, XML docs, and commits are in English (no Cyrillic in code outside test data). UTF-8 LF, final newline, no trailing whitespace, no indentation tabs (BOM only in `.sln`).
 - Inward dependencies (`DisableTransitiveProjectReferences=true`); prefer composition over `virtual` overrides; single-purpose methods; extract constants; isolate decision logic from I/O; read 2–3 neighbours before adding a file kind.
+- `tool/DotsKit` follows the same architectural standards as the template (DI, explicit interfaces, encapsulation, no mutable singleton/static test state) and runs isolated parallel tests via `CliTestExecutionContext`.
+- Every test must guard a real invariant or regression (no filler or duplicate tests); parameterize data-driven cases (`[TestCase]` / `[TestCaseSource]`); keep one focused responsibility/component per test file.
 - JSON written by template/`dotskit` documents fields with `_comment_<Key>` / `_note_<Topic>` (ADR-006). Template XML never contains `--` inside comments. Conditional blocks: `//#if` (C#/JSON), `<!--#if -->` (XML), `#if` on own line (YAML/`.env.example`/`.sln`).
 - Scripts: shell for command runners, Python stdlib for text processing (migrating to .NET 10 single-file C# in 4.0).
 - Template `replaces` is single-pass and rewrites tokens even inside literal strings: keep literal flag names/lowercase bools in generated symbols.

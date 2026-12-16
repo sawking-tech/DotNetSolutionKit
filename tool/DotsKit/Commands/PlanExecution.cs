@@ -11,8 +11,9 @@ namespace DotsKit.Commands;
 /// written only while it is as the command found it (<see cref="TreeStart"/>), so a file saved, a branch checked out
 /// or a commit made while the plan was built or waited for a yes is not written over.
 /// </summary>
-internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git)
+internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null)
 {
+    private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), new FileSystemManifestStore());
     public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct) =>
         (await ExecuteAsync(plan, options, start, ct)).Code;
 
@@ -31,15 +32,9 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
             throw new InvalidOperationException("The working tree, a file of it or its commit changed after the command started: nothing is written; run the command again on the tree as it is now.");
         }
 
-        var written = await writer.WriteAsync(plan, MergeStands(plan.Root), ct);
-        // The merge is written and its usings and references are repaired: the node has been adapted to the release
-        // (ADR-010). The plain path comes from Merging; a run back through --continue after a conflict was already
-        // moved to Adapting by the command, and a run resumed from a pause was left in Checking - both hold a node
-        // whose merge stands in the tree, so the merge did not run again and the state stays where it is.
-        if (StoredPlan.Load(plan.Root) is { State: RunState.Merging } journal)
-        {
-            journal.At(RunState.Adapting, mayEnterFromOutside: true).Write(plan.Root);
-        }
+        var written = await writer.WriteAsync(plan, saga.IsMergeStanding(plan.Root), ct);
+        // The merge is written and its usings and references are repaired: the node has been adapted to the release (ADR-010).
+        saga.MarkAdapted(plan.Root);
         ShowRepairs("before the build, for the namespaces the template gave up", written.Repaired);
         if (written.Pins.Count > 0)
         {
@@ -76,15 +71,6 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
 
         return (code, true);
     }
-
-    /// <summary>
-    /// Whether the node's merge is in the tree already, so the write must not merge again (ADR-010): the journal of a
-    /// run that came back through <c>--continue</c> holds Adapting (after a conflict, entered by the command) or
-    /// Checking (after a pause). Merging is the state of a node whose merge is this write's own; no journal is a run
-    /// that has none, as a new solution.
-    /// </summary>
-    private static bool MergeStands(string root) =>
-        StoredPlan.Load(root) is { State: RunState.Adapting or RunState.Checking };
 
     /// <summary>
     /// A person's word on a repair the build's errors only suggest (ADR-010): the repair that reads the text - a using a
@@ -167,15 +153,12 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
         // The node's files are merged and adapted; the check begins (ADR-010). Its outcome decides the state after it - a
         // commit, a compensation, or the advice that ends in a pause - so the state is written before the build starts.
         // A run resumed from a pause already stands in Checking: the entry of a state into itself is no transition.
-        if (StoredPlan.Load(plan.Root) is { State: not RunState.Checking } journal)
-        {
-            journal.At(RunState.Checking, mayEnterFromOutside: true).Write(plan.Root);
-        }
+        saga.BeginCheck(plan.Root);
         var code = await CheckAsync(plan, written, options, ct);
         if (code != ExitCode.Done)
         {
             // Neither knowledge nor inference covers what is left: the advice has been printed, and the run stands still.
-            StoredPlan.Load(plan.Root)?.At(RunState.Advising, mayEnterFromOutside: false).Write(plan.Root);
+            saga.MarkAdvising(plan.Root);
         }
 
         return code;
@@ -212,10 +195,8 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
         ShowRepairs("by the errors of the build, for the types the template moved", result.Applied);
 
         // What the repair could not do, one line each: a folder holding two projects, rounds that ran out. Printed
-        // before the errors, so a person knows which files the tool left alone and why. The repair is one instance for
-        // the whole run, so the notes are taken and cleared here - each check prints its own, not the run's total.
-        var notes = repair.Notes.Distinct(StringComparer.Ordinal).ToList();
-        repair.Notes.Clear();
+        // before the errors, so a person knows which files the tool left alone and why.
+        var notes = written.RepairNotes.Concat(result.AllNotes).Distinct(StringComparer.Ordinal).ToList();
         foreach (var note in notes)
         {
             terminal.Info($"Written; the repair left this to you: {note}");

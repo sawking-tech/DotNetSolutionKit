@@ -17,8 +17,9 @@ namespace DotsKit.Planning;
 internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFiles ignored,
     ReferenceRepair repair, IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns,
     string root, Manifest? current, Manifest next, MergeMode mode, PartStep? step, CancellationToken ct,
-    bool readPlan = false)
+    bool readPlan = false, IPlanStore? planStore = null)
 {
+    private readonly IPlanStore planStore = planStore ?? new FileSystemPlanStore();
     private string? baseDir;
     private string? nextDir;
     private int formatted;
@@ -133,7 +134,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         // whole upgrade rides as one node, checked at the end - the same ride --all-at-once takes, without the flag.
         // When it named something, the structure and the registry cut the tree, and a node is checked when one of its
         // files carries a gate (ADR-010); a path neither places stops the run.
-        var fromFile = readPlan ? StoredPlan.Load(root) : null;
+        var fromFile = readPlan ? planStore.Load(root) : null;
         stored = fromFile is { } onDisk && onDisk.To == next.Template
             ? onDisk
             : StoredPlan.Migrated(
@@ -143,9 +144,6 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
                         references: ReferencesOf(solutionFiles, nextFiles, map), gateOn: GateOn, classOf: ClassOf,
                         projectGraph: ProjectGraphOf(solutionFiles, nextFiles), map: map),
                 next.Template, enriched.PausedNode, enriched.InConflictNode);
-        // The plan is written here, on the first run of the upgrade, and every later run reads it: the file sits in the
-        // tool's own folder, not in the solution, so writing it leaves the tree as the command found it.
-        stored.Write(root);
         parts = enriched.Parts ?? [.. stored.Nodes.Select(n => n.Name)];
         var node = stored.Nodes.FirstOrDefault(n => n.Name == enriched.Part);
         // The rule of the check is the plan's own: the node that finishes the upgrade is checked whatever its files say

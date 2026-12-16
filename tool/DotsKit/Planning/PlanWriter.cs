@@ -22,9 +22,11 @@ internal interface IPlanWriter
     Task<WriteResult> WriteAsync(Plan plan, bool mergeStands, CancellationToken ct);
 }
 
-/// <summary>The files left in conflict, the files --force took the template's side in, the repairs before the build that changed a file, and what the review of .dotskitignore says.</summary>
-internal sealed record WriteResult(IReadOnlyList<string> Conflicts, IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Taken, IReadOnlyList<string> Pins)
+/// <summary>The files left in conflict, the files --force took the template's side in, the repairs before the build that changed a file, what the review of .dotskitignore says, and any repair notes.</summary>
+internal sealed record WriteResult(IReadOnlyList<string> Conflicts, IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Taken, IReadOnlyList<string> Pins, IReadOnlyList<string>? Notes = null)
 {
+    public IReadOnlyList<string> RepairNotes => Notes ?? [];
+
     public WriteResult(IReadOnlyList<string> conflicts, IReadOnlyList<Repair> repaired, IReadOnlyList<string> taken)
         : this(conflicts, repaired, taken, [])
     {
@@ -99,15 +101,17 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
         if (plan.ByGit is null)
         {
             await transaction.CommitAsync(() => ApplyMembershipAsync(plan, ct));
-            return new(conflicts, await RepairWrittenAsync(plan, conflicts, ct), [], pins);
+            var (repaired, notes) = await RepairWrittenAsync(plan, conflicts, ct);
+            return new(conflicts, repaired, [], pins, notes);
         }
-        return new(conflicts, await WriteBesideTheMergeAsync(plan, transaction, reviewed, conflicts, SolutionFile(plan.Root), ct), git.Taken, pins);
+        var (mergedRepaired, mergedNotes) = await WriteBesideTheMergeAsync(plan, transaction, reviewed, conflicts, SolutionFile(plan.Root), ct);
+        return new(conflicts, mergedRepaired, git.Taken, pins, mergedNotes);
     }
     /// <summary>
     /// The usings of namespaces the template gave up, repaired from the text before any build, in every project of
     /// the solution; a part of an upgrade a part at a time repairs by the moves of the parts merged so far.
     /// </summary>
-    private async Task<IReadOnlyList<Repair>> RepairAsync(Plan plan, IReadOnlyList<string> conflicts, CancellationToken ct)
+    private async Task<(IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Notes)> RepairAsync(Plan plan, IReadOnlyList<string> conflicts, CancellationToken ct)
     {
         // A file the rules hold is no file to repair, whatever the shape of the repair: the upgrade writes no line of
         // it, a using of a moved type and a project's reference alike. The template's frame first: the references
@@ -120,14 +124,21 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
         IReadOnlyList<Repair> frame = plan.NextTree is null || plan.BaseTree is null
             ? central
             : [.. central, .. await repair.ApplyAsync(TemplateReferences.Decide(plan.Root, plan.BaseTree, plan.NextTree, left), ct)];
-        return plan.Types is null ? frame : [.. frame, .. await repair.BeforeBuildAsync(plan.Root, plan.Types, conflicts, ct, held: held)];
+        if (plan.Types is null)
+        {
+            return (frame, []);
+        }
+
+        var notes = new List<string>();
+        var before = await repair.BeforeBuildAsync(plan.Root, plan.Types, conflicts, ct, held: held, notes: notes);
+        return ([.. frame, .. before], notes);
     }
 
     /// <summary>
     /// The repair of a write the tool made itself, which runs once its files are written: a repair that stops, by an error or a
     /// cancel, says that the files are written, as no undo follows it.
     /// </summary>
-    private async Task<IReadOnlyList<Repair>> RepairWrittenAsync(Plan plan, IReadOnlyList<string> conflicts, CancellationToken ct)
+    private async Task<(IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Notes)> RepairWrittenAsync(Plan plan, IReadOnlyList<string> conflicts, CancellationToken ct)
     {
         try
         {
@@ -185,11 +196,12 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
     /// the files the branch left out, which git does not know - and the abort takes back the merge. The repair
     /// leaves a file in conflict alone, so staging never marks one resolved.
     /// </summary>
-    private async Task<IReadOnlyList<Repair>> WriteBesideTheMergeAsync(Plan plan, FileTransaction transaction, List<string> reviewed, IReadOnlyList<string> conflicts, string solutionFile, CancellationToken ct)
+    private async Task<(IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Notes)> WriteBesideTheMergeAsync(Plan plan, FileTransaction transaction, List<string> reviewed, IReadOnlyList<string> conflicts, string solutionFile, CancellationToken ct)
     {
         try
         {
             IReadOnlyList<Repair> repaired = [];
+            IReadOnlyList<string> notes = [];
             await transaction.CommitAsync(async () =>
             {
                 await ApplyMembershipAsync(plan, ct);
@@ -200,7 +212,7 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
                 {
                     await git.StageAsync(plan.Root, reviewed, ct, force: true);
                 }
-                repaired = await RepairAsync(plan, conflicts, ct);
+                (repaired, notes) = await RepairAsync(plan, conflicts, ct);
                 var written = repaired.Select(RepairReport.FileOf).Concat(repaired.OfType<CentralizeVersion>().Select(c => c.Central))
                     .Select(f => Path.GetRelativePath(plan.Root, f).Replace('\\', '/')).Distinct().ToList();
                 if (written.Count > 0)
@@ -208,7 +220,7 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, Refe
                     await git.StageAsync(plan.Root, written, ct);
                 }
             });
-            return repaired;
+            return (repaired, notes);
         }
         catch (Exception failure)
         {

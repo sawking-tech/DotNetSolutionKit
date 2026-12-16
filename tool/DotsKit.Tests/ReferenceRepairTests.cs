@@ -283,11 +283,12 @@ internal sealed class ReferenceRepairTests
 
         var writer = new RecordingWriter();
         var repair = new ReferenceRepair(writer, new NoBuilder(), new SolutionTypesOnDisk());
+        var notes = new List<string>();
 
-        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None, notes: notes);
 
         writer.Repairs.ShouldBeEmpty("no project names the file, so no using of it is written");
-        repair.Notes.ShouldHaveSingleItem().ShouldContain("holds ST.Demo.Orders.Domain.csproj and ST.Demo.Orders.Domain.net8.csproj");
+        notes.ShouldHaveSingleItem().ShouldContain("holds ST.Demo.Orders.Domain.csproj and ST.Demo.Orders.Domain.net8.csproj");
     }
 
     /// <summary>
@@ -602,16 +603,16 @@ internal sealed class ReferenceRepairTests
         }
 
         var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder(), new SolutionTypesOnDisk());
-        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+        var notes = new List<string>();
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None, notes: notes);
 
-        var note = repair.Notes.ShouldHaveSingleItem();
+        var note = notes.ShouldHaveSingleItem();
         note.ShouldStartWith("src/services/ST.Demo.Orders/");
         note.Contains(root, StringComparison.Ordinal).ShouldBeFalse("a temporary tree's own path is no part of the note");
     }
 
     /// <summary>
-    /// The repair is one instance for the whole run: the notes of one check are that check's, and the next check does
-    /// not print the ones before it again.
+    /// The repair is stateless: each call returns its own notes without accumulating across calls.
     /// </summary>
     [Test]
     public async Task NotesOfACheck_AreThatChecksOwn_AndDoNotGrowWithTheNodesBefore()
@@ -630,13 +631,13 @@ internal sealed class ReferenceRepairTests
         }
 
         var repair = new ReferenceRepair(new RecordingWriter(), new NoBuilder(), new SolutionTypesOnDisk());
-        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
-        var first = repair.Notes.Distinct(StringComparer.Ordinal).ToList();
-        repair.Notes.Clear();
-        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None);
+        var first = new List<string>();
+        var second = new List<string>();
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None, notes: first);
+        await repair.BeforeBuildAsync(root, TypeMap.Between(Before, After), [], CancellationToken.None, notes: second);
 
         first.ShouldNotBeEmpty();
-        repair.Notes.ShouldBe(first, "the second check's notes are its own, not the run's total");
+        second.ShouldBe(first, "the second check's notes are its own, not the run's total");
     }
 
     /// <summary>
