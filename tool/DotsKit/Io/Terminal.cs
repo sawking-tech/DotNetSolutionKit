@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace DotsKit.Io;
 
 /// <summary>What the person running the tool sees and answers.</summary>
@@ -36,5 +38,30 @@ internal sealed class ConsoleTerminal : ITerminal
 
         Console.Write($"{question} [y/N] ");
         return Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
+    }
+}
+
+/// <summary>Mirrors all user-visible terminal output and confirmations into the structured diagnostic log.</summary>
+internal sealed class LoggingTerminal(ITerminal inner, ILogger<LoggingTerminal> logger) : ITerminal
+{
+    public bool CanAsk => inner.CanAsk;
+
+    public void Info(string line)
+    {
+        logger.TerminalInfo(line);
+        inner.Info(line);
+    }
+
+    public void Error(string line)
+    {
+        logger.TerminalError(line);
+        inner.Error(line);
+    }
+
+    public bool Confirm(string question)
+    {
+        var answer = inner.Confirm(question);
+        logger.TerminalConfirm(question, answer);
+        return answer;
     }
 }

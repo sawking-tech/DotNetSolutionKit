@@ -3,6 +3,8 @@ using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Planning;
 using DotsKit.Solutions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DotsKit.Commands;
 
@@ -16,7 +18,8 @@ internal sealed record UpgradeServices(
     ITerminal Terminal,
     IRandom Random,
     IManifestStore ManifestStore,
-    IProtectedRegistryLoader RegistryLoader);
+    IProtectedRegistryLoader RegistryLoader,
+    ILogger<UpgradeCommand>? Logger = null);
 
 /// <summary>
 /// <c>dotskit upgrade</c>: brings a solution to the tool's version of the template, keeping what the team changed.
@@ -43,6 +46,7 @@ internal sealed class UpgradeCommand
     private readonly bool onSources;
     private readonly IManifestStore manifestStore;
     private readonly IProtectedRegistryLoader registryLoader;
+    private readonly ILogger<UpgradeCommand> logger;
 
     public UpgradeCommand(IPlanner planner, IPlanExecution execution, IUpgradeSaga saga, UpgradeServices services, DotsKitRunOptions runOptions)
     {
@@ -58,6 +62,7 @@ internal sealed class UpgradeCommand
         random = services.Random;
         manifestStore = services.ManifestStore;
         registryLoader = services.RegistryLoader;
+        logger = services.Logger ?? NullLogger<UpgradeCommand>.Instance;
         toolVersion = runOptions.ToolVersion;
         onSources = runOptions.OnSources;
     }
@@ -163,6 +168,7 @@ internal sealed class UpgradeCommand
                 }
                 catch (Exception uncommit)
                 {
+                    logger.UncommittedRollbackFailed(taken.Commit[..7], uncommit);
                     throw new InvalidOperationException(
                         $"{failure.Message} The uncommitted changes are left committed as {taken.Commit[..7]}: run git reset --mixed {taken.Previous} to put them back uncommitted.", uncommit);
                 }
@@ -238,7 +244,10 @@ internal sealed class UpgradeCommand
 
         while (true)
         {
+            var nextPartName = options.Part ?? parts.FirstOrDefault(p => !upgrade.Done.Contains(p)) ?? "all";
+            logger.UpgradePartStarted(nextPartName, upgrade.To);
             var (code, merged) = await RunPartAsync(root, current, upgrade, parts, options, ct);
+            logger.UpgradePartCompleted(merged ?? nextPartName, code);
             if (code is ExitCode.Conflicts or ExitCode.Failed || options.Part is not null)
             {
                 return code;

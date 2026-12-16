@@ -4,6 +4,8 @@ using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Merging;
 using DotsKit.Solutions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DotsKit.Planning;
 
@@ -20,9 +22,11 @@ internal interface IPlanner
 /// <param name="factory">Creates a fresh <see cref="PlanBuilder"/> for each planning run.</param>
 /// <param name="terminal">The console the phases of the plan are reported to when DOTSKIT_PHASES is set; the rest of the time they are not measured.</param>
 /// <param name="report">Takes the measured phases as one line; null writes them to the terminal's stderr. A test reads the line here.</param>
-internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, Action<string>? report = null) : IPlanner
+/// <param name="logger">Structured diagnostic logger for phase start/completion events.</param>
+internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, Action<string>? report = null, ILogger<Planner>? logger = null) : IPlanner
 {
     private static readonly bool Phases = Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
+    private readonly ILogger<Planner> logger = logger ?? NullLogger<Planner>.Instance;
 
     /// <summary>Direct constructor for unit tests wiring individual fakes without a DI container.</summary>
     public Planner(IStaging staging, IRenames renames, IIgnoredFiles ignored, IReferenceRepair repair,
@@ -53,9 +57,11 @@ internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, A
     {
         var builder = factory.Create(new PlanRequest(root, current, next, mode, step, readPlan), ct);
         var phases = new List<(string Name, long Ms)>();
+        var trackTiming = Phases || logger.IsEnabled(LogLevel.Information);
         async Task Step(string name, Func<Task> run)
         {
-            if (!Phases)
+            logger.PlanPhaseStarted(name);
+            if (!trackTiming)
             {
                 await run();
                 return;
@@ -63,7 +69,9 @@ internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, A
 
             var watch = Stopwatch.StartNew();
             await run();
+            watch.Stop();
             phases.Add((name, watch.ElapsedMilliseconds));
+            logger.PlanPhaseCompleted(name, watch.ElapsedMilliseconds);
         }
 
         await Step("From", builder.From);

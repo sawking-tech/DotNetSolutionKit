@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Planning;
 using DotsKit.Solutions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DotsKit.Commands;
 
@@ -18,16 +21,19 @@ internal interface IPlanExecution
 /// written only while it is as the command found it (<see cref="TreeStart"/>), so a file saved, a branch checked out
 /// or a commit made while the plan was built or waited for a yes is not written over.
 /// </summary>
-internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBuilder builder, IReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null, IUpgradeReportWriter? reportWriter = null) : IPlanExecution
+internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBuilder builder, IReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null, IUpgradeReportWriter? reportWriter = null, ILogger<PlanExecution>? logger = null) : IPlanExecution
 {
     private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), new FileSystemManifestStore());
     private readonly IUpgradeReportWriter reportWriter = reportWriter ?? new FileSystemUpgradeReportWriter();
+    private readonly ILogger<PlanExecution> logger = logger ?? NullLogger<PlanExecution>.Instance;
     public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct) =>
         (await ExecuteAsync(plan, options, start, ct)).Code;
 
     /// <summary>Executes the plan and reports whether the plan was actually written (false when the user declined confirmation).</summary>
     public async Task<(ExitCode Code, bool Written)> ExecuteAsync(Plan plan, Options options, TreeStart start, CancellationToken ct)
     {
+        var watch = Stopwatch.StartNew();
+        logger.ExecutionStarted(plan.Next.Template);
         if (sdkChecker is not null)
         {
             await sdkChecker.EnsureSatisfiedAsync(plan.NextTree, options.NoBuild, ct);
@@ -37,6 +43,7 @@ internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBui
         if (!options.Yes && !terminal.Confirm("Write these changes?"))
         {
             terminal.Info("Nothing written: answer y to write, or pass --yes where no one can answer.");
+            logger.ExecutionCancelled(watch.ElapsedMilliseconds);
             return (ExitCode.Failed, false);
         }
 
@@ -82,6 +89,7 @@ internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBui
             });
         }
 
+        logger.ExecutionCompleted(code, written.Conflicts.Count, watch.ElapsedMilliseconds);
         return (code, true);
     }
 
@@ -200,8 +208,9 @@ internal sealed class PlanExecution(IPlanReport report, IPlanWriter writer, IBui
                     (repairs, round) => CommitRound(plan.Root, repairs, round, ct))
                 : new(first, [], null);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException e)
         {
+            logger.BuildGateCancelled(e);
             terminal.Info("Written; the build was cancelled: run dotnet build to check the solution.");
             return ExitCode.Failed;
         }

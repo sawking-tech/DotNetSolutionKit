@@ -6,6 +6,7 @@ using DotsKit.Merging;
 using DotsKit.Planning;
 using DotsKit.Solutions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DotsKit;
 
@@ -15,7 +16,8 @@ internal sealed record DotsKitRunOptions(
     bool OnSources,
     Cooldown Cooldown,
     Func<string?> SourcesFolder,
-    string SelfCommand);
+    string SelfCommand,
+    DotsKitLogSettings? LogSettings = null);
 
 /// <summary>Registers all DotsKit services, ports, and commands into an <see cref="IServiceCollection"/>.</summary>
 internal static class DotsKitServiceCollectionExtensions
@@ -28,8 +30,22 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddSingleton<IRandom, SystemRandom>();
         services.AddScoped<IRunWorkspace>(_ => new RunWorkspace());
 
-        // Infrastructure ports
-        services.AddScoped<ITerminal, ConsoleTerminal>();
+        var logSettings = runOptions.LogSettings ?? DotsKitLogSettings.Disabled;
+        services.AddLogging(logging =>
+        {
+            logging.ClearProviders();
+            logging.SetMinimumLevel(logSettings.IsEnabled ? logSettings.MinLevel : LogLevel.None);
+            if (logSettings.IsEnabled && logSettings.LogFilePath is { } logFile)
+            {
+                logging.AddProvider(new JsonLinesFileLoggerProvider(logFile, logSettings.MinLevel, logSettings.SolutionRoot));
+            }
+        });
+
+        // Infrastructure ports: ConsoleTerminal is wrapped by LoggingTerminal so all user-visible output is captured in the log file.
+        services.AddScoped<ConsoleTerminal>();
+        services.AddScoped<ITerminal>(sp => new LoggingTerminal(
+            sp.GetRequiredService<ConsoleTerminal>(),
+            sp.GetRequiredService<ILogger<LoggingTerminal>>()));
         services.AddScoped<IProcessRunner, ProcessRunner>();
         services.AddScoped<ISolutionProjects, SolutionProjects>();
         services.AddScoped<IGit, Git>();
@@ -82,7 +98,8 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<IPlanBuilderFactory, PlanBuilderFactory>();
         services.AddScoped<IPlanner>(sp => new Planner(
             sp.GetRequiredService<IPlanBuilderFactory>(),
-            sp.GetRequiredService<ITerminal>()));
+            sp.GetRequiredService<ITerminal>(),
+            logger: sp.GetRequiredService<ILogger<Planner>>()));
         services.AddScoped<IPlanReport, PlanReport>();
         services.AddScoped<IGitMerge>(sp => new GitTemplateMerge(
             sp.GetRequiredService<IProcessRunner>(),

@@ -25,6 +25,7 @@ internal sealed class Options
           --all-at-once             upgrade: every part in one merge, instead of the shared files first, then a service at a time
           --continue                upgrade: continue the upgrade stopped at its conflicts
           --part <part>             upgrade: the part this run takes - shared, common/<project>, capabilities or a service folder's last name
+          --verbose                 write debug-level diagnostic logs (including external commands) to .dotskit/logs/ (also configurable via DOTSKIT_LOG=trace|debug|info|warn|error|off)
         """;
 
     private const string YesOption = "--yes";
@@ -38,6 +39,7 @@ internal sealed class Options
     private const string AllAtOnceOption = "--all-at-once";
     private const string PartOption = "--part";
     private const string ContinueOption = "--continue";
+    private const string VerboseOption = "--verbose";
 
     /// <summary>The value of --conflict-style that marks a conflict with its base, as zdiff3 writes it.</summary>
     public const string Zdiff3Style = "zdiff3";
@@ -56,6 +58,9 @@ internal sealed class Options
 
     /// <summary>--continue: the upgrade goes on from the part that stopped at its conflicts, as the manifest records it.</summary>
     public bool Continue { get; private init; }
+
+    /// <summary>--verbose: enables diagnostic structured logging to stderr and <c>.dotskit/logs/</c>.</summary>
+    public bool Verbose { get; private init; }
 
     /// <summary>--conflict-style zdiff3: a conflict is marked with its base, as zdiff3 writes it; plain is the default.</summary>
     public bool MarkBase { get; private init; }
@@ -107,7 +112,7 @@ internal sealed class Options
 
     public static Options Parse(IReadOnlyList<string> args)
     {
-        string[] flags = [YesOption, ForceOption, NoBuildOption, AllowDirtyOption, AllAtOnceOption, ContinueOption];
+        string[] flags = [YesOption, ForceOption, NoBuildOption, AllowDirtyOption, AllAtOnceOption, ContinueOption, VerboseOption];
         var (templateVersion, afterVersion) = Valued(args, TemplateVersionOption);
         var (to, afterTo) = Valued(afterVersion, ToOption);
         var (part, afterPart) = Valued(afterTo, PartOption);
@@ -139,6 +144,7 @@ internal sealed class Options
             Part = part,
             AllAtOnce = rest.Any(a => Is(a, AllAtOnceOption)),
             Continue = rest.Any(a => Is(a, ContinueOption)),
+            Verbose = rest.Any(a => Is(a, VerboseOption)),
             MarkBase = style == Zdiff3Style,
             CooldownHours = cooldownHours,
             TemplateArgs = [.. rest.Where(a => !flags.Any(f => Is(a, f)))],

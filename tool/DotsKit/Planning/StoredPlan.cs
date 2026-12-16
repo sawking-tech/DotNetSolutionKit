@@ -165,43 +165,8 @@ internal sealed record StoredPlan
     /// The plan's folder is kept out of the tree by the repository's own exclude file: it is not committed, it works
     /// in a solution updated from 2.x whose .gitignore has no rule for it, and the merge of the tree stays clean.
     /// </summary>
-    private static void EnsureExcluded(string root)
-    {
-        try
-        {
-            var dotGit = Path.Combine(root, ".git");
-            if (File.Exists(dotGit) && File.ReadAllText(dotGit) is { } pointer && pointer.StartsWith("gitdir:", StringComparison.Ordinal))
-            {
-                dotGit = Path.GetFullPath(Path.Combine(root, pointer["gitdir:".Length..].Trim()));
-                // A worktree's gitdir is its own, under the main repository's .git/worktrees/<name>: git reads the
-                // exclude of the repository it shares, named by the commondir file beside that gitdir, never the one
-                // inside the worktree's own folder. Writing there would leave the plan in the tree for all to see.
-                var common = Path.Combine(dotGit, "commondir");
-                if (File.Exists(common) && File.ReadAllText(common).Trim() is { Length: > 0 } until)
-                {
-                    dotGit = Path.GetFullPath(Path.Combine(dotGit, until));
-                }
-            }
-
-            var info = Path.Combine(dotGit, "info");
-            var exclude = Path.Combine(info, "exclude");
-            const string rule = Layout.PlansFolder + "/";
-            if (!Directory.Exists(dotGit))
-            {
-                return;
-            }
-
-            if (!File.Exists(exclude) || !File.ReadAllLines(exclude).Contains(rule, StringComparer.Ordinal))
-            {
-                Directory.CreateDirectory(info);
-                var startsLine = !File.Exists(exclude) || new FileInfo(exclude).Length == 0;
-                File.AppendAllText(exclude, (startsLine ? "" : "\n") + rule + "\n");
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    private static void EnsureExcluded(string root) =>
+        GitExclude.EnsureExcluded(root, Layout.PlansFolder + "/");
 
     /// <summary>The plan the file of the solution holds; null when there is none - no upgrade begun, or it finished.</summary>
     public static StoredPlan? Load(string root)
