@@ -28,8 +28,9 @@ jobs:
           jobs_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" --paginate)
 
           # 1. Release: reusable workflow job is named "Publish / release". Only publish=true means a real release.
+          # Use curl rather than `gh api .../logs`: newer gh CLI refuses responses with ANSI escape sequences.
           pub_log=$(jq -r '.jobs[] | select(.name | startswith("Publish")) | .id' <<< "$jobs_json" \
-            | while read -r job; do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
+            | while read -r job; do curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
           released=false
           if grep -qE 'releasing v[0-9]+\.[0-9]+\.[0-9]+ from .*, publish=true' <<< "$pub_log"; then
             released=true
@@ -37,7 +38,7 @@ jobs:
 
           # 2. Dev fast-forward: "Check and fast-forward" prints "dev: <old> -> <new>" when dev actually moved.
           ff_log=$(jq -r '.jobs[] | select(.name == "Check and fast-forward") | .id' <<< "$jobs_json" \
-            | while read -r job; do gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
+            | while read -r job; do curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" || true; done)
           dev_moved=false
           if grep -qE 'dev: [0-9a-f]+ -> [0-9a-f]+' <<< "$ff_log"; then
             dev_moved=true

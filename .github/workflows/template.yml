@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.look.outputs.code }}
+      template: ${{ steps.look.outputs.template }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +39,7 @@ jobs:
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base" 2>/dev/null; then
             echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "template=true" >> "$GITHUB_OUTPUT"
             echo "No base to compare with: every check runs."
             exit 0
           fi
@@ -46,9 +48,17 @@ jobs:
           code=$(echo "$changed" | grep -vE '^(docs/|site/|\.claude/|[^/]*\.md$|LICENSE$|CNAME$|docs\.html$|index\.html$)' || true)
           if [ -n "$code" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "Code is touched, every check runs:"; echo "$code"
+            template=$(echo "$code" | grep -vE '^(tool/|spec/)' || true)
+            if [ -n "$template" ]; then
+              echo "template=true" >> "$GITHUB_OUTPUT"
+              echo "Template or shared files touched, every check runs:"; echo "$template"
+            else
+              echo "template=false" >> "$GITHUB_OUTPUT"
+              echo "Only tool/ or spec/ touched: template matrix jobs are skipped, tool & package checks run."
+            fi
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "template=false" >> "$GITHUB_OUTPUT"
             echo "Only the documentation and the site are touched: the checks of the template and the tool are skipped."
           fi
 
@@ -119,31 +129,31 @@ jobs:
 
     steps:
       - name: Nothing to build
-        if: needs.scope.outputs.code == 'false'
-        run: echo "Only the documentation and the site are touched; the steps below are skipped."
+        if: needs.scope.outputs.template == 'false'
+        run: echo "Template files were not touched; the steps below are skipped."
       - uses: actions/checkout@v7
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
 
       - uses: actions/setup-dotnet@v6
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         with:
           dotnet-version: |
             8.0.x
             10.0.x
 
       - uses: actions/cache@v6
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props') }}
           restore-keys: ${{ runner.os }}-nuget-
 
       - name: Install the template from this commit
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         run: dotnet new install ./template
 
       - name: Generate
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}
         run: |
           mkdir solution && cd solution
@@ -161,13 +171,13 @@ jobs:
 
       # Every field of a JSON file left empty on purpose says what goes there (docs/adr/006).
       - name: JSON metadata keys
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: dotnet run --file "$GITHUB_WORKSPACE/scripts/check-json-metadata.cs" -- .
 
       # The files that carry the template's authorship carry it, and the solution says it comes from the sources.
       - name: Authorship and version
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: bash "$GITHUB_WORKSPACE/scripts/check-authorship.sh" . source
 
@@ -175,20 +185,20 @@ jobs:
       # project file: a generated service has no business code, so nothing else would notice a layer that
       # cannot see what that code needs.
       - name: A service's first code
-        if: needs.scope.outputs.code == 'true' && matrix.layers
+        if: needs.scope.outputs.template == 'true' && matrix.layers
         working-directory: ${{ runner.temp }}/solution
         run: bash "$GITHUB_WORKSPACE/scripts/check-service-layers.sh" . "${{ matrix.layers }}"
 
       # The rules and skills for an AI agent are in the format --agent chose, and only in it.
       - name: Agent rules and skills
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: bash "$GITHUB_WORKSPACE/scripts/check-agent-files.sh" . "${{ matrix.agent || 'claude' }}"
 
       # The generated secret scan checks only the commits a push brings in, so the first push of a new
       # solution scans everything: a value in the template that looks like a secret fails a team's first push.
       - name: Secret scan of the whole solution
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: |
           curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 \
@@ -205,7 +215,7 @@ jobs:
       # renames members under IDE1006. --include is what keeps MSBuildWorkspace from refusing the whole
       # solution. One combination is enough: the layout does not depend on which capability is on.
       - name: The template's C# layout
-        if: needs.scope.outputs.code == 'true' && matrix.name == 'defaults'
+        if: needs.scope.outputs.template == 'true' && matrix.name == 'defaults'
         working-directory: ${{ runner.temp }}/solution
         run: |
           cp "$GITHUB_WORKSPACE/.editorconfig" .
@@ -215,19 +225,19 @@ jobs:
 
       # A warning fails the build here: a team's first build of a generated solution shows none.
       - name: Build
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: dotnet build src/services/*.All.sln --configuration Release -warnaserror
 
       - name: Unit tests
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         working-directory: ${{ runner.temp }}/solution
         run: dotnet test src/services/*.All.sln --configuration Release --no-build --filter "TestCategory!=Integration"
 
       # What api-diff.yml runs on a pull request of the generated solution: a contract per service, and
       # none for the gateway.
       - name: API contracts
-        if: needs.scope.outputs.code == 'true' && matrix.schemas
+        if: needs.scope.outputs.template == 'true' && matrix.schemas
         working-directory: ${{ runner.temp }}/solution
         run: |
           bash scripts/generate-api-schemas.sh
@@ -243,7 +253,7 @@ jobs:
       # same steps. The solution is put in a repository with main and a pull request on top of it, the
       # way GitHub checks one out.
       - name: The shipped workflows
-        if: needs.scope.outputs.code == 'true' && matrix.integration
+        if: needs.scope.outputs.template == 'true' && matrix.integration
         working-directory: ${{ runner.temp }}/solution
         run: |
           commit() { git -c user.name=ci -c user.email=ci@example.com commit -q "$@"; }
@@ -285,6 +295,12 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+      - uses: actions/cache@v6
+        if: needs.scope.outputs.code == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props', 'tool/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
       - name: Pack, install, generate, build
         if: needs.scope.outputs.code == 'true'
         run: |
@@ -340,18 +356,24 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Nothing to build
-        if: needs.scope.outputs.code == 'false'
-        run: echo "Only the documentation and the site are touched; the steps below are skipped."
+        if: needs.scope.outputs.template == 'false'
+        run: echo "Template files were not touched; the steps below are skipped."
       - uses: actions/checkout@v7
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
       - uses: actions/setup-dotnet@v6
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         with:
           dotnet-version: |
             8.0.x
             10.0.x
+      - uses: actions/cache@v6
+        if: needs.scope.outputs.template == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props') }}
+          restore-keys: ${{ runner.os }}-nuget-
       - name: A solution, a dotted service and a gateway into it
-        if: needs.scope.outputs.code == 'true'
+        if: needs.scope.outputs.template == 'true'
         shell: pwsh
         run: |
           dotnet new install ./template
@@ -366,6 +388,39 @@ jobs:
           if ($billing -ne 5 -or $gateway -ne 2) { Write-Error "All.sln lists $billing projects of Billing and $gateway of the gateway"; exit 1 }
           if (-not (Select-String -Path src/services/Acme.Shop.All.sln -SimpleMatch '"Billing", "Billing"' -Quiet)) { Write-Error 'All.sln has no solution folder Billing'; exit 1 }
           dotnet build src/services/Acme.Shop.All.sln -warnaserror
+
+  # Fast feedback for dotskit formatting and unit tests (~90s) before the 3-OS end-to-end scenario matrix completes.
+  tool-fast:
+    name: DotsKit style and unit
+    needs: scope
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Nothing to build
+        if: needs.scope.outputs.code == 'false'
+        run: echo "Only the documentation and the site are touched; the steps below are skipped."
+      - uses: actions/checkout@v7
+        if: needs.scope.outputs.code == 'true'
+      - uses: actions/setup-dotnet@v6
+        if: needs.scope.outputs.code == 'true'
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v6
+        if: needs.scope.outputs.code == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props', 'tool/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+      - name: Build
+        if: needs.scope.outputs.code == 'true'
+        run: dotnet build tool/DotsKit.Tests -warnaserror
+      - name: Style
+        if: needs.scope.outputs.code == 'true'
+        run: |
+          dotnet format tool/DotsKit/DotsKit.csproj --verify-no-changes
+          dotnet format tool/DotsKit.Tests/DotsKit.Tests.csproj --verify-no-changes
+      - name: Fast unit tests
+        if: needs.scope.outputs.code == 'true'
+        run: dotnet test tool/DotsKit.Tests --no-build --filter "FullyQualifiedName!~Scenarios&TestCategory!=Chain"
 
   # dotskit merges by git and edits All.sln by dotnet sln, whose paths, line endings and shells differ between
   # OSes: its tests, the scenarios with the template from these sources among them, run on all three.
@@ -389,6 +444,12 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+      - uses: actions/cache@v6
+        if: needs.scope.outputs.code == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('template/**/*.csproj', 'template/**/Directory.Packages.props', 'template/src/package-versions/*.props', 'tool/**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
       - name: Git for the scenarios
         if: needs.scope.outputs.code == 'true'
         shell: bash
@@ -399,15 +460,9 @@ jobs:
       - name: Build
         if: needs.scope.outputs.code == 'true'
         run: dotnet build tool/DotsKit.Tests -warnaserror
-      # The rules of .editorconfig an SDK 8 build does not run, IDE0130 among them, and the layout; one OS is enough.
-      - name: Style
-        if: needs.scope.outputs.code == 'true' && matrix.os == 'ubuntu-24.04'
-        run: |
-          dotnet format tool/DotsKit/DotsKit.csproj --verify-no-changes
-          dotnet format tool/DotsKit.Tests/DotsKit.Tests.csproj --verify-no-changes
       - name: Test
         if: needs.scope.outputs.code == 'true'
-        run: dotnet test tool/DotsKit.Tests --no-build --filter "TestCategory!=Chain"
+        run: dotnet test tool/DotsKit.Tests --no-build --filter "${{ matrix.os == 'ubuntu-24.04' && 'FullyQualifiedName~Scenarios&TestCategory!=Chain' || 'TestCategory!=Chain' }}"
 
   # A link to a section of a document names a heading of it, in the language of the linking document.
   doc-links:
