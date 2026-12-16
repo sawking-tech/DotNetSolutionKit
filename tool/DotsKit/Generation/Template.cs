@@ -64,14 +64,27 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
 
     public ITemplate? TryCloneInstalled()
     {
-        if (_install is not { IsCompletedSuccessfully: true } || !Directory.Exists(_hive))
+        Task? install;
+        lock (_installing)
+        {
+            install = _install;
+        }
+
+        if (install is not { IsCompletedSuccessfully: true } || !Directory.Exists(_hive) || !_generating.Wait(0))
         {
             return null;
         }
 
-        var clonedHive = Folders.NewTemp("hive-clone");
-        Folders.Copy(_hive, clonedHive);
-        return new DotnetNewTemplate(package, runsScripts, runner, clonedHive);
+        try
+        {
+            var clonedHive = Folders.NewTemp("hive-clone");
+            Folders.Copy(_hive, clonedHive);
+            return new DotnetNewTemplate(package, runsScripts, runner, clonedHive);
+        }
+        finally
+        {
+            _generating.Release();
+        }
     }
 
     public async Task GenerateAsync(TemplateArgs args, string version, string root, CancellationToken ct)
