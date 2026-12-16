@@ -430,14 +430,16 @@ jobs:
         run: dotnet test tool/DotsKit.Tests --no-build --filter "FullyQualifiedName!~Scenarios&TestCategory!=Chain"
 
   # dotskit merges by git and edits All.sln by dotnet sln, whose paths, line endings and shells differ between
-  # OSes: its tests, the scenarios with the template from these sources among them, run on all three.
-  tool:
-    name: dotskit on ${{ matrix.os }}
+  # OSes: its scenarios split 50/50 into two complementary shards per OS (GitMerge + PartRepair vs the rest)
+  # so Windows and macOS complete in roughly half the wall-clock time while every new scenario lands in shard 2.
+  tool-shard:
+    name: dotskit on ${{ matrix.os }} (shard ${{ matrix.shard }}/2)
     needs: scope
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022, macos-15]
+        shard: [1, 2]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Nothing to build
@@ -467,9 +469,42 @@ jobs:
       - name: Build
         if: needs.scope.outputs.code == 'true'
         run: dotnet build tool/DotsKit.Tests -warnaserror
-      - name: Test
+      # Fast unit tests already run on ubuntu-24.04 in tool-fast; run them once on Windows and macOS in shard 1.
+      - name: Unit tests
+        if: needs.scope.outputs.code == 'true' && matrix.shard == 1 && matrix.os != 'ubuntu-24.04'
+        run: dotnet test tool/DotsKit.Tests --no-build --filter "FullyQualifiedName!~Scenarios&TestCategory!=Chain"
+      - name: Scenarios (shard ${{ matrix.shard }}/2)
         if: needs.scope.outputs.code == 'true'
-        run: dotnet test tool/DotsKit.Tests --no-build --filter "${{ matrix.os == 'ubuntu-24.04' && 'FullyQualifiedName~Scenarios&TestCategory!=Chain' || 'TestCategory!=Chain' }}"
+        shell: bash
+        run: |
+          if [ "${{ matrix.shard }}" = "1" ]; then
+            filter="(FullyQualifiedName~Scenarios.GitMerge.|FullyQualifiedName~Scenarios.PartRepairScenarios|FullyQualifiedName~Scenarios.TeamScenarios|FullyQualifiedName~Scenarios.IgnoreScenarios)&TestCategory!=Chain"
+          else
+            filter="FullyQualifiedName~Scenarios.&FullyQualifiedName!~Scenarios.GitMerge.&FullyQualifiedName!~Scenarios.PartRepairScenarios&FullyQualifiedName!~Scenarios.TeamScenarios&FullyQualifiedName!~Scenarios.IgnoreScenarios&TestCategory!=Chain"
+          fi
+          total=$(dotnet test tool/DotsKit.Tests --no-build --filter "$filter" --list-tests \
+            | awk '/The following Tests are available:/{f=1;next} f && NF{c++} END{print c+0}')
+          echo "Running $total scenarios in shard ${{ matrix.shard }}/2"
+          DOTSKIT_SCENARIO_TOTAL="$total" dotnet test tool/DotsKit.Tests --no-build --filter "$filter" --logger "console;verbosity=normal"
+
+  # Aggregator keeping the required check names ("dotskit on <os>") green once both shards finish.
+  tool:
+    name: dotskit on ${{ matrix.os }}
+    needs: [scope, tool-shard]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify shards passed
+        run: |
+          if [ "${{ needs.tool-shard.result }}" != "success" ]; then
+            echo "::error::One or more dotskit shards failed (tool-shard result: ${{ needs.tool-shard.result }})"
+            exit 1
+          fi
+          echo "All dotskit shards succeeded."
 
   # A link to a section of a document names a heading of it, in the language of the linking document.
   doc-links:
