@@ -115,7 +115,7 @@ jobs:
           # Exclude .NET 10 Roslyn source-generated classes (Microsoft.AspNetCore.OpenApi.Generated and
           # System.Runtime.CompilerServices) emitted into each *.API assembly: they add ~217 lines / 206 branches
           # of framework-generated wiring per service and drag branch coverage down from ~68% to ~35%.
-          wiring="-*.Migrations.*;-*EntityConfiguration*;-*.Designer;-*Program;-*Startup;-*DependencyInjection*;-*ServiceCollectionExtensions;-*.Controllers.*;-*Controller;-*.DataSeeding.*;-*Seeder;-*MigrationRunner;-*DbContextFactory;-*.Security.Handlers.*;-*.Security.Filters.*;-Microsoft.AspNetCore.OpenApi.Generated.*;-System.Runtime.CompilerServices.*"
+          wiring="-*.Migrations.*;-*EntityConfiguration*;-*.Designer;-*Program;-*Startup;-*DependencyInjection*;-*ServiceCollectionExtensions;-*.Controllers.*;-*Controller;-*.DataSeeding.*;-*Seeder;-*MigrationRunner;-*DbContextFactory;-*.Security.Handlers.*;-*.Security.Filters.*;-Microsoft.AspNetCore.OpenApi.Generated*;-System.Runtime.CompilerServices*"
           report() {
             reportgenerator \
               -reports:"coverage/**/coverage.cobertura.xml" \
