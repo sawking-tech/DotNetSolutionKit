@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# NOTE: Keep in Python stdlib (do not migrate to single-file .cs): preserves backward compatibility
+# for consumers/environments without .NET 10 SDK and avoids cold-start compile overhead.
 """Builds the site for GitHub Pages: build-site.py <out folder>
 
 The site is the repository's files as they are, with index.html completed from version.json, the one source

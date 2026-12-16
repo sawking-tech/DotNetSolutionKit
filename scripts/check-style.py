@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# NOTE: Keep in Python stdlib (do not migrate to single-file .cs): preserves backward compatibility
+# for consumers/environments without .NET 10 SDK and avoids cold-start compile overhead.
 """Checks the bytes of every text file git tracks against .editorconfig, the template's sources among them.
 
     scripts/check-style.py [--fix]

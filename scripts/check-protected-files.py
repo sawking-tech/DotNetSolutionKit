@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# NOTE: Keep in Python stdlib (do not migrate to single-file .cs): preserves backward compatibility
+# for consumers/environments without .NET 10 SDK and avoids cold-start compile overhead.
 """Checks the registry of files with a wide blast radius of the template (ADR-010).
 
     scripts/check-protected-files.py <template>

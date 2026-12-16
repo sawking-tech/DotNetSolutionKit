@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# NOTE: Keep in Python stdlib (do not migrate to single-file .cs): preserves backward compatibility
+# for consumers/environments without .NET 10 SDK and avoids cold-start compile overhead.
 """Cross-platform harness-agnostic skill and prompt linker.
 
 Maintains a single canonical source of rules (AGENTS.md) and skills (.agents/skills/)
