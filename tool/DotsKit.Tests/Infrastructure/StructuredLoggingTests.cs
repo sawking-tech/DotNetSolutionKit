@@ -1,10 +1,11 @@
+using DotsKit.Diagnostics;
 using System.Text.Json;
 using DotsKit.Commands;
 using DotsKit.Generation;
 using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Merging;
-using DotsKit.Planning;
+using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

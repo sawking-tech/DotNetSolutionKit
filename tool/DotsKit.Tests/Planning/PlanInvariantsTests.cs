@@ -1,4 +1,4 @@
-using DotsKit.Planning;
+using DotsKit.Core.Planning;
 
 namespace DotsKit.Tests.Planning;
 

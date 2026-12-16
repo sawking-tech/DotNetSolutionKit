@@ -1,3 +1,4 @@
+using DotsKit.Diagnostics;
 using DotsKit;
 using DotsKit.Commands;
 using DotsKit.Generation;

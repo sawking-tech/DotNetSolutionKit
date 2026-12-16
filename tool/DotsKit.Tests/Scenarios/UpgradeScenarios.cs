@@ -30,14 +30,14 @@ internal sealed class UpgradeScenarios
         var hive = Io.Folders.NewTemp("hive-" + version);
         (await solution.DotnetAsync("new", "install", $"SawKing.DotNetSolutionKit::{version}", "--debug:custom-hive", hive)).Code.ShouldBe(0);
         // Since 2.8 the template adds a service to All.sln by a post-action, which runs only when allowed to.
-        var scripts = Generation.TemplateVersions.AddsServiceToSolution(version) ? new[] { "--allow-scripts", "yes" } : [];
+        var scripts = DotsKit.Generation.TemplateVersions.AddsServiceToSolution(version) ? new[] { "--allow-scripts", "yes" } : [];
         foreach (var args in new[] { new[] { "-S", "Orders", "-M", "false", "--Storage", "true" }, ["-S", "Billing", "--Storage", "true", "--Messaging", "outbox"] })
         {
             var made = await solution.DotnetAsync(["new", "DotNetSolutionKit", "-N", "ST", "-P", "Demo", .. args, .. scripts, "--debug:custom-hive", hive]);
             made.Code.ShouldBe(0, made.Output + made.Error);
         }
         // Before 2.8 a service stayed out of All.sln until manual-add-projects.sh, which adds it as this does.
-        await new Solutions.SolutionProjects(new Io.ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
+        await new DotsKit.Solutions.SolutionProjects(new Io.ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
         await solution.CommitAsync($"made by the template {version}");
         // A solution says its version since 2.7.0; before, the command names it.
         var init = await solution.DotskitAsync("init", "--template-version", version, "--yes");

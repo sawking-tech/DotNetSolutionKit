@@ -78,7 +78,7 @@ internal sealed class Sandbox
 
     /// <summary>The projects of All.sln, relative to it, with forward slashes.</summary>
     public async Task<HashSet<string>> ProjectsAsync() =>
-        await new Solutions.SolutionProjects(Runner).ListAsync(SolutionFile, CancellationToken.None);
+        await new DotsKit.Solutions.SolutionProjects(Runner).ListAsync(SolutionFile, CancellationToken.None);
 
     /// <summary>The solution folders of All.sln by name.</summary>
     public IReadOnlyList<string> SolutionFolders() =>

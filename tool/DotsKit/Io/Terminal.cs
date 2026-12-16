@@ -1,3 +1,4 @@
+using DotsKit.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace DotsKit.Io;

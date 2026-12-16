@@ -56,7 +56,7 @@ internal sealed class ChainScenarios
             await solution.DotnetAsync(["new", "DotNetSolutionKit", "-N", "ST", "-P", "Demo", .. args, "--debug:custom-hive", hive]);
         }
 
-        await new Solutions.SolutionProjects(new ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
+        await new DotsKit.Solutions.SolutionProjects(new ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
         // The team's code lives in the application project and uses the kernel's context: a project references
         // only what it lists, so the team adds the reference to Common.
         var added = await solution.DotnetAsync("add", ApplicationProject, "reference", CommonProject);

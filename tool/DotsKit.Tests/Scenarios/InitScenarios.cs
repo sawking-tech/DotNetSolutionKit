@@ -94,7 +94,7 @@ internal sealed class InitScenarios
             made.Code.ShouldBe(0, made.Output + made.Error);
         }
         // 2.7 left a service out of All.sln until manual-add-projects.sh, which adds it as this does.
-        await new Solutions.SolutionProjects(new Io.ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
+        await new DotsKit.Solutions.SolutionProjects(new Io.ProcessRunner()).AddMissingAsync(solution.Root, CancellationToken.None);
         await solution.CommitAsync("made by the template 2.7.0");
 
         var init = await solution.DotskitAsync("init", "--yes");

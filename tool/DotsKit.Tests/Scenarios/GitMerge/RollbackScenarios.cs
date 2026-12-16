@@ -136,7 +136,7 @@ internal sealed class RollbackScenarios
         public Task AbortAsync(string root, CancellationToken ct) => git.AbortAsync(root, ct);
     }
 
-    private sealed class NoBuild : Solutions.IBuilder
+    private sealed class NoBuild : DotsKit.Solutions.IBuilder
     {
         public Task<ProcessResult> BuildAsync(string root, CancellationToken ct) => Task.FromResult(new ProcessResult(0, "", ""));
     }
@@ -151,10 +151,10 @@ internal sealed class RollbackScenarios
         await Git(root, "commit", "-q", "-m", "described by dotskit init");
         var head = await HeadAsync(root);
         var manifest = new Manifest { Template = "2.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
-        var plan = new DotsKit.Planning.Plan(root, manifest, [], Solutions.MembershipChange.None,
+        var plan = new DotsKit.Core.Planning.Plan(root, manifest, [], DotsKit.Solutions.MembershipChange.None,
             ByGit: (new TemplateCommit(Base(), "1.0.0"), new TemplateCommit(Tree((ProgramFile, NextProgram)), "2.0.0")));
-        var writer = new DotsKit.Planning.PlanWriter(new Solutions.SolutionProjects(Runner), new FailingAfterStage(new GitTemplateMerge(Runner, Sandbox.Self)),
-            new Solutions.ReferenceRepair(new Solutions.RepairWriter(), new NoBuild(), new Solutions.SolutionTypesOnDisk()));
+        var writer = new DotsKit.Core.Planning.PlanWriter(new DotsKit.Solutions.SolutionProjects(Runner), new FailingAfterStage(new GitTemplateMerge(Runner, Sandbox.Self)),
+            new DotsKit.Solutions.ReferenceRepair(new DotsKit.Solutions.RepairWriter(), new NoBuild(), new DotsKit.Solutions.SolutionTypesOnDisk()));
 
         await Should.ThrowAsync<IOException>(() => writer.WriteAsync(plan, mergeStands: false, CancellationToken.None));
 

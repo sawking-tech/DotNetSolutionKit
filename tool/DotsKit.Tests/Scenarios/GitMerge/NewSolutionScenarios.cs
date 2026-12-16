@@ -2,7 +2,7 @@ using DotsKit.Generation;
 using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Merging;
-using DotsKit.Planning;
+using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 
 namespace DotsKit.Tests.Scenarios.GitMerge;

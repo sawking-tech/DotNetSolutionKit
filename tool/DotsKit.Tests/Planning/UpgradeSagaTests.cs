@@ -1,4 +1,4 @@
-using DotsKit.Planning;
+using DotsKit.Core.Planning;
 using DotsKit.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
