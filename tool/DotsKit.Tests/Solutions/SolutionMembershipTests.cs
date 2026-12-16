@@ -95,4 +95,33 @@ internal sealed class SolutionMembershipTests
         files.Solutions.Select(s => s.SolutionFile).ShouldBe([all, Solution]);
         files.Solutions.All(s => s.Change.IsEmpty).ShouldBeTrue("the three trees are the same one");
     }
+
+    [Test]
+    public void MainAllSln_ReadsGeneratedTreeProjectsDirectlyFromSrc_WithoutDotnetSlnAdd()
+    {
+        const string all = "src/services/ST.Demo.All.sln";
+        var root = Folders.NewTemp("mem-root");
+        var @base = Folders.NewTemp("mem-base");
+        var next = Folders.NewTemp("mem-next");
+
+        foreach (var dir in new[] { root, @base, next })
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "src/services"));
+            File.WriteAllText(Path.Combine(dir, all), SolutionText("ST.Demo.Orders/ST.Demo.Orders.API"));
+        }
+
+        // Base has only Orders on disk; next has Orders + newly added Billing on disk (even though next's All.sln wasn't updated by dotnet sln add).
+        Directory.CreateDirectory(Path.Combine(@base, "src/services/ST.Demo.Orders/ST.Demo.Orders.API"));
+        File.WriteAllText(Path.Combine(@base, "src/services/ST.Demo.Orders/ST.Demo.Orders.API/ST.Demo.Orders.API.csproj"), "<Project />");
+
+        Directory.CreateDirectory(Path.Combine(next, "src/services/ST.Demo.Orders/ST.Demo.Orders.API"));
+        File.WriteAllText(Path.Combine(next, "src/services/ST.Demo.Orders/ST.Demo.Orders.API/ST.Demo.Orders.API.csproj"), "<Project />");
+        Directory.CreateDirectory(Path.Combine(next, "src/services/ST.Demo.Billing/ST.Demo.Billing.API"));
+        File.WriteAllText(Path.Combine(next, "src/services/ST.Demo.Billing/ST.Demo.Billing.API/ST.Demo.Billing.API.csproj"), "<Project />");
+
+        var change = SolutionProjects.MembershipOf(root, @base, next, [all]).Solutions.Single().Change;
+
+        change.Add.ShouldBe(["ST.Demo.Billing/ST.Demo.Billing.API/ST.Demo.Billing.API.csproj"]);
+        change.Remove.ShouldBeEmpty();
+    }
 }

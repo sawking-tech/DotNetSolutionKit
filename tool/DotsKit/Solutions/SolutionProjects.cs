@@ -240,8 +240,27 @@ internal sealed partial class SolutionProjects(IProcessRunner runner) : ISolutio
         new([.. solutionFiles.Select(file => new SolutionMembership(file,
             ProjectChange.Of(
                 Listed(root, file),
-                Listed(baseDir, file),
-                Listed(nextDir, file))))]);
+                ListedGenerated(baseDir, file),
+                ListedGenerated(nextDir, file))))]);
+
+    /// <summary>
+    /// For a generated template tree's main <c>All.sln</c>, reads project paths directly from <c>src/</c> via
+    /// <see cref="InTree"/> when projects exist on disk, avoiding redundant <c>dotnet sln add</c> calls during staging.
+    /// Falls back to <see cref="Listed"/> when a synthetic test supplies <c>All.sln</c> text without <c>.csproj</c> files.
+    /// </summary>
+    private static HashSet<string> ListedGenerated(string tree, string solutionFile)
+    {
+        if (Layout.IsMainSolutionFile(solutionFile))
+        {
+            var inTree = InTree(tree);
+            if (inTree.Count > 0)
+            {
+                return inTree;
+            }
+        }
+
+        return Listed(tree, solutionFile);
+    }
 
     /// <summary>The projects a solution file of the tree lists; a file a tree does not have lists nothing.</summary>
     private static HashSet<string> Listed(string tree, string solutionFile)

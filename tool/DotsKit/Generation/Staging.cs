@@ -59,9 +59,12 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
                 Folders.Copy(folder, root);
             }
 
-            // Services are generated in isolated folders without All.sln and copied into root, so All.sln must
-            // always have every service's projects added (both for new solutions and for upgrade MembershipOf diffs).
-            await projects.AddMissingAsync(root, ct);
+            // All.sln only needs dotnet sln add when the caller asked for a complete solution file (dotskit new);
+            // upgrade MembershipOf reads generated All.sln membership directly from src/ via SolutionProjects.InTree.
+            if (withSolutionFile)
+            {
+                await projects.AddMissingAsync(root, ct);
+            }
         }
         finally
         {
