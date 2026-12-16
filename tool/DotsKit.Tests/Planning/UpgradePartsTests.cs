@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DotsKit.Commands;
+using DotsKit.Core.Planning;
 using DotsKit.Generation;
 using DotsKit.Io;
 using DotsKit.Merging;
@@ -481,5 +482,27 @@ internal sealed class UpgradePartsTests
     {
         TemplateVersions.PackageIdOf(version).ShouldBe(expectedId);
         TemplateVersions.BridgeIdOf(version).ShouldBe(expectedLegacy);
+    }
+
+    [Test]
+    public void In_WithTargetTreePartMap_PlacesLegacyCapabilitiesReadmeWithoutThrowing()
+    {
+        string[] currentFiles =
+        [
+            "Directory.Build.props",
+            "src/capabilities/README.md",
+            "src/services/ST.Demo.Orders/ST.Demo.Orders/ST.Demo.Orders.csproj",
+        ];
+        string[] targetFiles =
+        [
+            .. currentFiles,
+            "src/capabilities/ST.Demo.Capabilities.Persistence/ST.Demo.Capabilities.Persistence.Postgres/ST.Demo.Capabilities.Persistence.Postgres.csproj",
+        ];
+        var unionMap = PartMap.Of(currentFiles.Concat(targetFiles));
+
+        var parts = UpgradeParts.In(currentFiles, knownWide: p => p == "Directory.Build.props", map: unionMap);
+
+        parts.ShouldContain("capabilities");
+        parts.ShouldContain(UpgradeParts.Shared);
     }
 }

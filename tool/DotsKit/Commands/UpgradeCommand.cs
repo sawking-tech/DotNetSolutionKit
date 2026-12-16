@@ -293,20 +293,23 @@ internal sealed class UpgradeCommand
         // Ignore git-ignored folders such as TestResults when deriving parts.
         var leftAlone = await ignored.InAsync(root, ct);
         var files = Folders.RelativeFiles(root).Where(f => !leftAlone.Contains(f)).ToList();
-        var knownWide = await KnownWideAsync(root, current, upgrade.To, files, ct);
-        return UpgradeParts.In(files, knownWide, PartReferences.Read(root, files));
+        var (knownWide, map) = await KnownWideAsync(root, current, upgrade.To, files, ct);
+        return UpgradeParts.In(files, knownWide, PartReferences.Read(root, files), map);
     }
 
     /// <summary>
-    /// Matches solution files against the target template's protected-files registry and the team's local overrides (ADR-010).
+    /// Matches solution files against the target template's protected-files registry and the team's local overrides (ADR-010),
+    /// and returns a <see cref="PartMap"/> built from the union of current and target trees (matching <see cref="PlanBuilder.Split"/>).
     /// </summary>
-    private async Task<Func<string, bool>> KnownWideAsync(string root, Manifest current, string targetVersion, IReadOnlyList<string> files, CancellationToken ct)
+    private async Task<(Func<string, bool> KnownWide, PartMap Map)> KnownWideAsync(string root, Manifest current, string targetVersion, IReadOnlyList<string> files, CancellationToken ct)
     {
         var target = (current.InWordsOf(targetVersion).WithTemplate(targetVersion).Widened()) with { Upgrade = null };
         var nextDir = await staging.BuildAsync(target, withSolutionFile: false, ct);
         var registry = registryLoader.Load(root, nextDir);
         var named = await registry.MatchAsync(root, patterns, files, ct);
-        return registry.Files.Count == 0 ? _ => true : named.ContainsKey;
+        Func<string, bool> knownWide = registry.Files.Count == 0 ? _ => true : named.ContainsKey;
+        var map = PartMap.Of(files.Concat(Folders.RelativeFiles(nextDir)));
+        return (knownWide, map);
     }
 
     /// <summary>

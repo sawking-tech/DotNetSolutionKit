@@ -132,8 +132,8 @@ internal static class UpgradeParts
 
     /// <summary>The parts of a tree in the order they go: the names of <see cref="Nodes"/>.</summary>
     public static IReadOnlyList<string> In(IEnumerable<string> paths, Func<string, bool>? knownWide = null,
-        IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null) =>
-        [.. Nodes(paths, knownWide, references).Select(n => n.Name)];
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? references = null, PartMap? map = null) =>
+        [.. Nodes(paths, knownWide, references, map: map).Select(n => n.Name)];
 
     /// <summary>
     /// The node of a part: its paths, and each project of the part as a child - a service's projects, the
