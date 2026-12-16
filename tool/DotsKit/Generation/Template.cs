@@ -86,12 +86,18 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
 
     private Task InstallOnceAsync(CancellationToken ct)
     {
+        Task install;
         lock (_installing)
         {
-            _install ??= InstallAsync();
+            if (_install is null || _install.IsFaulted || _install.IsCanceled)
+            {
+                _install = InstallAsync();
+            }
+
+            install = _install;
         }
 
-        return _install.WaitAsync(ct);
+        return install.WaitAsync(ct);
     }
 
     private async Task InstallAsync()

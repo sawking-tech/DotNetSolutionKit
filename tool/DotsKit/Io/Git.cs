@@ -138,9 +138,9 @@ internal sealed class Git(IProcessRunner runner) : IGit
         }
 
         var previous = (await runner.RunCheckedAsync("git", ["rev-parse", "HEAD"], root, ct)).Trim();
-        // The solution's own index: what it holds becomes the commit's tree, so after update-ref the tree is clean
-        // and a merge can run on it. What git ignores is not added, as in every other step.
-        await runner.RunCheckedAsync("git", ["add", "-A", "--", "."], root, ct);
+        // Stage across the whole repository (matching IsCleanAsync's repo-wide git status --porcelain) so
+        // --allow-dirty works even when invoked from a subdirectory with changes outside root.
+        await runner.RunCheckedAsync("git", ["add", "-A"], root, ct);
         var tree = (await runner.RunCheckedAsync("git", ["write-tree"], root, ct)).Trim();
         var identity = await IdentityArgsAsync(runner, root, ct);
         var commit = (await runner.RunCheckedAsync("git", [.. identity, "commit-tree", tree, "-p", previous, "-m", message], root, ct)).Trim();

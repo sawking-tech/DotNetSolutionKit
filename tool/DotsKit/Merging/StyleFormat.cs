@@ -42,6 +42,7 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
 
     public async Task<string> LaidOutAsync(string root, string tree, IReadOnlyCollection<string> paths, CancellationToken ct)
     {
+        Formatted = 0;
         var team = Path.Combine(root, TeamFile);
         if (paths.Count == 0 || !File.Exists(team))
         {
@@ -79,14 +80,11 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
         }
 
         // Two passes, and both are needed: whitespace applies the indent and the brace and leaves the usings, the
-        // namespace and the blank lines; style applies those and not the indent. No --severity: the union raised every
-        // rule the layout needs to warning, the threshold the formatter applies by default, and the flags below it
-        // make it throw on a change instead of writing one.
-        var format = await runner.RunAsync("dotnet",
-            ["format", solution, Layout, "--include", .. include, "--verbosity", "quiet"], styled, ct);
+        // namespace and the blank lines; style applies those and not the indent. Batched via CommandLine.Batches so
+        // large solutions stay under Windows's 32,767-char command-line limit.
+        var format = await RunBatchedAsync(solution, Layout, include, styled, ct);
         format = format.Code == 0
-            ? await runner.RunAsync("dotnet",
-                ["format", solution, Style, "--include", .. include, "--verbosity", "quiet"], styled, ct)
+            ? await RunBatchedAsync(solution, Style, include, styled, ct)
             : format;
         await PutBackAsync(formatterFile, own);
         if (wroteSolution)
@@ -96,6 +94,23 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
         // A formatter that cannot run leaves the side by its bytes; the build after the merge is the real check.
         Formatted = format.Code == 0 ? Count(include, tree, styled) : 0;
         return format.Code == 0 ? styled : tree;
+    }
+
+    private async Task<ProcessResult> RunBatchedAsync(string solution, string subcommand, IReadOnlyList<string> include, string styled, CancellationToken ct)
+    {
+        string[] prefix = ["format", solution, subcommand, "--include"];
+        string[] suffix = ["--verbosity", "quiet"];
+        var last = new ProcessResult(0, "", "");
+        foreach (var batch in CommandLine.Batches(include, [.. prefix, .. suffix]))
+        {
+            last = await runner.RunAsync("dotnet", [.. prefix, .. batch, .. suffix], styled, ct);
+            if (last.Code != 0)
+            {
+                return last;
+            }
+        }
+
+        return last;
     }
 
     /// <summary>The copy's own .editorconfig put back after the formatter read the union; removed when the tree had none.</summary>
@@ -126,7 +141,13 @@ internal sealed class DotnetFormat(IProcessRunner runner, Func<string> style) : 
         HashSet<string> files = new(include, StringComparer.Ordinal);
         var projects = Folders.RelativeFiles(tree)
             .Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
-            .Where(p => files.Any(f => f.StartsWith(Path.GetDirectoryName(p)!.Replace('\\', '/') + "/", StringComparison.Ordinal)))
+            .Where(p =>
+            {
+                var dir = Path.GetDirectoryName(p)?.Replace('\\', '/');
+                return string.IsNullOrEmpty(dir)
+                    ? files.Count > 0
+                    : files.Any(f => f.StartsWith(dir + "/", StringComparison.Ordinal));
+            })
             .Order(StringComparer.Ordinal)
             .ToList();
         if (projects.Count == 0)

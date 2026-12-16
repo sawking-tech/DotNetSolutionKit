@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using DotsKit.Io;
 
 namespace DotsKit.Solutions;
@@ -17,8 +19,12 @@ internal interface ISolutionProjects
     Task RemoveAsync(string solutionFile, IReadOnlyCollection<string> listedProjects, CancellationToken ct);
 }
 
-internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProjects
+internal sealed partial class SolutionProjects(IProcessRunner runner) : ISolutionProjects
 {
+    /// <summary>Matches a classic .sln project declaration while allowing commas inside the quoted display name.</summary>
+    [GeneratedRegex("""^Project\("[^"]*"\)\s*=\s*"[^"]*"\s*,\s*"(?<path>[^"]+)"\s*,""")]
+    private static partial Regex ClassicProjectLine();
+
     /// <summary>A service's projects sit one level down in its folder: src/services/&lt;service&gt;/&lt;project&gt;/*.csproj.</summary>
     private const int ProjectDepth = 1;
 
@@ -251,25 +257,40 @@ internal sealed class SolutionProjects(IProcessRunner runner) : ISolutionProject
     /// forward slashes. The three-way merge reads three texts, so no <c>dotnet sln</c> process runs for an output the
     /// tool only reads - the same solution file in a template output lists its projects the same way.
     /// </summary>
-    private static HashSet<string> ReadListed(string text)
+    internal static HashSet<string> ReadListed(string text)
     {
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var trimmedStart = text.TrimStart();
+        if (trimmedStart.StartsWith('<'))
+        {
+            try
+            {
+                var doc = XDocument.Parse(text);
+                foreach (var project in doc.Descendants("Project"))
+                {
+                    if (project.Attribute("Path")?.Value.Replace('\\', '/') is { } path
+                        && path.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        listed.Add(path);
+                    }
+                }
+            }
+            catch (System.Xml.XmlException)
+            {
+            }
+
+            return listed;
+        }
+
         foreach (var raw in text.Split('\n'))
         {
-            var trimmed = raw.TrimEnd('\r').Trim();
-            if (!trimmed.StartsWith("Project(", StringComparison.Ordinal))
+            var match = ClassicProjectLine().Match(raw.TrimEnd('\r').Trim());
+            if (!match.Success)
             {
                 continue;
             }
 
-            // Project("{TypeGuid}") = "Name", "path\to\project.csproj", "{ProjectGuid}"
-            var parts = trimmed.Split(',');
-            if (parts.Length < 2)
-            {
-                continue;
-            }
-
-            var path = parts[1].Trim().Trim('"').Replace('\\', '/');
+            var path = match.Groups["path"].Value.Trim().Replace('\\', '/');
             if (path.EndsWith(Layout.ProjectExtension, StringComparison.OrdinalIgnoreCase))
             {
                 listed.Add(path);

@@ -87,4 +87,22 @@ internal sealed class StyleUnionTests
     [Test]
     public void Should_GiveTheTemplateAlone_When_TheTeamFileIsBlank() =>
         StyleUnion.Of(Template, "  \n\n").ShouldBe(Template.Replace("\r", ""));
+
+    [TestCase("ROOT = true\n[*.cs]\nindent_size = 2\n", false)]
+    [TestCase("root_namespace = Demo\n[*.cs]\nindent_size = 2\n", true)]
+    public void Should_DropOnlyTheRootDirective_CaseInsensitively_AndKeepKeysStartingWithRoot(string team, bool shouldContainRootNamespace)
+    {
+        var union = StyleUnion.Of(Template, team);
+
+        union.ShouldNotContain("ROOT = true", Case.Sensitive);
+        if (shouldContainRootNamespace)
+        {
+            union.ShouldContain("root_namespace = Demo");
+        }
+    }
+
+    [TestCase("dotnet_diagnostic.IDE0011.severity = Suggestion", "dotnet_diagnostic.IDE0011.severity = warning")]
+    [TestCase("dotnet_diagnostic.IDE0005.severity = none", "dotnet_diagnostic.IDE0005.severity = warning")]
+    public void Should_RaiseLayoutRuleSeverity_CaseInsensitively_OnlyOnTheValueSide(string teamRule, string expected) =>
+        StyleUnion.Of("root = true\n", $"[*.cs]\n{teamRule}\n").ShouldContain(expected);
 }

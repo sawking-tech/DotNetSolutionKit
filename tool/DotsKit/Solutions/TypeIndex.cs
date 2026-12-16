@@ -53,7 +53,7 @@ internal sealed partial class TypeIndex
     }
 
     /// <summary>An extension method reads as a name the repair can follow the way it follows a type: <c>public static X Name(this ...)</c>.</summary>
-    [GeneratedRegex(@"^\s*public\s+static\s+(?!class\s|partial\s+class\s)[\w.<>,\[\]?]+\s+(?<name>\w+)\s*\(\s*this\s+", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*public\s+static\s+(?:async\s+)?(?!class\s|partial\s+class\s)[\w.<>,\[\]?\s]+?\s+(?<name>\w+)(?:<[^>()]+>)?\s*\(\s*this\s+", RegexOptions.Multiline)]
     private static partial Regex ExtensionMethod();
 
     /// <summary>The index of sources given as the project each belongs to and its text.</summary>
@@ -67,7 +67,9 @@ internal sealed partial class TypeIndex
     /// see is answered by the project that declares it, the same way a type not found is (ADR-010, the inferred
     /// compensation). None when no source of the solution declares it - a namespace of a package.</summary>
     public IReadOnlyList<TypeHome> Namespace(string name) =>
-        byNamespace.TryGetValue(name, out var homes) ? homes : [];
+        byNamespace.TryGetValue(name, out var homes)
+            ? [.. homes.DistinctBy(h => h.Project, StringComparer.OrdinalIgnoreCase)]
+            : [];
 
     public IEnumerable<TypeHome> All => byName.Values.SelectMany(h => h);
 

@@ -18,16 +18,16 @@ internal sealed record FileText(string Text, bool Bom, byte[]? Raw = null)
         }
 
         var full = Path.Combine(root, relativePath);
+        // A committed symbolic link (including a dangling one on Linux/macOS) is carried by its raw link target,
+        // never resolved to an absolute temp-tree path and never followed outside the solution.
+        if (new FileInfo(full).LinkTarget is { } linkTarget)
+        {
+            return new(string.Empty, false, Encoding.UTF8.GetBytes(linkTarget));
+        }
+
         if (!File.Exists(full))
         {
             return null;
-        }
-
-        // A committed symbolic link is carried as a link, never read: reading would put what it points at - a file
-        // outside the solution - into a merged file, and a repair would write over the target.
-        if (new FileInfo(full).ResolveLinkTarget(returnFinalTarget: false) is { } link)
-        {
-            return new(string.Empty, false, Encoding.UTF8.GetBytes(link.FullName));
         }
 
         var bytes = File.ReadAllBytes(full);

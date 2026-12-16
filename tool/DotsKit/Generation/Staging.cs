@@ -57,9 +57,9 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
                 Folders.Copy(folder, root);
             }
 
-            // All.sln must list every service's projects: the membership of an existing solution is read from it,
-            // and a new solution takes it as it is. Before 2.8 the template left this to manual-add-projects.sh.
-            if (!TemplateVersions.AddsServiceToSolution(manifest.Template) || !withSolutionFile)
+            // Services are generated in isolated folders without All.sln and copied into root, so All.sln needs
+            // their projects added whenever the caller requested a complete solution file.
+            if (withSolutionFile)
             {
                 await projects.AddMissingAsync(root, ct);
             }

@@ -62,20 +62,28 @@ internal sealed class GitRenames(IProcessRunner runner) : IRenames
 
     private static string NameOf(string serviceFolder) => serviceFolder[(serviceFolder.LastIndexOf('/') + 1)..];
 
-    /// <summary>The renames of git's -z output: a status, then two paths for a rename, one for anything else.</summary>
+    private const char CopyStatus = 'C';
+
+    /// <summary>The renames of git's -z output: a status, then two paths for a rename/copy, one for anything else.</summary>
     public static IReadOnlyDictionary<string, string> Parse(string output, string baseDir, string newDir)
     {
         var fields = output.Split(Separator, StringSplitOptions.RemoveEmptyEntries);
         var renames = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < fields.Length; i++)
         {
-            if (fields[i][0] != RenameStatus)
+            var status = fields[i][0];
+            if (status is RenameStatus or CopyStatus)
             {
-                i++;
+                if (i + 2 < fields.Length && status == RenameStatus)
+                {
+                    renames[Relative(fields[i + 2], newDir)] = Relative(fields[i + 1], baseDir);
+                }
+
+                i += 2;
                 continue;
             }
-            renames[Relative(fields[i + 2], newDir)] = Relative(fields[i + 1], baseDir);
-            i += 2;
+
+            i++;
         }
         return renames;
     }

@@ -103,4 +103,33 @@ internal sealed class StyleFormatTests
 
         File.ReadAllText(Path.Combine(root, ".editorconfig")).ShouldBe(before);
     }
+
+    [Test]
+    public async Task EarlyReturn_ResetsFormattedCountToZero()
+    {
+        var (root, tree) = Solution();
+        var runner = new MutatingRunner();
+        var format = new DotnetFormat(runner, () => Template);
+
+        await format.LaidOutAsync(root, tree, ["src/App/Thing.cs"], CancellationToken.None);
+        format.Formatted.ShouldBe(1);
+
+        await format.LaidOutAsync(root, tree, [], CancellationToken.None);
+        format.Formatted.ShouldBe(0);
+    }
+
+    private sealed class MutatingRunner : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(string program, IReadOnlyList<string> args, string workingDirectory, CancellationToken ct,
+            IReadOnlyDictionary<string, string>? environment = null, string? input = null)
+        {
+            var file = Path.Combine(workingDirectory, "src", "App", "Thing.cs");
+            if (File.Exists(file))
+            {
+                File.WriteAllText(file, "namespace App;\npublic class Thing { }\n// formatted\n");
+            }
+
+            return Task.FromResult(new ProcessResult(0, "", ""));
+        }
+    }
 }

@@ -62,4 +62,16 @@ internal sealed class TemplateVersionsTests
     [TestCase("source", "outbox", "rabbitmq:outbox")]
     public void TransportValueFor_SpeaksTheWordsOfTheVersion(string version, string value, string expected) =>
         TemplateVersions.TransportValueFor(version, value).ShouldBe(expected);
+
+    [TestCase("3.0.0", "3.0.0-rc.1", true)]
+    [TestCase("4.0.0-rc.2", "4.0.0-rc.1", true)]
+    [TestCase("4.0.0-rc.10", "4.0.0-rc.2", true)]
+    [TestCase("4.0.0-rc.1", "4.0.0", false)]
+    [TestCase("4.0.0", "4.0.0", false)]
+    public void IsNewer_RespectsSemVerPreReleaseOrdering(string candidate, string current, bool expected) =>
+        TemplateVersions.IsNewer(candidate, current).ShouldBe(expected);
+
+    [Test]
+    public void WhyNotTarget_AllowsUpgradingFromRcToFinalRelease() =>
+        TemplateVersions.WhyNotTarget("4.0.0-rc.1", "4.0.0", "4.0.0", onSources: false).ShouldBeNull();
 }

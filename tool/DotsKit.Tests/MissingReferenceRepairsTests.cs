@@ -204,4 +204,38 @@ internal sealed class MissingReferenceRepairsTests
         advice[0].ShouldContain("move them beside the solution's own domain code");
         advice[0].ShouldContain("keep the namespace declared");
     }
+
+    [Test]
+    public void ANamespaceWithMultiplePublicTypesInOneProject_StillRepairsCs0234()
+    {
+        var multiTypeIndex = TypeIndex.Of([
+            (ContractsProject, "namespace ST.Demo.Common.Contracts;\n\npublic sealed record OrderCreated;\npublic sealed record OrderCancelled;\n"),
+        ]);
+        List<BuildError> errors = [Error("CS0234", MissingNamespaceInEnglish("Contracts", "ST.Demo.Common"))];
+
+        var repairs = MissingReferenceRepairs.Of(errors, EmptyMap(), multiTypeIndex, Graph(), Root);
+
+        repairs.ShouldBe([new AddReference(OrdersProject, ContractsProject), new AddUsing(OrderFile, "ST.Demo.Common.Contracts")]);
+    }
+
+    [TestCase("public static T AddFeature<T>(this IServiceCollection services) => default!;", "AddFeature")]
+    [TestCase("public static async Task FlushAsync(this IUnitOfWork uow) => await Task.CompletedTask;", "FlushAsync")]
+    [TestCase("public static Dictionary<string, int> ParseMap(this string text) => new();", "ParseMap")]
+    public void TypeIndex_IndexesGenericAsyncAndSpacedReturnExtensionMethods(string declaration, string expectedName)
+    {
+        var index = TypeIndex.Of([(CommonProject, $"namespace ST.Demo.Common;\npublic static class Ext {{\n    {declaration}\n}}\n")]);
+
+        index.Find(expectedName).ShouldHaveSingleItem();
+    }
+
+    [TestCase("C:\\repo\\Order.cs(12,5): error CS0246: The type 'Foo' could not be found [C:\\repo\\Orders.csproj]", "C:\\repo\\Order.cs")]
+    [TestCase("C:\\repo\\Order.cs(12,5,12,20): error CS0246: The type 'Foo' could not be found [C:\\repo\\Orders.csproj]", "C:\\repo\\Order.cs")]
+    public void BuildErrors_Parse_StripsTwoAndFourNumberSpansFromFilePath(string line, string expectedFile)
+    {
+        var parsed = BuildErrors.Parse(line);
+
+        parsed.ShouldHaveSingleItem();
+        parsed[0].File.ShouldBe(expectedFile);
+        parsed[0].Code.ShouldBe("CS0246");
+    }
 }

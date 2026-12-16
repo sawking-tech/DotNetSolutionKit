@@ -14,7 +14,7 @@ internal static partial class BuildErrors
     /// MSBuild's line: <c>file(line,col): error CODE: message [project]</c>. NuGet's names the project itself as
     /// the file, and the solution in the brackets.
     /// </summary>
-    [GeneratedRegex(@"^\s*(?<file>.+?)(\(\d+,\d+\))?\s*: error (?<code>[A-Z]+\d+): (?<message>.*?)(\s+\[(?<project>[^\]]+)\])?\s*$")]
+    [GeneratedRegex(@"^\s*(?<file>.+?)(\(\d+(?:,\d+){1,3}\))?\s*: error (?<code>[A-Z]+\d+): (?<message>.*?)(\s+\[(?<project>[^\]]+)\])?\s*$")]
     private static partial Regex Error();
 
     /// <summary>The output as it is when it has no error line MSBuild writes - a restore or a tool that failed otherwise.</summary>

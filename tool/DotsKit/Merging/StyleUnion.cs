@@ -41,7 +41,7 @@ internal static class StyleUnion
         }
 
         // One tree has one root, and the template's line states it.
-        var theirs = Lines(LineEndings.ToLf(team)).Where(line => !line.TrimStart().StartsWith("root", StringComparison.Ordinal));
+        var theirs = Lines(LineEndings.ToLf(team)).Where(line => !IsRootDirective(line));
         var theirsText = string.Join('\n', Raised([.. theirs], fromTeam: true)).TrimStart('\n').TrimEnd('\n');
         return ours + "\n\n" + theirsText + "\n";
     }
@@ -63,13 +63,21 @@ internal static class StyleUnion
     private static string Raise(string line)
     {
         var (rule, severity) = SeverityOf(line);
-        if (severity is null)
+        if (severity is null || !LayoutRules.Contains(rule ?? ""))
         {
             return line;
         }
 
-        var raise = LayoutRules.Contains(rule ?? "");
-        return raise ? line.Replace(severity, Warning, StringComparison.Ordinal) : line;
+        // Replace only the severity value after '=' so words in comments or keys are untouched.
+        var eq = line.IndexOf('=');
+        return eq < 0 ? line : line[..(eq + 1)] + line[(eq + 1)..].Replace(severity, Warning, StringComparison.Ordinal);
+    }
+
+    private static bool IsRootDirective(string line)
+    {
+        var trimmed = line.Trim();
+        var eq = trimmed.IndexOf('=');
+        return eq > 0 && string.Equals(trimmed[..eq].Trim(), "root", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The rule an <c>.editorconfig</c> line states the severity of, and the severity; null when it states none.</summary>
@@ -100,7 +108,7 @@ internal static class StyleUnion
     }
 
     private static bool Known(string severity) =>
-        severity is "none" or "silent" or "suggestion" or "warning" or "error";
+        severity.ToLowerInvariant() is "none" or "silent" or "suggestion" or "warning" or "error";
 
     private static string[] Lines(string text) =>
         text.TrimEnd('\n').Split('\n');

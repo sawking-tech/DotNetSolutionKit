@@ -23,6 +23,16 @@ internal sealed class SolutionTextTests
         SolutionProjects.WhyMalformed($"{Declaration}\n").ShouldBe("is malformed: the Project of line 1 has no EndProject");
         SolutionProjects.WhyMalformed("header\nEndProject\n").ShouldBe("is malformed: the EndProject of line 2 closes no Project");
     }
+
+    [Test]
+    public void ReadListed_HandlesCommaInClassicProjectName_AndSlnxXml()
+    {
+        var classic = "Project(\"{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}\") = \"Orders, Billing\", \"Orders\\Orders.csproj\", \"{30C2C50E-CE11-4405-9593-189C878FD099}\"\nEndProject\n";
+        var slnx = "<Solution><Folder Name=\"/Orders/\"><Project Path=\"Orders\\Orders.csproj\" /></Folder></Solution>";
+
+        SolutionProjects.ReadListed(classic).ShouldBe(["Orders/Orders.csproj"]);
+        SolutionProjects.ReadListed(slnx).ShouldBe(["Orders/Orders.csproj"]);
+    }
 }
 
 /// <summary>How a solution made without dotskit is read into a manifest: files in memory, no template.</summary>

@@ -122,9 +122,7 @@ internal static partial class TemplateVersions
             return null;
         }
 
-        var solution = Version.Parse(from.Split('-')[0]);
-        var tool = Version.Parse(toolVersion.Split('-')[0]);
-        if (solution > tool)
+        if (CompareSemVer(from, toolVersion) > 0)
         {
             return $"The solution is of the template {from}, newer than dotskit {toolVersion}: update the tool, dotnet tool update -g SawKing.DotsKit.Tool.";
         }
@@ -151,8 +149,6 @@ internal static partial class TemplateVersions
             return $"--to {to} is not a release of the template: name one, --to 2.x.y.";
         }
 
-        var target = Version.Parse(to.Split('-')[0]);
-
         // An upgrade only goes forward: a solution is never taken back to an older release, whatever it was made from.
         if (from == TemplateSource.SourcesVersion)
         {
@@ -165,7 +161,7 @@ internal static partial class TemplateVersions
             return $"The solution is of the template {from} already, not older than {to}: name a newer version, or leave out --to.";
         }
 
-        if (!onSources && target > Version.Parse(toolVersion.Split('-')[0]))
+        if (!onSources && CompareSemVer(to, toolVersion) > 0)
         {
             return $"--to {to} is newer than dotskit {toolVersion}: update the tool, dotnet tool update -g SawKing.DotsKit.Tool.";
         }
@@ -277,9 +273,7 @@ internal static partial class TemplateVersions
             return null;
         }
 
-        var solution = Version.Parse(version.Split('-')[0]);
-        var tool = Version.Parse(toolVersion.Split('-')[0]);
-        if (solution > tool)
+        if (CompareSemVer(version, toolVersion) > 0)
         {
             return $"The solution was made by the template {version}, dotskit is {toolVersion}: update the tool, dotnet tool update -g SawKing.DotsKit.Tool.";
         }
@@ -290,7 +284,61 @@ internal static partial class TemplateVersions
     /// <summary>Whether <paramref name="version"/> is newer than <paramref name="than"/>; the template's sources are the newest.</summary>
     public static bool IsNewer(string version, string than) =>
         version != than && (version == TemplateSource.SourcesVersion
-            || (than != TemplateSource.SourcesVersion && Version.Parse(version.Split('-')[0]) > Version.Parse(than.Split('-')[0])));
+            || (than != TemplateSource.SourcesVersion && CompareSemVer(version, than) > 0));
+
+    /// <summary>SemVer 2.0 comparison: numeric core first, then pre-release (release > pre-release; numeric identifiers compared numerically).</summary>
+    internal static int CompareSemVer(string left, string right)
+    {
+        var (leftCore, leftPre) = SplitSemVer(left);
+        var (rightCore, rightPre) = SplitSemVer(right);
+        var core = leftCore.CompareTo(rightCore);
+        if (core != 0)
+        {
+            return core;
+        }
+
+        return (leftPre, rightPre) switch
+        {
+            (null, null) => 0,
+            (null, not null) => 1,
+            (not null, null) => -1,
+            (string a, string b) => ComparePreRelease(a, b),
+        };
+    }
+
+    private static (Version Core, string? PreRelease) SplitSemVer(string version)
+    {
+        var withoutMeta = version.Split('+', 2)[0];
+        var dash = withoutMeta.IndexOf('-');
+        return dash < 0
+            ? (Version.Parse(withoutMeta), null)
+            : (Version.Parse(withoutMeta[..dash]), withoutMeta[(dash + 1)..]);
+    }
+
+    private static int ComparePreRelease(string left, string right)
+    {
+        var a = left.Split('.');
+        var b = right.Split('.');
+        var len = Math.Min(a.Length, b.Length);
+        for (var i = 0; i < len; i++)
+        {
+            var aNum = int.TryParse(a[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ai);
+            var bNum = int.TryParse(b[i], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var bi);
+            var cmp = (aNum, bNum) switch
+            {
+                (true, true) => ai.CompareTo(bi),
+                (true, false) => -1,
+                (false, true) => 1,
+                (false, false) => StringComparer.Ordinal.Compare(a[i], b[i]),
+            };
+            if (cmp != 0)
+            {
+                return cmp;
+            }
+        }
+
+        return a.Length.CompareTo(b.Length);
+    }
 
     /// <summary>The template's sources are always the newest; a pre-release (2.8.0-rc) is its release.</summary>
     private static bool IsAtLeast(string version, Version since) =>
