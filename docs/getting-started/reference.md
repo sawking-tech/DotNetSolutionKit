@@ -32,9 +32,12 @@ asking.
 | `--all-at-once` | `upgrade`: every part in one merge, instead of the shared files first, then a service folder at a time |
 | `--continue` | `upgrade`: continue the upgrade stopped at its conflicts, as the manifest records it; refused when no upgrade is in progress |
 | `--part <part>` | `upgrade`: the one part this run takes, `shared`, `common/<project>`, `capabilities` or a service folder's last name; without it, the run takes every part, a conflict stopping it |
+| `--verbose` | writes debug-level structured logs (including `git` and `dotnet` timings) to `.dotskit/logs/` without printing debug noise to the console |
 
-`DOTSKIT_TRACE=1` prints every `dotnet` and `git` call of a command with its time to stderr: what a slow
-command spends its time on.
+Inside a solution, `dotskit` writes structured JSON Lines logs (`Information` and above, including all terminal
+output, phase boundaries, and exceptions) to `.dotskit/logs/dotskit-*.jsonl` (automatically excluded via
+`.git/info/exclude` and rotated to keep the last 20 runs). Set `DOTSKIT_LOG=trace|debug|info|warn|error|off`
+(or pass `--verbose` for `debug`) to adjust verbosity or disable file logging.
 
 `DOTSKIT_TEMPLATE_PACKAGES=<folder>` installs the template's package from a folder of nupkg files instead of
 nuget.org: for an offline machine or a build not published yet. The folder must hold

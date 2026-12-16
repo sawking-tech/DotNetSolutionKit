@@ -393,6 +393,21 @@ projects. The check installs the template of that version from nuget.org.
 The options of every command, the template's parameters, and the environment variables:
 [reference](reference.md#dotskit-options).
 
+## SDK check and diagnostic logs
+
+- **Preflight `.NET` SDK check.** Before confirming or writing files, `dotskit` runs `dotnet --list-sdks` and
+  checks whether an installed SDK satisfies the target `global.json` (honoring `rollForward`). If none
+  matches, the command stops before changing the tree and prints an OS-specific install command and
+  `https://dot.net/download`. `--no-build` skips this check.
+- **Structured JSONL logs.** Inside a solution, `dotskit` writes structured JSON Lines logs
+  (`Information` and above, mirroring all terminal output, phase timings, and exceptions) to
+  `.dotskit/logs/dotskit-*.jsonl`. The folder is excluded automatically via `.git/info/exclude` (never
+  dirtying `git status`), and only the latest 20 runs are kept. Diagnostic logs never write to stdout or
+  stderr. Pass `--verbose` (or set `DOTSKIT_LOG=debug|trace`) to include external `git`/`dotnet` calls for
+  bug reports, or `DOTSKIT_LOG=off` to disable file logging.
+- **HTTP retries.** Transient network errors (`HttpRequestException`, `408`, `429`, `5xx`) when fetching
+  template packages, GitHub release archives, or package metadata are retried automatically with backoff.
+
 ## Exit codes
 
 | Code | Meaning |

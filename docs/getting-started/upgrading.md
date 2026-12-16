@@ -114,7 +114,11 @@ fails:
 The report names, by project, the `using` lines and full names it changed and the references it added; `git diff` shows them. The repair runs after
 the merge is written. The one before the build is a step of the write: a failure or Ctrl+C
 there takes back the run. A write of the repair after a build that fails stops the repair, and the report says why. With `--no-build` there is
-no build and no repair.
+no build and no repair. Before confirming or writing files, `dotskit` also checks installed `.NET` SDKs against
+the target `global.json` (respecting `rollForward`) and stops with an OS-specific install command if the
+required SDK is missing (`--no-build` skips this preflight check). Every run inside a solution writes a
+structured JSONL log under `.dotskit/logs/` (git-excluded via `.git/info/exclude`); pass `--verbose` to include
+external command timings when filing a bug report.
 
 ### The versions an upgrade covers
 

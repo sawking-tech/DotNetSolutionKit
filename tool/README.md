@@ -54,6 +54,13 @@ dotskit upgrade --continue
 - **The team keeps the last word.** `.dotskit/manifest.json` records the solution's configuration (commit it
   with the code), and `.dotskitignore` names the files an upgrade leaves alone, with `@2.9`, `@2` or
   `@major` pins.
+- **SDK preflight and diagnostics.** Before writing, `dotskit` checks installed `.NET` SDKs against the
+  target `global.json` and stops with an OS-specific install command if the required SDK is missing
+  (`--no-build` skips the check). Inside a solution, structured JSONL logs are written to `.dotskit/logs/`
+  (auto-excluded in `.git/info/exclude`, rotated automatically) capturing terminal output, phase timings,
+  and exceptions without cluttering stdout/stderr; pass `--verbose` or `DOTSKIT_LOG=debug` to include
+  external `git`/`dotnet` calls for bug reports. Transient network errors when fetching template packages
+  or GitHub tags are retried automatically.
 
 Every git command the tool runs, and what each does to the repository:
 [tool.md, The git commands dotskit runs](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/tool.md#the-git-commands-dotskit-runs).
