@@ -252,3 +252,94 @@
 | путь не попал ни в один узел | путь, до первой записи | 1 |
 | `--force` на файле с `allowForce: false` | путь и его `rationale` среди конфликтов | 2 |
 | реестр не читается | файл и что с ним делать | 1 |
+
+## Компонентная архитектура и поток исполнения
+
+### Слои DI и структура модулей (`tool/DotsKit`)
+
+```mermaid
+flowchart TD
+    Program["Program (точка входа CLI)"] --> DI["DotsKitServiceCollectionExtensions (UpgradeServices)"]
+    DI --> Commands["Commands (New, Init, Upgrade, PlanExecution)"]
+
+    subgraph Core["Core / Planning"]
+        Planner["Planner"]
+        Factory["IPlanBuilderFactory -> PlanBuilder"]
+        Validator["PlanValidator + FileAtoms"]
+        Saga["UpgradeSaga"]
+    end
+
+    subgraph Generation["Generation"]
+        Cache["CachedStaging (outputs/)"]
+        Staging["Staging (клонирование hive + параллельные сервисы)"]
+        Template["DotnetNewTemplate + TemplateSource"]
+    end
+
+    subgraph Execution["Merging & Solutions"]
+        Merge["GitTemplateMerge + StyleMergeDriver"]
+        Solutions["SolutionProjects (InTree) + ReferenceRepair"]
+    end
+
+    subgraph Infra["Diagnostics & Io"]
+        Diag["JsonLinesFileLoggerProvider + LoggingTerminal"]
+        Io["ProcessRunner + ISdkChecker + IRunWorkspace"]
+        Http["IHttpClientFactory + TransientHttpRetryHandler"]
+    end
+
+    Commands --> Planner
+    Commands --> Saga
+    Planner --> Factory
+    Factory --> Cache
+    Factory --> Validator
+    Cache --> Staging
+    Staging --> Template
+    Commands --> Merge
+    Commands --> Solutions
+    Template --> Http
+    Template --> Io
+    Merge --> Io
+    Commands --> Diag
+```
+
+### Конечный автомат саги (`UpgradeSaga`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Merging
+    Merging --> Conflicted : git merge оставил конфликты
+    Merging --> Adapting : чистое слияние
+    Conflicted --> Adapting : --continue (конфликты сняты)
+    Adapting --> Checking : узел с гейтом
+    Adapting --> Committed : узел без гейта
+    Checking --> Committed : dotnet build зелёный
+    Checking --> Advising : dotnet build красный
+    Advising --> Checking : починка применена
+    Advising --> PausedOnGate : остались ошибки
+    PausedOnGate --> Committed : --continue (сборка зелёная)
+    Committed --> [*]
+```
+
+### Последовательность одного шага обновления
+
+```mermaid
+sequenceDiagram
+    participant CLI as UpgradeCommand
+    participant PB as PlanBuilder
+    participant CS as CachedStaging
+    participant PV as PlanValidator
+    participant EX as PlanExecution
+    participant RR as ReferenceRepair
+
+    CLI->>PB: From() + To()
+    par Параллельный стейджинг
+        PB->>CS: BuildAsync(базовый манифест)
+        PB->>CS: BuildAsync(целевой манифест)
+    end
+    PB->>PV: Validate(plan, registry)
+    PV-->>CLI: Plan (покрытие 1-к-1 проверено)
+    CLI->>EX: Выполнение узла (git 3-way merge + StyleMergeDriver)
+    EX->>RR: Адаптация ProjectReferences, using и All.sln
+    RR-->>CLI: Гейт сборки / коммит узла
+```
+
+См. [Замеры производительности движка обновления](benchmarks.ru.md) для сравнения версий и вклада модулей.

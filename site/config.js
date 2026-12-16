@@ -42,6 +42,7 @@ window.SITE = {
       ["domain-events", "docs/architecture/domain-events", ["Domain events", "Доменные события"], true],
       ["testing", "docs/architecture/testing", ["Testing", "Тестирование"], true],
       ["upgrade-engine", "docs/architecture/upgrade-engine", ["The upgrade engine", "Движок обновления"], true],
+      ["benchmarks", "docs/architecture/benchmarks", ["Upgrade engine benchmarks", "Замеры движка обновления"], true],
     ]},
     { group: ["Features", "Возможности"], docs: [
       ["code-style", "docs/features/code-style", ["Code style in a solution", "Стиль кода в решении"], true],

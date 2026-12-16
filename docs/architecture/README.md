@@ -12,6 +12,7 @@ Core architectural design, runtime pipelines, persistence, security, testing, an
 - [Settings](settings.md) — Layered precedence (`features.json` -> `appsettings*.json` -> env -> store), `AddReloadableOptions`/`IReloadable<T>` keeping the last valid snapshot on invalid reload vs fixed `AddValidatedOptions`, and `Secrets:ReloadError` tracking.
 - [Testing](testing.md) — Unified `--test-framework nunit|xunit` attributes (`TestFramework.cs`, `TestSkip.Handler`) with `Shouldly`, sociable `InMemoryTestExecutionContext` (isolated Guid DB and Arrange/Act/Assert scopes), and real-server `[Integration]` tests via `tests/servers/up.sh`.
 - [Upgrade engine](upgrade-engine.md) — `dotskit` internal architecture combining Strategy, Builder (`PlanBuilder`), Composite Graph, and Persistent Saga (`Merging` -> `Conflicted` -> `Adapting` -> `Checking` -> `Advising` -> `PausedOnGate` -> `Committed`) with `.dotskit/plans/` crash recovery.
+- [Upgrade engine benchmarks](benchmarks.md) — Release-over-release (`2.9.2` -> `3.0.0` -> `4.0.0-beta.1`) and per-module upgrade timings across cold/warm caches and multi-service solutions.
 - [The plan's cut](plan-cut.md) — Five-layer deterministic plan derivation (`L1` contracted `.csproj` graph, `L2` wide-blast registry, `L3` additions, `L4` moves edges, `L5` coverage assertion & deletions) proving criteria C1–C6.
 - [Code style](code-style.md) — Repository `.editorconfig`, `scripts/check-style.py` byte/Cyrillic enforcement, `dotnet format` rules, and `AnalysisLevel 8.0` quality/XML-doc settings for `tool/`.
 

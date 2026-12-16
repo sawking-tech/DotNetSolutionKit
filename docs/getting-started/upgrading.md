@@ -30,6 +30,8 @@ dotnet tool update -g SawKing.DotsKit.Tool
 dotskit upgrade
 ```
 
+Typical wall-clock time is tens of seconds (~15-20s cold engine / ~40-45s with MSBuild repair for 1 service; ~35s cold engine / ~75-80s with MSBuild for 4-5 services; ~8-20s on warm cache). See [Upgrade engine benchmarks](../architecture/benchmarks.md) for cross-version numbers.
+
 What an upgrade does, from the plain to what a team would otherwise do by hand:
 
 | | What an upgrade does |

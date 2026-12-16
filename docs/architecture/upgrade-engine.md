@@ -247,3 +247,94 @@ If the check still fails, the pause stays where it was, and nothing is taken bac
 | a path no stage holds | the path, before anything is written | 1 |
 | `--force` on a file with `allowForce: false` | the path and its `rationale` among the conflicts | 2 |
 | the registry cannot be read | the file and what to do | 1 |
+
+## Component architecture and execution flow
+
+### DI layers and module layout (`tool/DotsKit`)
+
+```mermaid
+flowchart TD
+    Program["Program (CLI entry)"] --> DI["DotsKitServiceCollectionExtensions (UpgradeServices)"]
+    DI --> Commands["Commands (New, Init, Upgrade, PlanExecution)"]
+
+    subgraph Core["Core / Planning"]
+        Planner["Planner"]
+        Factory["IPlanBuilderFactory -> PlanBuilder"]
+        Validator["PlanValidator + FileAtoms"]
+        Saga["UpgradeSaga"]
+    end
+
+    subgraph Generation["Generation"]
+        Cache["CachedStaging (outputs/)"]
+        Staging["Staging (hive clone + parallel services)"]
+        Template["DotnetNewTemplate + TemplateSource"]
+    end
+
+    subgraph Execution["Merging & Solutions"]
+        Merge["GitTemplateMerge + StyleMergeDriver"]
+        Solutions["SolutionProjects (InTree) + ReferenceRepair"]
+    end
+
+    subgraph Infra["Diagnostics & Io"]
+        Diag["JsonLinesFileLoggerProvider + LoggingTerminal"]
+        Io["ProcessRunner + ISdkChecker + IRunWorkspace"]
+        Http["IHttpClientFactory + TransientHttpRetryHandler"]
+    end
+
+    Commands --> Planner
+    Commands --> Saga
+    Planner --> Factory
+    Factory --> Cache
+    Factory --> Validator
+    Cache --> Staging
+    Staging --> Template
+    Commands --> Merge
+    Commands --> Solutions
+    Template --> Http
+    Template --> Io
+    Merge --> Io
+    Commands --> Diag
+```
+
+### Persistent saga state machine (`UpgradeSaga`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Merging
+    Merging --> Conflicted : git merge leaves conflicts
+    Merging --> Adapting : clean merge
+    Conflicted --> Adapting : --continue (conflicts resolved)
+    Adapting --> Checking : gated node
+    Adapting --> Committed : ungated node
+    Checking --> Committed : dotnet build green
+    Checking --> Advising : dotnet build red
+    Advising --> Checking : repair applied
+    Advising --> PausedOnGate : unresolvable errors
+    PausedOnGate --> Committed : --continue (build green)
+    Committed --> [*]
+```
+
+### Single upgrade step sequence
+
+```mermaid
+sequenceDiagram
+    participant CLI as UpgradeCommand
+    participant PB as PlanBuilder
+    participant CS as CachedStaging
+    participant PV as PlanValidator
+    participant EX as PlanExecution
+    participant RR as ReferenceRepair
+
+    CLI->>PB: From() + To()
+    par Concurrent staging
+        PB->>CS: BuildAsync(base manifest)
+        PB->>CS: BuildAsync(target manifest)
+    end
+    PB->>PV: Validate(plan, registry)
+    PV-->>CLI: Plan (1-to-1 coverage verified)
+    CLI->>EX: Execute stage (git 3-way merge + StyleMergeDriver)
+    EX->>RR: Adapt ProjectReferences, usings, All.sln
+    RR-->>CLI: Build gate / commit stage
+```
+
+See [Upgrade engine benchmarks](benchmarks.md) for cross-version and per-module timings.

@@ -12,6 +12,7 @@
 - [Настройки](settings.ru.md) — Иерархия источников (`features.json` -> `appsettings*.json` -> env -> store), `AddReloadableOptions`/`IReloadable<T>` (сохраняет последний валидный снимок при ошибке обновления) vs `AddValidatedOptions` и отслеживание `Secrets:ReloadError`.
 - [Тестирование](testing.ru.md) — Единые атрибуты `--test-framework nunit|xunit` (`TestFramework.cs`, `TestSkip.Handler`) и `Shouldly`, социабельный `InMemoryTestExecutionContext` (отдельная Guid-БД и scope Arrange/Act/Assert) и интеграционные тесты `[Integration]` через `tests/servers/up.sh`.
 - [Движок обновления](upgrade-engine.ru.md) — Внутренняя архитектура `dotskit`: Strategy, Builder (`PlanBuilder`), Composite Graph и Persistent Saga (`Merging` -> `Conflicted` -> `Adapting` -> `Checking` -> `Advising` -> `PausedOnGate` -> `Committed`) с журналом в `.dotskit/plans/`.
+- [Замеры производительности движка](benchmarks.ru.md) — Сравнение релизов (`2.9.2` -> `3.0.0` -> `4.0.0-beta.1`) и вклад оптимизаций по модулям на холодном/тёплом кэше и многосервисных решениях.
 - [Нарезка плана](plan-cut.ru.md) — Пятислойный детерминированный вывод плана (`L1` сжатый граф `.csproj`, `L2` реестр wide-blast файлов, `L3` добавления, `L4` рёбра переносов, `L5` проверка покрытия и удаления), доказывающий инварианты C1–C6.
 - [Стиль кода](code-style.ru.md) — Корневой `.editorconfig`, проверка байтов и кириллицы через `scripts/check-style.py`, правила `dotnet format` и `AnalysisLevel 8.0` для `tool/`.
 
