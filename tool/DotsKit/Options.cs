@@ -59,7 +59,7 @@ internal sealed class Options
     /// <summary>--continue: the upgrade goes on from the part that stopped at its conflicts, as the manifest records it.</summary>
     public bool Continue { get; private init; }
 
-    /// <summary>--verbose: enables diagnostic structured logging to stderr and <c>.dotskit/logs/</c>.</summary>
+    /// <summary>--verbose: enables debug-level structured logging to <c>.dotskit/logs/</c>.</summary>
     public bool Verbose { get; private init; }
 
     /// <summary>--conflict-style zdiff3: a conflict is marked with its base, as zdiff3 writes it; plain is the default.</summary>

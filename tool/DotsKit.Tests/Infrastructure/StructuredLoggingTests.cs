@@ -100,10 +100,14 @@ internal sealed class StructuredLoggingTests
             var logger = provider.CreateLogger("DotsKit.Test");
             logger.PlanPhaseCompleted("Split", 12);
             logger.UnhandledException(new InvalidOperationException("boom"));
+            // Duplicate property keys must not throw; post-dispose writes must be silently ignored.
+            provider.Write("DotsKit.Test", LogLevel.Debug, "dup", [new("Key", "1"), new("Key", "2")], null);
+            provider.Dispose();
+            logger.PlanPhaseStarted("AfterDispose");
         }
 
         var lines = File.ReadAllLines(logPath);
-        lines.Length.ShouldBe(2);
+        lines.Length.ShouldBe(3);
 
         using var first = JsonDocument.Parse(lines[0]);
         first.RootElement.GetProperty("level").GetString().ShouldBe("Information");

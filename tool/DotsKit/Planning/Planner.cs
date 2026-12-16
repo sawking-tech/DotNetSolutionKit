@@ -25,7 +25,7 @@ internal interface IPlanner
 /// <param name="logger">Structured diagnostic logger for phase start/completion events.</param>
 internal sealed class Planner(IPlanBuilderFactory factory, ITerminal terminal, Action<string>? report = null, ILogger<Planner>? logger = null) : IPlanner
 {
-    private static readonly bool Phases = Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
+    private static bool Phases => Environment.GetEnvironmentVariable("DOTSKIT_PHASES") is not null;
     private readonly ILogger<Planner> logger = logger ?? NullLogger<Planner>.Instance;
 
     /// <summary>Direct constructor for unit tests wiring individual fakes without a DI container.</summary>

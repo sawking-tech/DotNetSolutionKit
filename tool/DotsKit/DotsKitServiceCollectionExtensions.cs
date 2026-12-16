@@ -35,11 +35,15 @@ internal static class DotsKitServiceCollectionExtensions
         {
             logging.ClearProviders();
             logging.SetMinimumLevel(logSettings.IsEnabled ? logSettings.MinLevel : LogLevel.None);
-            if (logSettings.IsEnabled && logSettings.LogFilePath is { } logFile)
-            {
-                logging.AddProvider(new JsonLinesFileLoggerProvider(logFile, logSettings.MinLevel, logSettings.SolutionRoot));
-            }
         });
+        if (logSettings.IsEnabled && logSettings.LogFilePath is { } logFile)
+        {
+            services.AddSingleton<ILoggerProvider>(sp => new JsonLinesFileLoggerProvider(
+                logFile,
+                logSettings.MinLevel,
+                logSettings.SolutionRoot,
+                sp.GetRequiredService<TimeProvider>()));
+        }
 
         // Infrastructure ports: ConsoleTerminal is wrapped by LoggingTerminal so all user-visible output is captured in the log file.
         services.AddScoped<ConsoleTerminal>();

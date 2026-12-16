@@ -101,6 +101,7 @@ internal sealed class JsonLinesFileLoggerProvider : ILoggerProvider
     private readonly int maxRetainedFiles;
     private readonly Lock gate = new();
     private StreamWriter? writer;
+    private bool disposed;
 
     public JsonLinesFileLoggerProvider(
         string path,
@@ -122,9 +123,18 @@ internal sealed class JsonLinesFileLoggerProvider : ILoggerProvider
 
     internal void Write(string category, LogLevel level, string message, IReadOnlyList<KeyValuePair<string, object?>>? state, Exception? exception)
     {
-        var props = state?
-            .Where(kv => kv.Key != "{OriginalFormat}")
-            .ToDictionary(kv => kv.Key, kv => kv.Value?.ToString(), StringComparer.Ordinal);
+        Dictionary<string, string?>? props = null;
+        if (state is not null)
+        {
+            foreach (var kv in state)
+            {
+                if (kv.Key != "{OriginalFormat}")
+                {
+                    (props ??= new Dictionary<string, string?>(StringComparer.Ordinal))[kv.Key] = kv.Value?.ToString();
+                }
+            }
+        }
+
         var entry = new
         {
             timestamp = time.GetUtcNow().ToString("O"),
@@ -138,6 +148,11 @@ internal sealed class JsonLinesFileLoggerProvider : ILoggerProvider
 
         lock (gate)
         {
+            if (disposed)
+            {
+                return;
+            }
+
             try
             {
                 if (writer is null)
@@ -168,18 +183,25 @@ internal sealed class JsonLinesFileLoggerProvider : ILoggerProvider
             return;
         }
 
+        string[] files;
         try
         {
-            var files = Directory.GetFiles(directory, "dotskit-*.jsonl")
-                .OrderByDescending(static f => f, StringComparer.Ordinal)
-                .Skip(maxRetained - 1);
-            foreach (var old in files)
-            {
-                File.Delete(old);
-            }
+            files = Directory.GetFiles(directory, "dotskit-*.jsonl");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            return;
+        }
+
+        foreach (var old in files.OrderByDescending(static f => f, StringComparer.Ordinal).Skip(maxRetained - 1))
+        {
+            try
+            {
+                File.Delete(old);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 
@@ -187,6 +209,7 @@ internal sealed class JsonLinesFileLoggerProvider : ILoggerProvider
     {
         lock (gate)
         {
+            disposed = true;
             writer?.Dispose();
             writer = null;
         }
