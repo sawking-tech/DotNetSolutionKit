@@ -38,7 +38,9 @@ several pull requests going at once and work on one while the checks of another 
 - Documentation and the site (`docs/`, `index.html`, `docs.html`, `site/`) change in the same pull request
   as what they describe. The site is published from `master` by [site.yml](.github/workflows/site.yml),
   which promote.yml starts once master has moved; it writes the notes of the released versions from
-  `version.json` into `index.html`, so the site describes the released version.
+  `version.json` into `index.html`, so the site describes the released version. Site copy or preview notes
+  can also be published manually from `trunk` without releasing `master` via
+  `gh workflow run site.yml --ref trunk -f publish=true`.
 
 ## Definition of done
 

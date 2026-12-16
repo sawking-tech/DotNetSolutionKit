@@ -4,8 +4,11 @@ name: Site
 # (scripts/build-site.py), so a reader without JavaScript sees the release notes and their JSON-LD.
 #
 # A run on master publishes. A release moves master with GITHUB_TOKEN, whose push starts no workflow, so
-# promote.yml starts this one on master by hand; a push to master by a person starts it too. A push to dev
-# or to a tmp/site-* branch only builds and checks, the second as the rehearsal of a change to this file.
+# promote.yml starts this one on master by hand; a push to master by a person starts it too. A manual
+# workflow_dispatch on trunk with publish=true also publishes, so site copy and trunk preview notes can
+# go live without releasing master (routine promote.yml runs on trunk leave publish=false and only build).
+# A push to dev or to a tmp/site-* branch only builds and checks, the second as the rehearsal of a change
+# to this file.
 # Publishing needs Pages switched to "GitHub Actions" in the repository's settings; until then the site is
 # served from master as it is, the mode job says so and publishing is skipped, and after the switch one
 # run on master publishes: gh workflow run site.yml --ref master. A broken version.json or a link to a
@@ -15,6 +18,11 @@ on:
   push:
     branches: [master, dev, 'tmp/site-*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to GitHub Pages when run on trunk (master always publishes)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -61,7 +69,10 @@ jobs:
           [ "$type" = workflow ] || echo "::notice::Pages builds from a branch ($type): switch it to GitHub Actions, then run this workflow on master to publish"
 
   publish:
-    if: github.ref == 'refs/heads/master' && needs.mode.outputs.type == 'workflow'
+    if: >-
+      (github.ref == 'refs/heads/master' ||
+       (github.ref == 'refs/heads/trunk' && github.event_name == 'workflow_dispatch' && inputs.publish)) &&
+      needs.mode.outputs.type == 'workflow'
     needs: [build, mode]
     runs-on: ubuntu-24.04
     permissions:

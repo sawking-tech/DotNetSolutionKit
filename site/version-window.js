@@ -83,7 +83,7 @@ function versionField(parts, list, versions, to, options = {}) {
   const strip = options.strip ?? /\D/g;             // a part keeps what this does not take out
   const cut = options.cut ?? ((key) => key.split("."));
   const spell = options.spell ?? ((key, open) => "v" + key.join(".") + (open ? ".x" : ""));
-  const split = versions.map(cut);
+  let split = versions.map(cut);
   const field = parts[0].parentElement;
   const hint = field.querySelector(".releases__hint");
   let hide;
@@ -173,7 +173,12 @@ function versionField(parts, list, versions, to, options = {}) {
       }
     });
   });
-  return { show, clear };
+  function setVersions(next) {
+    split = next.map(cut);
+    if (split.length) parts.forEach((part, i) => { part.placeholder = split[0][i] ?? "0"; });
+  }
+
+  return { show, clear, setVersions };
 }
 
 return { scrollWindow, versionField };

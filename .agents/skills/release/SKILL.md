@@ -82,6 +82,19 @@ PR выпуска не принимать, пока не все пункты о�
 - [ ] Samples: `gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full`; ветки пересобраны из новой версии, их CI и отчёты зелёные, страница dnsk.sawking.tech/samples.html показывает новую версию.
 - [ ] Сайт: `curl -s https://dotskit.sawking.tech/version.json` - новая версия; главная называет выпуск.
 
+### Публикация сайта с `trunk` без релиза `master`
+
+Если нужно обновить тексты сайта, документацию или статику превью до выпуска новой версии в `master`, деплой идёт вручную с `trunk`:
+
+```bash
+gh workflow run site.yml --ref trunk -f publish=true
+```
+
+- Обычный `promote.yml` (`dev -> trunk`) запускает `site.yml` без `publish=true` - только сборка и проверки, без выкладки.
+- В окружении `github-pages` ветка `trunk` должна быть разрешена в `deployment-branch-policies`.
+- `build-site.py` при сборке с `trunk` оставляет pre-release записи (с суффиксом через `-` и непустым `headline`) в `.releases__list` и `#release-notes` с чипсом `Preview (trunk)`, оставляя JSON-LD на последней релизной версии; в браузере `releases.js` также подтягивает живой `trunk/version.json`.
+- При выпуске в `master` `promote.yml` публикует сайт с `master` автоматически, как раньше.
+
 ## 4. Публикация на nuget.org
 
 С 2.8 ключа в секретах нет: release.yml получает ключ на час через Trusted Publishing (`NuGet/login`, профиль

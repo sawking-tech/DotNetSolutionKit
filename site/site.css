@@ -438,6 +438,10 @@ footer p { max-width: var(--measure); }
      and the field and the buttons stand at the text's right edge */
   max-width: var(--measure);
   position: relative; display: grid; align-items: center; column-gap: 0.5rem;
+  grid-template-columns: 1fr auto auto auto auto;
+  grid-template-areas: "title find up down preview" "list list list list list" "all all all all all";
+}
+.releases:not(:has(.releases__preview-toggle:not([hidden]))) {
   grid-template-columns: 1fr auto auto auto;
   grid-template-areas: "title find up down" "list list list list" "all all all all";
 }
@@ -445,6 +449,7 @@ footer p { max-width: var(--measure); }
 .releases__find { grid-area: find; z-index: 3; } /* above the window, whose mask makes a layer of its own: the hint under the field lies over the text */
 .releases__up { grid-area: up; }
 .releases__down { grid-area: down; }
+.releases__preview-toggle { grid-area: preview; }
 .releases__list { grid-area: list; }
 .releases__all { grid-area: all; }
 
@@ -471,15 +476,18 @@ footer p { max-width: var(--measure); }
 @keyframes releases-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .releases--refused { animation: none; } }
 
-.releases__up, .releases__down {
+.releases__up, .releases__down, .releases__preview-toggle {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   min-width: var(--control); height: var(--control); padding: 0 0.85rem; box-sizing: border-box;
   cursor: pointer; font: inherit; font-size: 0.86rem; color: var(--muted);
   background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
 }
-.releases__up:hover:not(:disabled), .releases__down:hover:not(:disabled) { color: var(--text); border-color: var(--focus); }
+.releases__preview-toggle[hidden] { display: none; }
+.releases__up:hover:not(:disabled), .releases__down:hover:not(:disabled), .releases__preview-toggle:hover { color: var(--text); border-color: var(--focus); }
+.releases__preview-toggle[aria-pressed="true"] { color: var(--text); border-color: var(--focus); }
+.releases__preview-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
 .releases__up:disabled, .releases__down:disabled { opacity: 0.4; cursor: default; }
-.releases__up::after, .releases__down::after { content: ""; position: absolute; inset: -0.4rem -0.15rem; }
+.releases__up::after, .releases__down::after, .releases__preview-toggle::after { content: ""; position: absolute; inset: -0.4rem -0.15rem; }
 
 .releases__list {
   height: 26rem; margin: 1.4rem 0 0.8rem; padding-bottom: 2rem; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
@@ -498,6 +506,8 @@ footer p { max-width: var(--measure); }
 .releases__item { margin: 0 0 1.9rem; }
 .releases__headline { margin: 0; line-height: 1.35; font-weight: 600; }
 .releases__version { margin-right: 0.45em; color: var(--muted); font-weight: 500; }
+.releases__preview-tag { margin-right: 0.45em; vertical-align: 0.12em; font-weight: 500; text-decoration: none; }
+.releases__preview-tag:hover { background: var(--panel); }
 .releases__item ul { margin: 1rem 0 0; color: var(--muted); }
 .releases__item li + li { margin-top: 0.35rem; }
 /* the digest's scale: the newest near a heading, then down to body size */
@@ -509,7 +519,7 @@ footer p { max-width: var(--measure); }
 .releases__item:nth-child(3) .releases__headline { font-size: 1.1rem; }
 .releases__item:nth-child(n+4) .releases__headline { font-weight: 500; }
 .releases--found .releases__version { color: var(--focus); }
-.releases--failed .releases__find, .releases--failed .releases__up, .releases--failed .releases__down, .releases--failed .releases__list { display: none; }
+.releases--failed .releases__find, .releases--failed .releases__up, .releases--failed .releases__down, .releases--failed .releases__preview-toggle, .releases--failed .releases__list { display: none; }
 @media (pointer: coarse) {
   /* the window takes no swipe: the page scrolls under the finger, the buttons move the window; nothing
      holds the swipe back from the page */
@@ -517,13 +527,14 @@ footer p { max-width: var(--measure); }
 }
 @media (max-width: 480px) {
   /* the heading, the field and the newer-button stay on one line; the older-button goes under the window */
-  .releases { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down down down" "all all all"; }
+  .releases { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down preview preview" "all all all"; }
+  .releases:not(:has(.releases__preview-toggle:not([hidden]))) { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down down down" "all all all"; }
   .releases { --control: 2rem; }
   .releases__find { padding-inline: 0.65rem; font-size: 0.85rem; }
   .releases__up { padding: 0; }
   .releases__up .releases__say { display: none; }
   .releases__list { height: 30rem; margin-bottom: 0.6rem; }
-  .releases__down { margin-bottom: 0.8rem; }
+  .releases__down, .releases__preview-toggle { margin-bottom: 0.8rem; }
   .releases__item:nth-child(1) .releases__headline { font-size: 1.25rem; }
   .releases__item:nth-child(2) .releases__headline { font-size: 1.12rem; }
   .releases__item:nth-child(3) .releases__headline { font-size: 1.04rem; }
