@@ -354,4 +354,176 @@ internal sealed class PlanInvariantsTests
         Should.Throw<InvalidOperationException>(() => PlanValidator.ValidateComparator(items, Cycle, "rps"))
             .Message.ShouldContain("transitivity");
     }
+
+    [TestCase(1001)]
+    [TestCase(2002)]
+    [TestCase(3003)]
+    public void Fuzz_ShuffledInputs_ProduceIdenticalDeterministicPlans(int seed)
+    {
+        var rng = new Random(seed);
+        for (var trial = 0; trial < 50; trial++)
+        {
+            var moduleCount = rng.Next(2, 7);
+            var serviceCount = rng.Next(1, 4);
+            var paths = new List<string> { "Directory.Build.props", "src/Directory.Packages.props" };
+            var partNames = new List<string>();
+            for (var m = 0; m < moduleCount; m++)
+            {
+                var dir = $"src/common/Mod{m}";
+                partNames.Add($"common/Mod{m}");
+                paths.Add($"{dir}/Mod{m}.csproj");
+                var fileCount = rng.Next(1, 5);
+                for (var f = 0; f < fileCount; f++)
+                {
+                    paths.Add($"{dir}/Type{f}.cs");
+                }
+            }
+
+            for (var s = 0; s < serviceCount; s++)
+            {
+                var svc = $"ST.Demo.Svc{s}";
+                paths.Add($"src/services/{svc}/{svc}.API/{svc}.API.csproj");
+                paths.Add($"src/services/{svc}/{svc}.API/Program.cs");
+                paths.Add($"src/services/{svc}/{svc}.Domain/{svc}.Domain.csproj");
+                paths.Add($"src/services/{svc}/{svc}.Domain/Entity.cs");
+            }
+
+            // Build an acyclic reference graph (only higher index depends on lower index)
+            var refs = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+            for (var i = 0; i < partNames.Count; i++)
+            {
+                var deps = new HashSet<string>(StringComparer.Ordinal);
+                for (var j = 0; j < i; j++)
+                {
+                    if (rng.Next(3) == 0)
+                    {
+                        deps.Add(partNames[j]);
+                    }
+                }
+
+                if (deps.Count > 0)
+                {
+                    refs[partNames[i]] = deps;
+                }
+            }
+
+            bool KnownWide(string p) => p is "Directory.Build.props" or "src/Directory.Packages.props" || p.EndsWith(".csproj", StringComparison.Ordinal);
+            FileClass ClassOf(string p) => p.EndsWith(".props", StringComparison.Ordinal) ? FileClass.Composable : FileClass.Mergeable;
+
+            var baseline = UpgradeParts.Nodes(paths, KnownWide, refs, classOf: ClassOf);
+            var shuffled = paths.OrderBy(_ => rng.Next()).ToList();
+            var reordered = UpgradeParts.Nodes(shuffled, KnownWide, refs, classOf: ClassOf);
+
+            reordered.Count.ShouldBe(baseline.Count);
+            for (var i = 0; i < baseline.Count; i++)
+            {
+                reordered[i].Name.ShouldBe(baseline[i].Name);
+                reordered[i].Gate.ShouldBe(baseline[i].Gate);
+                reordered[i].Paths.ShouldBe(baseline[i].Paths);
+                reordered[i].Children.Select(c => c.Name).ShouldBe(baseline[i].Children.Select(c => c.Name));
+            }
+        }
+    }
+
+    [Test]
+    public void Fuzz_CrossVersionEvolution_UnionPartMapClassifiesOrphanFilesAndMatchesPartStep()
+    {
+        var rng = new Random(4242);
+        for (var trial = 0; trial < 100; trial++)
+        {
+            var oldFiles = new List<string>
+            {
+                "Directory.Build.props",
+                "src/capabilities/README.md",
+                "src/framework/README.md",
+                "src/services/ST.Demo.Orders/ST.Demo.Orders/ST.Demo.Orders.csproj",
+                "src/services/ST.Demo.Orders/ST.Demo.Orders/Order.cs",
+            };
+            var newFiles = new List<string>(oldFiles)
+            {
+                "src/capabilities/ST.Demo.Capabilities.Persistence/ST.Demo.Capabilities.Persistence.Postgres/ST.Demo.Capabilities.Persistence.Postgres.csproj",
+                "src/capabilities/ST.Demo.Capabilities.Persistence/ST.Demo.Capabilities.Persistence.Postgres/Db.cs",
+                "src/framework/ST.Demo.Framework.Auth/ST.Demo.Framework.Auth.csproj",
+                "src/framework/ST.Demo.Framework.Auth/Auth.cs",
+            };
+
+            var extraModules = rng.Next(1, 5);
+            for (var m = 0; m < extraModules; m++)
+            {
+                newFiles.Add($"src/common/Mod{m}/Mod{m}.csproj");
+                newFiles.Add($"src/common/Mod{m}/Code{m}.cs");
+            }
+
+            var unionMap = PartMap.Of(oldFiles.Concat(newFiles));
+            var allDistinct = oldFiles.Concat(newFiles).Distinct(StringComparer.Ordinal).ToList();
+            bool KnownWide(string p) => p == "Directory.Build.props" || p.EndsWith(".csproj", StringComparison.Ordinal);
+            FileClass ClassOf(string p) => p == "Directory.Build.props" ? FileClass.Composable : FileClass.Mergeable;
+
+            var nodes = UpgradeParts.Nodes(allDistinct, KnownWide, classOf: ClassOf, map: unionMap);
+            PlanValidator.ValidatePlan(nodes, allDistinct);
+
+            // Verify StoredPlan PathParts alignment with PartStep across every node in order
+            var pathParts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var node in nodes)
+            {
+                foreach (var p in node.Paths.Concat(node.Children.SelectMany(c => c.Paths)))
+                {
+                    pathParts[p] = node.Name;
+                }
+            }
+
+            var done = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var node in nodes)
+            {
+                var step = new PartStep(done, node.Name, [.. nodes.Select(n => n.Name)], Map: unionMap, PathParts: pathParts);
+                foreach (var p in node.Paths.Concat(node.Children.SelectMany(c => c.Paths)))
+                {
+                    step.InDone(p).ShouldBeFalse();
+                    step.InDoneOrThis(p).ShouldBeTrue();
+                }
+
+                done.Add(node.Name);
+            }
+        }
+    }
+
+    [Test]
+    public void Fuzz_FileMoves_AlwaysScheduleDestinationPartBeforeSourcePart()
+    {
+        var rng = new Random(7777);
+        for (var trial = 0; trial < 100; trial++)
+        {
+            var moduleCount = rng.Next(3, 8);
+            var paths = new List<string> { "Directory.Build.props" };
+            var modules = new List<string>();
+            for (var m = 0; m < moduleCount; m++)
+            {
+                var name = $"common/Mod{m}";
+                modules.Add(name);
+                paths.Add($"src/{name}/Mod{m}.csproj");
+                paths.Add($"src/{name}/File{m}.cs");
+            }
+
+            // Moves strictly from higher index -> lower index (acyclic), ensuring destination (To) precedes source (From)
+            var moveEdges = new List<(string From, string To)>();
+            for (var i = 1; i < moduleCount; i++)
+            {
+                if (rng.Next(2) == 0)
+                {
+                    var dest = rng.Next(0, i);
+                    moveEdges.Add((From: modules[i], To: modules[dest]));
+                }
+            }
+
+            var graph = DotsKit.Solutions.PartReferences.WithMoves(new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal), moveEdges)
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            var nodes = UpgradeParts.Nodes(paths, p => p == "Directory.Build.props", references: graph);
+            var index = nodes.Select((n, idx) => (n.Name, idx)).ToDictionary(x => x.Name, x => x.idx, StringComparer.Ordinal);
+
+            foreach (var (from, to) in moveEdges)
+            {
+                index[to].ShouldBeLessThan(index[from], $"Move {from} -> {to} must schedule destination {to} before source {from}");
+            }
+        }
+    }
 }
