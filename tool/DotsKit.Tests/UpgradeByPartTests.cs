@@ -467,4 +467,11 @@ internal sealed class UpgradeByPartTests
     }
 
     private static string Read(string root, string path) => File.ReadAllText(Path.Combine(root, path));
+
+    [Test]
+    public void PartMap_RootLevelCsproj_DoesNotThrowArgumentOutOfRange()
+    {
+        var map = PartMap.Of(["RootApp.csproj", "Program.cs"]);
+        map.ProjectFolderOf("RootApp.csproj").ShouldNotBeNull();
+    }
 }

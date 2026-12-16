@@ -165,4 +165,27 @@ internal sealed class PartReferencesTests
 
         node.Children.Select(c => c.Name).ShouldBe(["ST.Demo.Orders.Infrastructure", "ST.Demo.Orders.API"], ignoreOrder: false);
     }
+
+    [Test]
+    public void Projects_RootLevelCsproj_DoesNotThrowArgumentOutOfRange()
+    {
+        var root = Io.Folders.NewTemp("adv-root-csproj");
+        File.WriteAllText(Path.Combine(root, "RootApp.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+        var graph = PartReferences.Projects(root, ["RootApp.csproj"]);
+        graph.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public void Projects_TwoProjectsInSameFolder_GroupsWithoutDuplicateKey()
+    {
+        var root = Io.Folders.NewTemp("adv-two-csproj");
+        var folder = Path.Combine(root, "src", "common", "Shared");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "A.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        File.WriteAllText(Path.Combine(folder, "B.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+        var graph = PartReferences.Projects(root, ["src/common/Shared/A.csproj", "src/common/Shared/B.csproj"]);
+        graph.ContainsKey("src/common/Shared").ShouldBeTrue();
+    }
 }

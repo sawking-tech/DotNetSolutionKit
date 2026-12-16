@@ -247,4 +247,25 @@ internal sealed class ProtectedFilesTests
         var map = PartMap.Of(["src/common/ST.Demo.Common/ST.Demo.Common.csproj", .. files]);
         map.PartOf(files[0], matched.ContainsKey).ShouldBe(UpgradeParts.Shared);
     }
+
+    [Test]
+    public async Task NegatedPattern_UnprotectsMatchingFile()
+    {
+        var root = Io.Folders.NewTemp("protected-neg");
+        Directory.CreateDirectory(Path.Combine(root, ".dotskit"));
+        File.WriteAllText(Path.Combine(root, ".dotskit/protected-files.local.json"), """
+            {
+              "files": [
+                { "pattern": "*.props", "class": "composable", "gate": true, "allowForce": false, "rationale": "props" },
+                { "pattern": "!local.props", "class": "mergeable", "gate": false, "allowForce": true, "rationale": "unprotect" }
+              ]
+            }
+            """);
+
+        var registry = ProtectedRegistry.Load(root, null);
+        var matched = await registry.MatchAsync(root, new Ignoring.GitPatterns(new Io.ProcessRunner()), ["Directory.Build.props", "local.props"], CancellationToken.None);
+
+        matched.ContainsKey("Directory.Build.props").ShouldBeTrue();
+        matched.ContainsKey("local.props").ShouldBeFalse("A negated !pattern should unprotect, not protect");
+    }
 }

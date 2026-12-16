@@ -151,9 +151,9 @@ internal sealed class RollbackScenarios
         await Git(root, "commit", "-q", "-m", "described by dotskit init");
         var head = await HeadAsync(root);
         var manifest = new Manifest { Template = "2.0.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
-        var plan = new Planning.Plan(root, manifest, [], Solutions.MembershipChange.None,
+        var plan = new DotsKit.Planning.Plan(root, manifest, [], Solutions.MembershipChange.None,
             ByGit: (new TemplateCommit(Base(), "1.0.0"), new TemplateCommit(Tree((ProgramFile, NextProgram)), "2.0.0")));
-        var writer = new Planning.PlanWriter(new Solutions.SolutionProjects(Runner), new FailingAfterStage(new GitTemplateMerge(Runner, Sandbox.Self)),
+        var writer = new DotsKit.Planning.PlanWriter(new Solutions.SolutionProjects(Runner), new FailingAfterStage(new GitTemplateMerge(Runner, Sandbox.Self)),
             new Solutions.ReferenceRepair(new Solutions.RepairWriter(), new NoBuild(), new Solutions.SolutionTypesOnDisk()));
 
         await Should.ThrowAsync<IOException>(() => writer.WriteAsync(plan, mergeStands: false, CancellationToken.None));

@@ -122,7 +122,22 @@ internal sealed class CentralVersionsTests
         Put(root, "src/package-versions/notify-email.props", "<Project>\n  <ItemGroup>\n    <PackageVersion Update=\"Microsoft.IdentityModel.Tokens\" Version=\"8.15.0\" />\n  </ItemGroup>\n</Project>\n");
 
         PackageVersions.All(root)["Microsoft.IdentityModel.Tokens"].ShouldBe("8.15.0", "the later file's Update wins, as MSBuild reads the mask");
+    }
 
-        PackageVersions.All(root)["Microsoft.IdentityModel.Tokens"].ShouldBe("8.15.0", "the later file's Update wins, as MSBuild reads the mask");
+    [Test]
+    public void PackageVersions_DuplicateConditionalPackageVersion_UsesLastWins()
+    {
+        const string props = """
+            <Project>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+                <PackageVersion Include="Serilog" Version="4.0.0" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+                <PackageVersion Include="Serilog" Version="4.4.0" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        PackageVersions.Read(props)["Serilog"].ShouldBe("4.4.0");
     }
 }

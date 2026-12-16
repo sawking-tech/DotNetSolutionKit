@@ -226,4 +226,37 @@ internal sealed class ProjectXmlMergeTests
         conflicts.ShouldBe(0);
         merged.ShouldContain("Shouldly");
     }
+
+    [Test]
+    public void ForwardAndBackSlashProjectReference_DoesNotDuplicate()
+    {
+        const string baseXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <ProjectReference Include="..\A\A.csproj" />
+              </ItemGroup>
+            </Project>
+            """;
+        const string solutionXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <ProjectReference Include="../A/A.csproj" />
+              </ItemGroup>
+            </Project>
+            """;
+        const string templateXml = """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup>
+                <ProjectReference Include="..\A\A.csproj" />
+                <ProjectReference Include="..\B\B.csproj" />
+              </ItemGroup>
+            </Project>
+            """;
+
+        var merged = ProjectXmlMerge.Of(solutionXml, baseXml, templateXml, out var conflicts);
+
+        merged.ShouldNotBeNull();
+        conflicts.ShouldBe(0);
+        (merged.Split("A.csproj").Length - 1).ShouldBe(1);
+    }
 }

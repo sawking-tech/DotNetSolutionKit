@@ -275,4 +275,20 @@ internal sealed class FileTransactionTests
         Read(root, "deleted.txt").ShouldBe("before");
         Directory.Exists(Path.Combine(root, "new")).ShouldBeFalse();
     }
+
+    [Test]
+    public async Task GuardPlusWrite_RollsBackToOriginalWithoutOverwritingBackup()
+    {
+        var root = Folders.NewTemp("tx-guard-plus-write");
+        var file = Path.Combine(root, "All.sln");
+        File.WriteAllText(file, "ORIGINAL");
+
+        var tx = new FileTransaction(root);
+        tx.Write("All.sln", System.Text.Encoding.UTF8.GetBytes("WRITTEN"));
+        tx.Guard("All.sln");
+
+        await Should.ThrowAsync<InvalidOperationException>(() => tx.CommitAsync(() => throw new InvalidOperationException("boom")));
+
+        File.ReadAllText(file).ShouldBe("ORIGINAL");
+    }
 }

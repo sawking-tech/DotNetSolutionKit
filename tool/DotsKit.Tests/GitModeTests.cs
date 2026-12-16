@@ -201,8 +201,8 @@ internal sealed class GitModeTests
         await System.IO.File.WriteAllTextAsync(Path.Combine(root, "src", "services", "ST.Demo.All.sln"), "");
         var manifest = new Manifest { Template = "2.9.0", Solution = ["--NamespaceRoot", "ST", "--ProductName", "Demo"], Services = [] };
         Change[] added = [new(secrets, ChangeKind.Add, Text("{}\n"), "new in the template"), new(moved, ChangeKind.Add, Text("class New;\n"), "new in the template")];
-        var plan = new Planning.Plan(root, manifest, added, Solutions.MembershipChange.None, ByGit: (new TemplateCommit("base", "2.8.0"), new TemplateCommit("next", "2.9.0")));
-        var writer = new Planning.PlanWriter(new Solutions.SolutionProjects(new ProcessRunner()), new LeavingOut(secrets),
+        var plan = new DotsKit.Planning.Plan(root, manifest, added, Solutions.MembershipChange.None, ByGit: (new TemplateCommit("base", "2.8.0"), new TemplateCommit("next", "2.9.0")));
+        var writer = new DotsKit.Planning.PlanWriter(new Solutions.SolutionProjects(new ProcessRunner()), new LeavingOut(secrets),
             new Solutions.ReferenceRepair(new Solutions.RepairWriter(), new NoBuild(), new Solutions.SolutionTypesOnDisk()));
 
         await writer.WriteAsync(plan, mergeStands: false, CancellationToken.None);

@@ -39,4 +39,11 @@ internal sealed class CommandLineTests
         refused.Message.ShouldContain(tooLong);
         refused.Message.ShouldContain("a shorter path");
     }
+
+    [TestCase("--part", "Orders", "Billing")]
+    [TestCase("--to", "3.0.0", "4.0.0")]
+    public void Options_DuplicateValuedOption_IsRejected(string option, string first, string second)
+    {
+        Should.Throw<ArgumentException>(() => Options.Parse("upgrade", [option, first, option, second]));
+    }
 }

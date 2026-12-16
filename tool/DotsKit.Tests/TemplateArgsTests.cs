@@ -118,4 +118,12 @@ internal sealed class TemplateArgsTests
 
         inherited[store].ShouldBe("false");
     }
+
+    [TestCase("0")]
+    [TestCase("65536")]
+    [TestCase("99999")]
+    public void HttpPort_OutOfTcpRange_IsRejected(string invalidPort)
+    {
+        Should.Throw<ArgumentException>(() => TemplateArgs.Parse(["--http-port", invalidPort]));
+    }
 }
