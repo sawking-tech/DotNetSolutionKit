@@ -1,0 +1,16 @@
+using DotsKit.Io;
+using DotsKit.Planning;
+
+namespace DotsKit.Commands;
+
+/// <summary>Writes the post-upgrade summary report beside the manifest.</summary>
+internal interface IUpgradeReportWriter
+{
+    string? Write(Plan plan, WriteResult written, ProcessResult? build);
+}
+
+internal sealed class FileSystemUpgradeReportWriter : IUpgradeReportWriter
+{
+    public string? Write(Plan plan, WriteResult written, ProcessResult? build) =>
+        UpgradeReport.Write(plan, written, build);
+}

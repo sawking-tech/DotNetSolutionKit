@@ -11,9 +11,10 @@ namespace DotsKit.Commands;
 /// written only while it is as the command found it (<see cref="TreeStart"/>), so a file saved, a branch checked out
 /// or a commit made while the plan was built or waited for a yes is not written over.
 /// </summary>
-internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null)
+internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null, IUpgradeReportWriter? reportWriter = null)
 {
     private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), new FileSystemManifestStore());
+    private readonly IUpgradeReportWriter reportWriter = reportWriter ?? new FileSystemUpgradeReportWriter();
     public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct) =>
         (await ExecuteAsync(plan, options, start, ct)).Code;
 
@@ -59,7 +60,7 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
         }
         var conflicts = written.Conflicts.Count > 0;
         var code = conflicts ? Conflicts(written.Conflicts, plan.Protected) : await BuildAsync(plan, written, options, ct);
-        if (conflicts && UpgradeReport.Write(plan, written, null) is { } conflictReport)
+        if (conflicts && reportWriter.Write(plan, written, null) is { } conflictReport)
         {
             terminal.Info($"  report    {Path.GetRelativePath(plan.Root, conflictReport)} (not in git)");
         }
@@ -213,7 +214,7 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
         }
 
         var build = result.Build;
-        if (UpgradeReport.Write(plan, written, build) is { } reportPath)
+        if (reportWriter.Write(plan, written, build) is { } reportPath)
         {
             terminal.Info($"  report    {Path.GetRelativePath(plan.Root, reportPath)} (not in git)");
         }

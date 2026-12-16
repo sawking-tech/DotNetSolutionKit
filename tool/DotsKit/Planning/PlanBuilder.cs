@@ -17,9 +17,11 @@ namespace DotsKit.Planning;
 internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFiles ignored,
     ReferenceRepair repair, IIgnoreRules rules, IStyleFormat style, IGitPatterns patterns,
     string root, Manifest? current, Manifest next, MergeMode mode, PartStep? step, CancellationToken ct,
-    bool readPlan = false, IPlanStore? planStore = null)
+    bool readPlan = false, IPlanStore? planStore = null, IProtectedRegistryLoader? registryLoader = null,
+    IRunWorkspace? workspace = null)
 {
     private readonly IPlanStore planStore = planStore ?? new FileSystemPlanStore();
+    private readonly IProtectedRegistryLoader registryLoader = registryLoader ?? new FileSystemProtectedRegistryLoader();
     private string? baseDir;
     private string? nextDir;
     private int formatted;
@@ -85,7 +87,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         ignore = await Ignored();
         if (current is not null)
         {
-            registry = await ProtectedRegistry.Load(root, nextDir).MatchAsync(root, patterns, AllCandidates(), ct);
+            registry = await registryLoader.Load(root, nextDir).MatchAsync(root, patterns, AllCandidates(), ct);
         }
 
         return this;
@@ -207,7 +209,9 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
 
         enriched = enriched with { Parts = parts, MovedTo = movedTo, Map = map, PathParts = pathParts };
         types = moves.Within(enriched.InDoneOrThis);
-        (baseDir, nextDir) = (Folders.Overlay(baseDir, nextDir!, enriched.InDone), Folders.Overlay(baseDir, nextDir!, enriched.InDoneOrThis));
+        (baseDir, nextDir) = (
+            Folders.Overlay(baseDir, nextDir!, enriched.InDone, workspace?.NewTemp("overlay")),
+            Folders.Overlay(baseDir, nextDir!, enriched.InDoneOrThis, workspace?.NewTemp("overlay")));
         cachedBaseFiles = null;
         cachedNextFiles = null;
         // The repair of the trees covers the files of the parts merged so far and this one: a file of a part not
@@ -232,7 +236,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         // A new solution in an empty folder is unpacked, not merged. Beside files it merges by git, like an upgrade:
         // an empty tree then stands for what the template gave before.
         var byGit = current is not null || !SolutionRoot.IsEmpty(root);
-        var baseTree = baseDir ?? (byGit ? Folders.NewTemp("empty-base") : null);
+        var baseTree = baseDir ?? (byGit ? workspace?.NewTemp("empty-base") ?? Folders.NewTemp("empty-base") : null);
         IReadOnlyList<Change> changes;
         if (byGit)
         {
@@ -249,7 +253,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         // WithRegistry takes no match, matches the changed paths here, as the monolith did.
         var changed = changes.Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
         var protectedFiles = current is null
-            ? await ProtectedRegistry.Load(root, nextDir!).MatchAsync(root, patterns, [.. changed], ct)
+            ? await registryLoader.Load(root, nextDir!).MatchAsync(root, patterns, [.. changed], ct)
             : registry.Where(kv => changed.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         if (current is null)
         {

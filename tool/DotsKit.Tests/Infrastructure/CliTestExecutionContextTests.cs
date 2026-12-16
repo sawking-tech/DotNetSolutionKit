@@ -33,6 +33,11 @@ internal sealed class CliTestExecutionContextTests
             sp.GetRequiredService<UpgradeCommand>().ShouldNotBeNull();
             sp.GetRequiredService<InitCommand>().ShouldNotBeNull();
             sp.GetRequiredService<IUpgradeSaga>().ShouldNotBeNull();
+            sp.GetRequiredService<IPlanStore>().ShouldNotBeNull();
+            sp.GetRequiredService<IManifestStore>().ShouldNotBeNull();
+            sp.GetRequiredService<IProtectedRegistryLoader>().ShouldNotBeNull();
+            sp.GetRequiredService<IUpgradeReportWriter>().ShouldNotBeNull();
+            sp.GetRequiredService<ISdkChecker>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanner>().ShouldNotBeNull();
             sp.GetRequiredService<IPlanWriter>().ShouldNotBeNull();
             sp.GetRequiredService<PlanExecution>().ShouldNotBeNull();

@@ -47,9 +47,11 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<StyleMergeDriver>();
         services.AddScoped<ITemplateReleases, GitTemplateReleases>();
 
-        // State stores & saga
+        // State stores, loaders & saga
         services.AddScoped<IPlanStore, FileSystemPlanStore>();
         services.AddScoped<IManifestStore, FileSystemManifestStore>();
+        services.AddScoped<IProtectedRegistryLoader, FileSystemProtectedRegistryLoader>();
+        services.AddScoped<IUpgradeReportWriter, FileSystemUpgradeReportWriter>();
         services.AddScoped<IUpgradeSaga, UpgradeSaga>();
 
         // Staging & template source
@@ -81,7 +83,9 @@ internal static class DotsKitServiceCollectionExtensions
             sp.GetRequiredService<IStyleFormat>(),
             sp.GetRequiredService<IGitPatterns>(),
             sp.GetRequiredService<ITerminal>(),
-            planStore: sp.GetRequiredService<IPlanStore>()));
+            planStore: sp.GetRequiredService<IPlanStore>(),
+            registryLoader: sp.GetRequiredService<IProtectedRegistryLoader>(),
+            workspace: sp.GetRequiredService<IRunWorkspace>()));
         services.AddScoped<PlanReport>();
         services.AddScoped<IGitMerge>(sp => new GitTemplateMerge(
             sp.GetRequiredService<IProcessRunner>(),
@@ -116,7 +120,8 @@ internal static class DotsKitServiceCollectionExtensions
                 opts.ToolVersion,
                 opts.OnSources,
                 sp.GetRequiredService<IUpgradeSaga>(),
-                sp.GetRequiredService<IManifestStore>());
+                sp.GetRequiredService<IManifestStore>(),
+                sp.GetRequiredService<IProtectedRegistryLoader>());
         });
         services.AddScoped<InitCommand>(sp =>
         {

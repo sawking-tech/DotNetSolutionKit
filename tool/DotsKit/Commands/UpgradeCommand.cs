@@ -28,12 +28,14 @@ namespace DotsKit.Commands;
 /// <param name="onSources">The tool runs against the template's sources: it upgrades any release to them.</param>
 /// <param name="saga">Owns the upgrade state machine and stored plan transitions; defaults to the file system saga.</param>
 /// <param name="manifestStore">Reads and writes <c>.dotskit/manifest.json</c>; defaults to the file system store.</param>
+/// <param name="registryLoader">Loads the protected-files registry; defaults to the file system loader.</param>
 internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, IGit git, Merging.IIgnoredFiles ignored, IBuilder builder,
     IStaging staging, IGitPatterns patterns, ITerminal terminal, Random random, string toolVersion, bool onSources,
-    IUpgradeSaga? saga = null, IManifestStore? manifestStore = null)
+    IUpgradeSaga? saga = null, IManifestStore? manifestStore = null, IProtectedRegistryLoader? registryLoader = null)
 {
     private readonly IManifestStore manifestStore = manifestStore ?? new FileSystemManifestStore();
     private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), manifestStore ?? new FileSystemManifestStore());
+    private readonly IProtectedRegistryLoader registryLoader = registryLoader ?? new FileSystemProtectedRegistryLoader();
     public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
     {
         if (options.TemplateArgs.Count > 0)
@@ -237,7 +239,7 @@ internal sealed class UpgradeCommand(IPlanner planner, PlanExecution execution, 
     {
         var target = (current.InWordsOf(targetVersion).WithTemplate(targetVersion).Widened()) with { Upgrade = null };
         var nextDir = await staging.BuildAsync(target, withSolutionFile: false, ct);
-        var registry = ProtectedRegistry.Load(root, nextDir);
+        var registry = registryLoader.Load(root, nextDir);
         var named = await registry.MatchAsync(root, patterns, files, ct);
         return registry.Files.Count == 0 ? _ => true : named.ContainsKey;
     }

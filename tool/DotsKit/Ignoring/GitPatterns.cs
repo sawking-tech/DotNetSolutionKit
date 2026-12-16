@@ -29,7 +29,8 @@ internal sealed record PatternMatch(string Pattern, string Source, int Line, str
 /// added or changed here goes there too.
 /// </summary>
 /// <param name="runner">Runs git.</param>
-internal sealed class GitPatterns(IProcessRunner runner) : IGitPatterns
+/// <param name="workspace">Optional scoped workspace for temporary pattern repositories; falls back to process run folder.</param>
+internal sealed class GitPatterns(IProcessRunner runner, IRunWorkspace? workspace = null) : IGitPatterns
 {
     public async Task<IReadOnlyList<PatternMatch>> MatchAsync(string root, IReadOnlyList<PatternFile> files, IReadOnlyList<string> candidates, CancellationToken ct)
     {
@@ -38,7 +39,7 @@ internal sealed class GitPatterns(IProcessRunner runner) : IGitPatterns
             return [];
         }
 
-        var temp = Folders.NewTemp("patterns");
+        var temp = workspace?.NewTemp("patterns") ?? Folders.NewTemp("patterns");
         try
         {
             var repository = Path.Combine(temp, "repository");

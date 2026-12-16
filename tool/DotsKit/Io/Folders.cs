@@ -261,9 +261,9 @@ internal static class Folders
     /// A new tree of <paramref name="baseDir"/>'s files, where every path <paramref name="fromNext"/> takes comes from
     /// <paramref name="nextDir"/> instead: a file there is written, one only in the base is left out.
     /// </summary>
-    public static string Overlay(string baseDir, string nextDir, Func<string, bool> fromNext)
+    public static string Overlay(string baseDir, string nextDir, Func<string, bool> fromNext, string? targetTree = null)
     {
-        var tree = NewTemp("overlay");
+        var tree = targetTree ?? NewTemp("overlay");
         var created = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var (from, file) in RelativeFiles(baseDir).Where(f => !fromNext(f)).Select(f => (baseDir, f))
             .Concat(RelativeFiles(nextDir).Where(fromNext).Select(f => (nextDir, f))))
