@@ -39,6 +39,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     private IReadOnlyList<string>? cachedSolutionFiles;
     private IReadOnlyList<string>? cachedBaseFiles;
     private IReadOnlyList<string>? cachedNextFiles;
+    private Task<string>? pendingNext;
 
     private IReadOnlyList<string> RootFiles() => cachedSolutionFiles ??= [.. Folders.RelativeFiles(root)];
     private IReadOnlyList<string> BaseFiles() => baseDir is null ? [] : cachedBaseFiles ??= [.. Folders.RelativeFiles(baseDir)];
@@ -47,10 +48,28 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     private IReadOnlyList<string> AllCandidates() =>
         [.. RootFiles().Concat(NextFiles()).Concat(BaseFiles()).Distinct(StringComparer.Ordinal)];
 
-    /// <summary>The template's output the solution came from, laid out by the union of the two styles with the target.</summary>
+    /// <summary>The template's output the solution came from; starts staging the target in parallel so both trees build concurrently.</summary>
     public async Task<PlanBuilder> From()
     {
-        baseDir = current is null ? null : await staging.BuildAsync(current, withSolutionFile: false, ct);
+        if (current is null)
+        {
+            baseDir = null;
+            return this;
+        }
+
+        // Start staging the target tree in parallel with the base tree; To() awaits pendingNext.
+        var fromTask = staging.BuildAsync(current, withSolutionFile: false, ct);
+        pendingNext = staging.BuildAsync(next, withSolutionFile: false, ct);
+        try
+        {
+            baseDir = await fromTask;
+        }
+        catch
+        {
+            _ = pendingNext.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            throw;
+        }
+
         return this;
     }
 
@@ -62,7 +81,10 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
     /// </summary>
     public async Task<PlanBuilder> To()
     {
-        nextDir = await staging.BuildAsync(next, withSolutionFile: current is null, ct);
+        nextDir = pendingNext is not null
+            ? await pendingNext
+            : await staging.BuildAsync(next, withSolutionFile: current is null, ct);
+        pendingNext = null;
         if (baseDir is not null && !mode.NoStyle)
         {
             var both = BothChanged.CSharp(root, baseDir, nextDir);
