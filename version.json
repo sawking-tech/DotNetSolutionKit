@@ -1,15 +1,25 @@
 {
-  "version": "4.0.0-alpha",
+  "version": "4.0.0-beta.1",
   "releaseNotes": {
-    "4.0.0-alpha": {
-      "headline": "The template and dotskit move to .NET 10.",
+    "4.0.0-beta.1": {
+      "headline": "The template and dotskit move to .NET 10, with a faster, DI-backed upgrade engine, SDK preflight, and structured JSONL diagnostics.",
       "highlights": [
-        "All generated projects, the Dockerfile and the CI workflows target .NET 10 (net10.0) with updated 10.x framework and EF Core packages."
+        "All generated projects, Dockerfile, CI workflows, and dotskit itself target .NET 10 (net10.0) with updated 10.x framework and EF Core packages.",
+        "Preflight .NET SDK check: before confirming or writing files, dotskit checks dotnet --list-sdks against the target global.json (honoring rollForward) and stops with an OS-specific install command if the required SDK is missing (--no-build skips it).",
+        "Structured JSONL diagnostics: inside a solution, dotskit writes JSON Lines logs to .dotskit/logs/ (auto-excluded in .git/info/exclude, rotated to 20 runs), mirrors all terminal output and global/expected exceptions, and keeps stdout/stderr clean; --verbose or DOTSKIT_LOG=debug|trace includes external git/dotnet timings.",
+        "Faster multi-service upgrades: installed template hives are cloned (~15 ms) instead of reinstalling per service, generated All.sln membership is read in memory via SolutionProjects.InTree, and base/target template trees stage concurrently (cutting a cold 5-service 63-project upgrade from 57s to 35s).",
+        "Hardened upgrade engine and DI architecture: Core/Planning separation, UpgradeSaga, stateless ReferenceRepair, typed IHttpClientFactory clients with automatic transient HTTP retries, PlanValidator pre-write invariant checks, FileAtoms 5-atom strictness lattice (schema v2 foundation), and Z3 formal specs in spec/planner/.",
+        "Over 30 edge-case fixes across merging, reference repair, and version handling: TypeIndex CS0234 multi-type namespaces and generic/async extension methods, SemVer 2.0 pre-release ordering (-rc to release), 4-number MSBuild diagnostic spans, --allow-dirty rollback on declined confirmation, .slnx and comma-named projects in SolutionProjects, relative/dangling symlinks in FileText, and legacy SolutionReader Hangfire inference."
       ],
       "ru": {
-        "headline": "Шаблон и dotskit переходят на .NET 10.",
+        "headline": "Шаблон и dotskit переходят на .NET 10: ускоренный движок обновления на DI, preflight-проверка SDK и структурированные JSONL-логи.",
         "highlights": [
-          "Все генерируемые проекты, Dockerfile и CI-воркфлоу переведены на .NET 10 (net10.0) с обновлёнными пакетами 10.x."
+          "Все генерируемые проекты, Dockerfile, CI-воркфлоу и сам dotskit переведены на .NET 10 (net10.0) с обновлёнными пакетами 10.x.",
+          "Preflight-проверка .NET SDK: до подтверждения и записи файлов dotskit сверяет dotnet --list-sdks с целевым global.json (с учётом rollForward) и останавливается с командой установки под текущую ОС, если нужного SDK нет (--no-build пропускает проверку).",
+          "Структурированные JSONL-логи: внутри решения dotskit пишет диагностику в .dotskit/logs/ (папка автоматически исключается в .git/info/exclude, хранятся последние 20 запусков), зеркалирует весь вывод терминала и исключения, не засоряя stdout/stderr; --verbose или DOTSKIT_LOG=debug|trace добавляют тайминги вызовов git и dotnet.",
+          "Ускорение многосервисных обновлений: установленный hive шаблона клонируется за ~15 ms вместо повторного dotnet new install на каждый сервис, состав All.sln для сгенерированных деревьев читается в памяти через SolutionProjects.InTree, а базовое и целевое деревья генерируются параллельно (холодный прогон 5-сервисного решения на 63 проектах сократился с 57 с до 35 с).",
+          "Укрепление движка и DI-архитектура: выделение Core/Planning, UpgradeSaga, stateless ReferenceRepair, типизированные клиенты IHttpClientFactory с автоматическими ретраями временных сетевых сбоев, runtime-валидатор PlanValidator до первой записи, 5-атомная решётка FileAtoms (фундамент schema v2) и формальные Z3-спеки в spec/planner/.",
+          "Более 30 исправленных краевых багов в слиянии, починке ссылок и работе с версиями: автопочинка CS0234 для namespace с несколькими типами и generic/async extension-методы в TypeIndex, SemVer 2.0 сравнение pre-release (-rc -> релиз), 4-числовые спаны в BuildErrors, откат --allow-dirty при отказе n, поддержка .slnx и имён с запятой в SolutionProjects, относительные и битые симлинки в FileText, и вывод Hangfire в SolutionReader без compose."
         ]
       }
     },
