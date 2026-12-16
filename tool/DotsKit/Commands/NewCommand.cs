@@ -71,7 +71,14 @@ internal sealed class NewCommand(IPlanner planner, IPlanExecution execution, IGi
         try
         {
             var start = await TreeStart.OfAsync(git, root, options, ct);
-            return await RunAsync(root, current, command, options, start, ct);
+            var plan = await planner.BuildAsync(root, current, Next(current, command), new Merging.MergeMode(options.Force, options.MarkBase), ct);
+            var (code, written) = await execution.ExecuteAsync(plan, options, start, ct);
+            if (!written && taken is { } uncommitted && !await git.MergeInProgressAsync(root, ct))
+            {
+                await git.UncommitAsync(root, uncommitted.Previous, ct);
+            }
+
+            return code;
         }
         catch (Exception failure)
         {

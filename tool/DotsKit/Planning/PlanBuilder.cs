@@ -264,7 +264,7 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
 
         // Every solution file the plan writes by dotnet sln (ADR-010): one of the structural-aggregator class, merged
         // beside the branch and listed by its projects. All.sln is one of them, not the only one.
-        var solutionFiles = registry.Where(kv => kv.Value.Class == FileClass.StructuralAggregator && (Layout.IsSolutionName(kv.Key) || kv.Key == Layout.VersionJson))
+        var solutionFiles = registry.Where(kv => kv.Value.Class == FileClass.StructuralAggregator && Layout.IsSolutionName(kv.Key))
             .Select(kv => kv.Key).Order(StringComparer.Ordinal).ToList();
         var membership = SolutionProjects.MembershipOf(root, baseDir!, nextDir!, solutionFiles);
         return new Plan(root, next, [.. changes.Where(c => !solutionFiles.Contains(c.Path))], membership, packages, types,
@@ -311,10 +311,10 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
             .Select(m => (From: map.OrderablePartOf(m.From.Project), To: map.OrderablePartOf(m.To.Project)))
             .Where(m => m.From is not null && m.To is not null && m.From != m.To)
             .Select(m => (m.From!, m.To!));
-        // A file the template moves is the same edge: the part it leaves keeps its old text until the part it goes to
-        // has the new files, or the source builds against types the destination has not brought yet (ADR-010).
+        // A file the template moves is the same edge: fileRenames maps newPath -> oldPath, so the part it leaves
+        // (Value) keeps its old text until the part it goes to (Key) has the new files (ADR-010).
         var fileMoves = fileRenames
-            .Select(m => (From: map.PartOf(m.Key), To: map.PartOf(m.Value)))
+            .Select(m => (From: map.PartOf(m.Value), To: map.PartOf(m.Key)))
             .Where(m => m.From != m.To);
         return PartReferences.WithMoves(graph, moves.Concat(fileMoves)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
     }

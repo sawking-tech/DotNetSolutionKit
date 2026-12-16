@@ -265,10 +265,18 @@ internal sealed partial class TemplateArgs
     }
 
     private static string[] Channels(TemplateArgs args) =>
-        (args[Notify] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        (args[Notify] ?? "").Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    private static int Rank(string? messaging) =>
-        Array.FindIndex(MessagingOrder, m => string.Equals(m, messaging, StringComparison.OrdinalIgnoreCase));
+    private static int Rank(string? messaging)
+    {
+        var normalized = messaging?.ToLowerInvariant() switch
+        {
+            "direct" => "rabbitmq:direct",
+            "outbox" => "rabbitmq:outbox",
+            var other => other,
+        };
+        return Array.FindIndex(MessagingOrder, m => string.Equals(m, normalized, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
     /// The command that generates the solution - Common, the root, All.sln - with this service as its first, in

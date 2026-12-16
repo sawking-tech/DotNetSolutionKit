@@ -156,7 +156,15 @@ internal sealed class UpgradeCommand
             : null;
         try
         {
-            return await run();
+            var code = await run();
+            if (code == ExitCode.Failed && uncommitted is { } taken
+                && !await git.MergeInProgressAsync(root, ct)
+                && string.Equals(await git.CleanHeadAsync(root, ct), taken.Commit, StringComparison.Ordinal))
+            {
+                await git.UncommitAsync(root, taken.Previous, ct);
+            }
+
+            return code;
         }
         catch (Exception failure)
         {

@@ -72,40 +72,76 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, IRef
             // held the written part. Merging again would read the resolution as the team's side and conflict with it.
             conflicts = [];
         }
-        // The manifest names the files the merge left in conflict, so the run after the resolution says what is left of
-        // them rather than starting the count over (ADR-010).
-        transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(
-            plan.Written(conflicts.Count > 0).WithConflicts(conflicts).Serialize()));
-        // A pin the upgrade spends is written back beside the merge, with the lines the team wrote around it: the
-        // team sees the change in the review, git commits it with the part, and git merge --abort puts it back too.
-        // Every file of the rules takes its own share of the spent pins, wherever in the tree it sits.
-        IReadOnlyList<string> pins = [];
-        List<string> reviewed = [];
-        foreach (var file in DotskitIgnores.Load(plan.Root))
+        var mergedByGit = plan.ByGit is not null && !mergeStands;
+        try
         {
-            if (PinReview.Of(file, Spent(plan), plan.Ignore?.Version ?? plan.Next.Template) is not { Lines.Count: > 0 } review)
+            // The manifest names the files the merge left in conflict, so the run after the resolution says what is left of
+            // them rather than starting the count over (ADR-010).
+            transaction.Write(Layout.ManifestPath, System.Text.Encoding.UTF8.GetBytes(
+                plan.Written(conflicts.Count > 0).WithConflicts(conflicts).Serialize()));
+            // A pin the upgrade spends is written back beside the merge, with the lines the team wrote around it: the
+            // team sees the change in the review, git commits it with the part, and git merge --abort puts it back too.
+            // Every file of the rules takes its own share of the spent pins, wherever in the tree it sits.
+            IReadOnlyList<string> pins = [];
+            List<string> reviewed = [];
+            foreach (var file in DotskitIgnores.Load(plan.Root))
             {
-                continue;
+                if (PinReview.Of(file, Spent(plan), plan.Ignore?.Version ?? plan.Next.Template) is not { Lines.Count: > 0 } review)
+                {
+                    continue;
+                }
+
+                transaction.Write(file.PathIn(plan.Root), System.Text.Encoding.UTF8.GetBytes(review.Text));
+                reviewed.Add(file.PathIn(plan.Root));
+                pins = [.. pins, .. review.Lines];
             }
 
-            transaction.Write(file.PathIn(plan.Root), System.Text.Encoding.UTF8.GetBytes(review.Text));
-            reviewed.Add(file.PathIn(plan.Root));
-            pins = [.. pins, .. review.Lines];
+            foreach (var solution in plan.Membership.Solutions.Where(s => !s.Change.IsEmpty))
+            {
+                transaction.Guard(solution.SolutionFile);
+            }
+
+            if (plan.ByGit is null)
+            {
+                await transaction.CommitAsync(() => ApplyMembershipAsync(plan, ct));
+                var (repaired, notes) = await RepairWrittenAsync(plan, conflicts, ct);
+                return new(conflicts, repaired, [], pins, notes);
+            }
+
+            var solutionFilesToStage = SolutionFilesToStage(plan);
+            var (mergedRepaired, mergedNotes) = await WriteBesideTheMergeAsync(plan, transaction, reviewed, conflicts, solutionFilesToStage, ct);
+            return new(conflicts, mergedRepaired, git.Taken, pins, mergedNotes);
+        }
+        catch (Exception failure) when (mergedByGit)
+        {
+            await git.AbortKeepingTheCauseAsync(plan.Root, failure);
+            throw;
+        }
+    }
+
+    private static IReadOnlyList<string> SolutionFilesToStage(Plan plan)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var solution in plan.Membership.Solutions)
+        {
+            files.Add(solution.SolutionFile);
         }
 
-        if (!plan.Membership.IsEmpty)
+        foreach (var change in plan.Changes.Where(c => Layout.IsMainSolutionFile(c.Path)))
         {
-            transaction.Guard(SolutionFile(plan.Root));
+            files.Add(change.Path);
         }
 
-        if (plan.ByGit is null)
+        if (files.Count == 0 && Directory.Exists(Layout.ServicesOf(plan.Root)))
         {
-            await transaction.CommitAsync(() => ApplyMembershipAsync(plan, ct));
-            var (repaired, notes) = await RepairWrittenAsync(plan, conflicts, ct);
-            return new(conflicts, repaired, [], pins, notes);
+            var found = Directory.GetFiles(Layout.ServicesOf(plan.Root), Layout.SolutionPattern);
+            if (found.Length == 1)
+            {
+                files.Add(Path.GetRelativePath(plan.Root, found[0]).Replace('\\', '/'));
+            }
         }
-        var (mergedRepaired, mergedNotes) = await WriteBesideTheMergeAsync(plan, transaction, reviewed, conflicts, SolutionFile(plan.Root), ct);
-        return new(conflicts, mergedRepaired, git.Taken, pins, mergedNotes);
+
+        return [.. files.Order(StringComparer.Ordinal)];
     }
     /// <summary>
     /// The usings of namespaces the template gave up, repaired from the text before any build, in every project of
@@ -152,9 +188,6 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, IRef
         }
     }
 
-    /// <summary>All.sln relative to the root; a solution there already has it, a new one not yet.</summary>
-    private static string SolutionFile(string root) => Path.GetRelativePath(root, Layout.SolutionFileOf(root)).Replace('\\', '/');
-
     /// <summary>
     /// The spent pins with whether the solution still differs from the template there, once the merge is written: a file
     /// the team edited differs and keeps its rule for another round; one the merge brought to the template's own text
@@ -196,37 +229,29 @@ internal sealed class PlanWriter(ISolutionProjects projects, IGitMerge git, IRef
     /// the files the branch left out, which git does not know - and the abort takes back the merge. The repair
     /// leaves a file in conflict alone, so staging never marks one resolved.
     /// </summary>
-    private async Task<(IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Notes)> WriteBesideTheMergeAsync(Plan plan, FileTransaction transaction, List<string> reviewed, IReadOnlyList<string> conflicts, string solutionFile, CancellationToken ct)
+    private async Task<(IReadOnlyList<Repair> Repaired, IReadOnlyList<string> Notes)> WriteBesideTheMergeAsync(Plan plan, FileTransaction transaction, List<string> reviewed, IReadOnlyList<string> conflicts, IReadOnlyList<string> solutionFiles, CancellationToken ct)
     {
-        try
+        IReadOnlyList<Repair> repaired = [];
+        IReadOnlyList<string> notes = [];
+        await transaction.CommitAsync(async () =>
         {
-            IReadOnlyList<Repair> repaired = [];
-            IReadOnlyList<string> notes = [];
-            await transaction.CommitAsync(async () =>
+            await ApplyMembershipAsync(plan, ct);
+            await git.StageAsync(plan.Root, [Layout.ManifestPath, .. solutionFiles], ct);
+            // A file the team may have put into its own .gitignore: a merge commit takes it whole, as the team's own
+            // file, so it is staged whether the solution's rules hide it or not.
+            if (reviewed.Count > 0)
             {
-                await ApplyMembershipAsync(plan, ct);
-                await git.StageAsync(plan.Root, [Layout.ManifestPath, solutionFile], ct);
-                // A file the team may have put into its own .gitignore: a merge commit takes it whole, as the team's own
-                // file, so it is staged whether the solution's rules hide it or not.
-                if (reviewed.Count > 0)
-                {
-                    await git.StageAsync(plan.Root, reviewed, ct, force: true);
-                }
-                (repaired, notes) = await RepairAsync(plan, conflicts, ct);
-                var written = repaired.Select(RepairReport.FileOf).Concat(repaired.OfType<CentralizeVersion>().Select(c => c.Central))
-                    .Select(f => Path.GetRelativePath(plan.Root, f).Replace('\\', '/')).Distinct().ToList();
-                if (written.Count > 0)
-                {
-                    await git.StageAsync(plan.Root, written, ct);
-                }
-            });
-            return (repaired, notes);
-        }
-        catch (Exception failure)
-        {
-            await git.AbortKeepingTheCauseAsync(plan.Root, failure);
-            throw;
-        }
+                await git.StageAsync(plan.Root, reviewed, ct, force: true);
+            }
+            (repaired, notes) = await RepairAsync(plan, conflicts, ct);
+            var written = repaired.Select(RepairReport.FileOf).Concat(repaired.OfType<CentralizeVersion>().Select(c => c.Central))
+                .Select(f => Path.GetRelativePath(plan.Root, f).Replace('\\', '/')).Distinct().ToList();
+            if (written.Count > 0)
+            {
+                await git.StageAsync(plan.Root, written, ct);
+            }
+        });
+        return (repaired, notes);
     }
 
     /// <summary>A deletion carries no content; everything else the plan carries is written as it is.</summary>

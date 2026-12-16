@@ -69,7 +69,7 @@ internal static class Layout
     /// nothing: what the tool does with it is the registry's word on its class (ADR-010).
     /// </summary>
     public static bool IsSolutionName(string path) =>
-        path.EndsWith(SolutionSuffix, StringComparison.OrdinalIgnoreCase) || path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
+        path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
 }
 
 internal enum ExitCode

@@ -26,7 +26,13 @@ internal sealed record TreeStart(string? Head, string? Files)
     private static string StampOf(string root)
     {
         var lines = Folders.RelativeFiles(root).Order(StringComparer.Ordinal)
-            .Select(path => new FileInfo(Path.Combine(root, path)) is var file ? $"{path}\0{file.Length}\0{file.LastWriteTimeUtc.Ticks}\n" : "");
+            .Select(path =>
+            {
+                var file = new FileInfo(Path.Combine(root, path));
+                return file.LinkTarget is { } target
+                    ? $"{path}\0L\0{target}\n"
+                    : $"{path}\0{file.Length}\0{file.LastWriteTimeUtc.Ticks}\n";
+            });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(lines))));
     }
 }

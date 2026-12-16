@@ -126,4 +126,26 @@ internal sealed class TemplateArgsTests
     {
         Should.Throw<ArgumentException>(() => TemplateArgs.Parse(["--http-port", invalidPort]));
     }
+
+    [TestCase("none", "direct", "direct")]
+    [TestCase("none", "outbox", "outbox")]
+    [TestCase("direct", "outbox", "outbox")]
+    [TestCase("outbox", "direct", "outbox")]
+    [TestCase("none", "rabbitmq:outbox", "rabbitmq:outbox")]
+    public void WidenBy_WidensLegacyAndCurrentMessagingValues(string solutionMessaging, string serviceMessaging, string expected)
+    {
+        var solution = Parse("-N", "ST", "--Messaging", solutionMessaging);
+        var service = Parse("-S", "Orders", "--Messaging", serviceMessaging);
+
+        solution.WidenBy(service)["Messaging"].ShouldBe(expected);
+    }
+
+    [Test]
+    public void WidenBy_DeduplicatesPipeSeparatedNotifyChannels()
+    {
+        var solution = Parse("-N", "ST", "--Notify", "email|sms");
+        var service = Parse("-S", "Orders", "--Notify", "email");
+
+        solution.WidenBy(service)["Notify"].ShouldBe("email,sms");
+    }
 }

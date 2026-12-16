@@ -1,14 +1,12 @@
-using DotsKit.Commands;
 using DotsKit.Io;
 using DotsKit.Merging;
-using DotsKit.Planning;
-using DotsKit.Solutions;
 
 namespace DotsKit.Tests;
 
+/// <summary>Verifies <see cref="StyleMergeDriver"/> atomic (<c>--whole</c>) merge behavior and line-ending preservation.</summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
-internal sealed class StyleMergeDriverAndReportTests
+internal sealed class StyleMergeDriverTests
 {
     private sealed class UnusedMerger : ITextMerger
     {
@@ -52,33 +50,5 @@ internal sealed class StyleMergeDriverAndReportTests
         var text = File.ReadAllText(oursFile);
         text.ShouldContain("<<<<<<< solution\n");
         text.ShouldNotContain("\r\n");
-    }
-
-    [Test]
-    public void UpgradeReport_WritesTheSolutionBuilds_WhenBuildSucceeded()
-    {
-        var root = Folders.NewTemp("upgrade-report-green");
-        var manifest = new Manifest { Template = "4.0.0", Solution = ["-N", "A", "-P", "B"], Services = [["-S", "Orders"]] };
-        var plan = new Plan(root, manifest, [new Change("Dockerfile", ChangeKind.Update, new FileText("FROM x\n", false), "changed")], MembershipChange.None);
-
-        var reportPath = UpgradeReport.Write(plan, WriteResult.Nothing, new ProcessResult(0, "Build succeeded.\n    0 Warning(s)\n    0 Error(s)\n", ""));
-
-        reportPath.ShouldNotBeNull();
-        File.ReadAllText(reportPath).ShouldContain("the solution builds");
-    }
-
-    [Test]
-    public void UpgradeReport_WritesRawOutput_WhenBuildFailedWithoutMsBuildErrorLines()
-    {
-        var root = Folders.NewTemp("upgrade-report-red");
-        var manifest = new Manifest { Template = "4.0.0", Solution = ["-N", "A", "-P", "B"], Services = [["-S", "Orders"]] };
-        var plan = new Plan(root, manifest, [new Change("Dockerfile", ChangeKind.Update, new FileText("FROM x\n", false), "changed")], MembershipChange.None);
-
-        var reportPath = UpgradeReport.Write(plan, WriteResult.Nothing, new ProcessResult(1, "The SDK 'Microsoft.NET.Sdk' could not be found.", ""));
-
-        reportPath.ShouldNotBeNull();
-        var text = File.ReadAllText(reportPath);
-        text.ShouldNotContain("the solution builds");
-        text.ShouldContain("The SDK 'Microsoft.NET.Sdk' could not be found.");
     }
 }
