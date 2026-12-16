@@ -81,6 +81,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
           DEV_MOVED: ${{ steps.inspect.outputs.dev_moved }}
         run: |
-          gh api -X POST "/repos/sawking-tech/DotNetSolutionKit.Samples/dispatches" \
-            -f event_type=released -f "client_payload[tag]=$TAG" -f "client_payload[dev_moved]=$DEV_MOVED"
-          echo "dispatched 'released' (tag=${TAG:-none}, dev_moved=$DEV_MOVED) to DotNetSolutionKit.Samples"
+          # Use workflow_dispatch rather than repository_dispatch: the app has Actions write on Samples alone,
+          # whereas /dispatches requires Contents write (HTTP 403).
+          gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full
+          echo "dispatched regenerate.yml (tag=${TAG:-none}, dev_moved=$DEV_MOVED) to DotNetSolutionKit.Samples"
