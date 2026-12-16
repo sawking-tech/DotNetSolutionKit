@@ -1,8 +1,12 @@
 using DotsKit.Commands;
 using DotsKit.Generation;
+using DotsKit.Ignoring;
 using DotsKit.Io;
+using DotsKit.Merging;
 using DotsKit.Planning;
 using DotsKit.Solutions;
+using DotsKit.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DotsKit.Tests;
 
@@ -61,9 +65,30 @@ internal sealed class UpgradeCommandTests
         /// <summary>The tool's version; the default is the fixture's, a test of a newer tool names its own.</summary>
         public string Tool { get; init; } = ToolVersion;
 
-        public UpgradeCommand Command() =>
-            new(new Planner(this), new PlanExecution(new PlanReport(new Terminal(this)), new Writer(this), new Builder(this), new ReferenceRepair(new RepairWriter(), new Builder(this), new SolutionTypesOnDisk()), new Terminal(this), new Git(this)),
-                new Git(this), new NoIgnores(), new Builder(this), new NoStaging(), new NoPatterns(), new Terminal(this), new Random(1), Tool, onSources: OnSources);
+        public CommandRunner Command() => new(this);
+
+        internal sealed class CommandRunner(Fakes fakes)
+        {
+            public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
+            {
+                await using var ctx = new CliTestExecutionContext(new DotsKitRunOptions(
+                    ToolVersion: fakes.Tool,
+                    OnSources: fakes.OnSources,
+                    Cooldown: new Cooldown(null, 0),
+                    SourcesFolder: () => null,
+                    SelfCommand: "dotskit"));
+                ctx.Register<IPlanner, Planner>(new Planner(fakes));
+                ctx.Register<IPlanWriter, Writer>(new Writer(fakes));
+                ctx.Register<IBuilder, Builder>(new Builder(fakes));
+                ctx.Register<ITerminal, Terminal>(new Terminal(fakes));
+                ctx.Register<IGit, Git>(new Git(fakes));
+                ctx.Register<IIgnoredFiles, NoIgnores>(new NoIgnores());
+                ctx.Register<IStaging, NoStaging>(new NoStaging());
+                ctx.Register<IGitPatterns, NoPatterns>(new NoPatterns());
+                ctx.Register(new Random(1));
+                return await ctx.ActAsync(sp => sp.GetRequiredService<UpgradeCommand>().RunAsync(options, folder, ct));
+            }
+        }
 
         /// <summary>No template output to generate: the registry then holds only the team's own entries.</summary>
         private sealed class NoStaging : IStaging

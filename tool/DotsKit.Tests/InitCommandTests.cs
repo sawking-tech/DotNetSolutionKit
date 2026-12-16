@@ -2,6 +2,8 @@ using DotsKit.Commands;
 using DotsKit.Generation;
 using DotsKit.Io;
 using DotsKit.Solutions;
+using DotsKit.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DotsKit.Tests;
 
@@ -42,7 +44,25 @@ internal sealed class InitCommandTests
         /// <summary>A release the template fails to generate by, as dotnet new fails on a choice it does not know.</summary>
         public string? Failing { get; init; }
 
-        public InitCommand Command() => new(new Staging(this), new Projects(this), new TagReleases(this), new Terminal(this), ToolVersion, OnSources);
+        public CommandRunner Command() => new(this);
+
+        internal sealed class CommandRunner(Fakes fakes)
+        {
+            public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
+            {
+                await using var ctx = new CliTestExecutionContext(new DotsKitRunOptions(
+                    ToolVersion: ToolVersion,
+                    OnSources: fakes.OnSources,
+                    Cooldown: new Cooldown(null, 0),
+                    SourcesFolder: () => null,
+                    SelfCommand: "dotskit"));
+                ctx.Register<IStaging, Staging>(new Staging(fakes));
+                ctx.Register<ISolutionProjects, Projects>(new Projects(fakes));
+                ctx.Register<ITemplateReleases, TagReleases>(new TagReleases(fakes));
+                ctx.Register<ITerminal, Terminal>(new Terminal(fakes));
+                return await ctx.ActAsync(sp => sp.GetRequiredService<InitCommand>().RunAsync(options, folder, ct));
+            }
+        }
 
         /// <summary>What the template "gives" is the solution as it is, so the check reproduces every file.</summary>
         private sealed class Staging(Fakes fakes) : IStaging

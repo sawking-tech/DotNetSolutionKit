@@ -1,7 +1,10 @@
 using DotsKit.Commands;
+using DotsKit.Generation;
 using DotsKit.Io;
 using DotsKit.Planning;
 using DotsKit.Solutions;
+using DotsKit.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DotsKit.Tests;
 
@@ -31,8 +34,26 @@ internal sealed class NewCommandTests
         public Manifest? Next { get; private set; }
         public List<string> Lines { get; } = [];
 
-        public NewCommand Command() =>
-            new(new Planner(this), new PlanExecution(new PlanReport(new Terminal(this)), new Writer(this), new Builder(), new ReferenceRepair(new RepairWriter(), new Builder(), new SolutionTypesOnDisk()), new Terminal(this), new Git(this)), new Git(this), Version, onSources: false);
+        public CommandRunner Command() => new(this);
+
+        internal sealed class CommandRunner(Fakes fakes)
+        {
+            public async Task<ExitCode> RunAsync(Options options, string folder, CancellationToken ct)
+            {
+                await using var ctx = new CliTestExecutionContext(new DotsKitRunOptions(
+                    ToolVersion: fakes.Version,
+                    OnSources: false,
+                    Cooldown: new Cooldown(null, 0),
+                    SourcesFolder: () => null,
+                    SelfCommand: "dotskit"));
+                ctx.Register<IPlanner, Planner>(new Planner(fakes));
+                ctx.Register<IPlanWriter, Writer>(new Writer(fakes));
+                ctx.Register<IBuilder, Builder>(new Builder());
+                ctx.Register<ITerminal, Terminal>(new Terminal(fakes));
+                ctx.Register<IGit, Git>(new Git(fakes));
+                return await ctx.ActAsync(sp => sp.GetRequiredService<NewCommand>().RunAsync(options, folder, ct));
+            }
+        }
 
         private sealed class Planner(Fakes fakes) : IPlanner
         {
