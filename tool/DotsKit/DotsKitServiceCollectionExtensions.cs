@@ -39,6 +39,7 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<IGitPatterns, GitPatterns>();
         services.AddScoped<IStyleFormat>(sp => new DotnetFormat(sp.GetRequiredService<IProcessRunner>(), TemplateStyleSource.Text));
         services.AddScoped<IBuilder, DotnetBuilder>();
+        services.AddScoped<ISdkChecker, DotnetSdkChecker>();
         services.AddScoped<IRepairWriter, RepairWriter>();
         services.AddScoped<ISolutionTypes, SolutionTypesOnDisk>();
         services.AddScoped<ReferenceRepair>();

@@ -11,7 +11,7 @@ namespace DotsKit.Commands;
 /// written only while it is as the command found it (<see cref="TreeStart"/>), so a file saved, a branch checked out
 /// or a commit made while the plan was built or waited for a yes is not written over.
 /// </summary>
-internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null)
+internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuilder builder, ReferenceRepair repair, ITerminal terminal, IGit git, IUpgradeSaga? saga = null, ISdkChecker? sdkChecker = null)
 {
     private readonly IUpgradeSaga saga = saga ?? new UpgradeSaga(new FileSystemPlanStore(), new FileSystemManifestStore());
     public async Task<ExitCode> RunAsync(Plan plan, Options options, TreeStart start, CancellationToken ct) =>
@@ -20,6 +20,11 @@ internal sealed class PlanExecution(PlanReport report, IPlanWriter writer, IBuil
     /// <summary>Executes the plan and reports whether the plan was actually written (false when the user declined confirmation).</summary>
     public async Task<(ExitCode Code, bool Written)> ExecuteAsync(Plan plan, Options options, TreeStart start, CancellationToken ct)
     {
+        if (sdkChecker is not null)
+        {
+            await sdkChecker.EnsureSatisfiedAsync(plan.NextTree, options.NoBuild, ct);
+        }
+
         report.Show(plan);
         if (!options.Yes && !terminal.Confirm("Write these changes?"))
         {
