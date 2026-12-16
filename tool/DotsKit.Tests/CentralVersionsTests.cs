@@ -140,4 +140,74 @@ internal sealed class CentralVersionsTests
 
         PackageVersions.Read(props)["Serilog"].ShouldBe("4.4.0");
     }
+
+    [Test]
+    public void Apply_WhenCentralFileHasNoItemGroup_CreatesItemGroupAndPreservesVersion()
+    {
+        var root = Folders.NewTemp("central-no-ig");
+        Directory.CreateDirectory(Path.Combine(root, "src"));
+        var central = Path.Combine(root, "src", "Directory.Packages.props");
+        var project = Path.Combine(root, "src", "App.csproj");
+        File.WriteAllText(central, "<Project>\n  <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>\n</Project>\n");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"Foo\" Version=\"1.2.3\" />\n  </ItemGroup>\n</Project>\n");
+
+        CentralVersions.Apply(new CentralizeVersion(project, "Foo", "1.2.3", central, null)).ShouldBeTrue();
+
+        File.ReadAllText(central).ShouldContain("<PackageVersion Include=\"Foo\" Version=\"1.2.3\" />");
+        File.ReadAllText(project).ShouldNotContain("Version=\"1.2.3\"");
+    }
+
+    [Test]
+    public void Apply_WhenItemGroupIsSingleLine_InsertsInsideItemGroup()
+    {
+        var root = Folders.NewTemp("central-single-line-ig");
+        Directory.CreateDirectory(Path.Combine(root, "src"));
+        var central = Path.Combine(root, "src", "Directory.Packages.props");
+        var project = Path.Combine(root, "src", "App.csproj");
+        File.WriteAllText(central, "<Project>\n  <ItemGroup><PackageVersion Include=\"A\" Version=\"1.0.0\" /></ItemGroup>\n</Project>\n");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <PackageReference Include=\"Foo\" Version=\"2.0.0\" />\n  </ItemGroup>\n</Project>\n");
+
+        CentralVersions.Apply(new CentralizeVersion(project, "Foo", "2.0.0", central, null)).ShouldBeTrue();
+
+        var updated = File.ReadAllText(central);
+        var doc = System.Xml.Linq.XDocument.Parse(updated);
+        doc.Descendants("ItemGroup").Single().Elements("PackageVersion").Count().ShouldBe(2);
+    }
+
+    [Test]
+    public void Apply_WhenProjectHasConditionalMultiVersionReferences_UsesVersionOverrideForDifferingVersion()
+    {
+        var root = Folders.NewTemp("central-multi-ver");
+        Directory.CreateDirectory(Path.Combine(root, "src"));
+        var central = Path.Combine(root, "src", "Directory.Packages.props");
+        var project = Path.Combine(root, "src", "App.csproj");
+        File.WriteAllText(central, "<Project>\n  <ItemGroup>\n  </ItemGroup>\n</Project>\n");
+        File.WriteAllText(project, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+                <PackageReference Include="Foo" Version="8.0.0" />
+              </ItemGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+                <PackageReference Include="Foo" Version="10.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        CentralVersions.Apply(new CentralizeVersion(project, "Foo", "8.0.0", central, null)).ShouldBeTrue();
+
+        var updatedProject = File.ReadAllText(project);
+        updatedProject.ShouldContain("VersionOverride=\"10.0.0\"");
+        updatedProject.ShouldNotContain("Version=\"8.0.0\"");
+    }
+
+    [TestCase("1.2.3+build42")]
+    [TestCase("[1.0.0, 2.0.0)")]
+    public void PackagePolicy_UpdatesNone_HoldsSemVerMetadataAndNuGetRanges(string hadVersion)
+    {
+        var policy = new PackagePolicy { Updates = PackagePolicy.None };
+
+        var decision = policy.Decide("Serilog", hadVersion, "2.0.0", majorUpgrade: true);
+
+        decision.Version.ShouldBe(hadVersion);
+    }
 }

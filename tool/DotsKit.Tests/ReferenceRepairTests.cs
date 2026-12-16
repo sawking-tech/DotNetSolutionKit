@@ -671,4 +671,13 @@ internal sealed class ReferenceRepairTests
         result.Build.Code.ShouldBe(0);
         commits.ShouldBe([0, 1], "one project still gets a second round - the first repair can uncover the second error");
     }
+
+    [TestCase("#if DEBUG\nusing System.Diagnostics;\n#endif\n\nnamespace App;\n", "App.Common")]
+    [TestCase("namespace App;\n\nclass Sample\n{\n    const string Snippet = \"\"\"\nusing System;\n\"\"\";\n}\n", "App.Common")]
+    public void UsingLines_Add_NeverInjectsInsidePreprocessorBlockOrRawStringLiteral(string source, string addedNamespace)
+    {
+        var edited = UsingLines.Add(source, addedNamespace);
+
+        edited.ShouldStartWith($"using {addedNamespace};\n");
+    }
 }

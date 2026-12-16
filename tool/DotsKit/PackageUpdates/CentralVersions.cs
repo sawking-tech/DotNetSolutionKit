@@ -69,13 +69,21 @@ internal static partial class CentralVersions
         var has = PackageVersions.Read(central.Text).GetValueOrDefault(repair.Package) ?? repair.Kept;
         if (has is null)
         {
-            Folders.WriteWhole(repair.Central, (central with { Text = Insert(central.Text, repair.Package, repair.Version) }).ToBytes());
+            var updatedCentral = Insert(central.Text, repair.Package, repair.Version);
+            if (updatedCentral is null)
+            {
+                return false;
+            }
+
+            Folders.WriteWhole(repair.Central, (central with { Text = updatedCentral }).ToBytes());
         }
 
-        var overrides = has is not null && has != repair.Version;
+        var centralVersion = has ?? repair.Version;
         var moved = Versioned().Replace(project.Text, m => !string.Equals(m.Groups["name"].Value, repair.Package, StringComparison.OrdinalIgnoreCase)
             ? m.Value
-            : overrides ? $"{m.Groups["head"].Value} VersionOverride=\"{m.Groups["version"].Value}\"{m.Groups["tail"].Value}" : m.Groups["head"].Value + m.Groups["tail"].Value);
+            : !string.Equals(m.Groups["version"].Value, centralVersion, StringComparison.Ordinal)
+                ? $"{m.Groups["head"].Value} VersionOverride=\"{m.Groups["version"].Value}\"{m.Groups["tail"].Value}"
+                : m.Groups["head"].Value + m.Groups["tail"].Value);
         Folders.WriteWhole(repair.Project, (project with { Text = moved }).ToBytes());
         return true;
     }
@@ -99,11 +107,30 @@ internal static partial class CentralVersions
 
     private const string BuildProps = "Directory.Build.props";
 
-    private static string Insert(string text, string package, string version)
+    private static string? Insert(string text, string package, string version)
     {
-        var end = text.LastIndexOf(ItemGroupEnd, StringComparison.Ordinal);
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var lineStart = text.LastIndexOf('\n', Math.Max(end, 0)) + 1;
-        return end < 0 ? text : text.Insert(lineStart, $"    <PackageVersion Include=\"{package}\" Version=\"{version}\" />{newLine}");
+        var item = $"    <PackageVersion Include=\"{package}\" Version=\"{version}\" />{newLine}";
+        var end = text.LastIndexOf(ItemGroupEnd, StringComparison.Ordinal);
+        if (end >= 0)
+        {
+            var lineStart = text.LastIndexOf('\n', end) + 1;
+            // If <ItemGroup> sits on the same line as </ItemGroup>, insert inside at `end` rather than before `<ItemGroup>`.
+            if (text[lineStart..end].Trim().Length > 0)
+            {
+                return text.Insert(end, $"{newLine}{item}  ");
+            }
+
+            return text.Insert(lineStart, item);
+        }
+
+        var projectEnd = text.LastIndexOf("</Project>", StringComparison.OrdinalIgnoreCase);
+        if (projectEnd < 0)
+        {
+            return null;
+        }
+
+        var projectLineStart = text.LastIndexOf('\n', projectEnd) + 1;
+        return text.Insert(projectLineStart, $"  <ItemGroup>{newLine}{item}  </ItemGroup>{newLine}");
     }
 }

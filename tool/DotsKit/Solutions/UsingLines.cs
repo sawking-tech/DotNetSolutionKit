@@ -36,7 +36,7 @@ internal static partial class UsingLines
             return text;
         }
 
-        var last = lines.FindLastIndex(l => AnyUsing().IsMatch(l));
+        var last = LastTopLevelUsingIndex(lines);
         lines.Insert(last + 1, $"using {ns};");
 
         // The style of the template's own edits: the usings stand apart from what follows them.
@@ -46,6 +46,58 @@ internal static partial class UsingLines
         }
 
         return LineEndings.Apply(string.Join('\n', lines), newline);
+    }
+
+    /// <summary>
+    /// Finds the last top-level <c>using</c> directive outside preprocessor <c>#if</c> blocks and before
+    /// any namespace/code/raw-string body so inserted usings never land inside <c>#if DEBUG</c> or string literals.
+    /// </summary>
+    private static int LastTopLevelUsingIndex(List<string> lines)
+    {
+        var last = -1;
+        var ifDepth = 0;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (trimmed.StartsWith("#if", StringComparison.Ordinal))
+            {
+                ifDepth++;
+                continue;
+            }
+
+            if (trimmed.StartsWith("#endif", StringComparison.Ordinal))
+            {
+                if (ifDepth > 0)
+                {
+                    ifDepth--;
+                }
+
+                continue;
+            }
+
+            if (trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (ifDepth == 0 && AnyUsing().IsMatch(lines[i]))
+            {
+                last = i;
+                continue;
+            }
+
+            if (ifDepth == 0)
+            {
+                break;
+            }
+        }
+
+        return last;
     }
 
     public static string Replace(string text, string old, string ns)

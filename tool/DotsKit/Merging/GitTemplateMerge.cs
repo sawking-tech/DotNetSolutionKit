@@ -210,6 +210,8 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         if (repairAlone.Count > 0)
         {
             await runner.RunCheckedAsync("git", ["checkout", "--theirs", "--", .. repairAlone], root, ct);
+            // Stage resolved files so they do not remain unmerged (UU) in the git index.
+            await runner.RunCheckedAsync("git", ["add", "--", .. repairAlone], root, ct);
         }
 
         Taken = [.. takenFromReport.Concat(resolvedByForce).Distinct().OrderBy(p => p, StringComparer.Ordinal)];
@@ -287,9 +289,28 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
         }
 
         var changed = false;
-        foreach (var line in diff.Output.Split('\n'))
+        var inHunk = false;
+        foreach (var raw in diff.Output.Split('\n'))
         {
-            if (line.StartsWith('-') && !line.StartsWith("---"))
+            var line = raw.TrimEnd('\r');
+            if (line.StartsWith("@@", StringComparison.Ordinal))
+            {
+                inHunk = true;
+                continue;
+            }
+
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal))
+            {
+                inHunk = false;
+                continue;
+            }
+
+            if (!inHunk)
+            {
+                continue;
+            }
+
+            if (line.StartsWith('-'))
             {
                 changed = true;
                 if (!AddedUsing().IsMatch(line[1..]))
@@ -297,11 +318,10 @@ internal sealed partial class GitTemplateMerge(IProcessRunner runner, string sel
                     return false;
                 }
             }
-
-            if (line.StartsWith('+') && !line.StartsWith("+++"))
+            else if (line.StartsWith('+'))
             {
                 changed = true;
-                if (line[1..] is not { } rest || (rest.Length > 0 && !AddedUsing().IsMatch(rest)))
+                if (line[1..] is { Length: > 0 } rest && !AddedUsing().IsMatch(rest))
                 {
                     return false;
                 }

@@ -70,10 +70,30 @@ internal sealed class IgnoreRules(IIgnorePatterns patterns) : IIgnoreRules
             .Where(m => byPlace.ContainsKey((m.Source, m.Line)))
             .GroupBy(m => byPlace[(m.Source, m.Line)])
             .ToDictionary(g => g.Key, g => (IReadOnlySet<string>)g.Select(m => m.Path).ToHashSet(StringComparer.Ordinal));
-        // A path is held when the rule that decided it still holds and the rule is no cancellation: git names a ! rule
-        // for the path it brings back, and a path brought back is the template's to write. The last rule wins, as in the
-        // files themselves.
-        var held = matches
+        // Evaluate active rules without expired pins masking them: a more specific expired pin must not un-ignore
+        // a file still protected by a broader permanent rule or higher-version pin.
+        IReadOnlyList<IgnoreMatch> activeMatches;
+        if (spent.Count == 0)
+        {
+            activeMatches = matches;
+        }
+        else
+        {
+            var spentLines = spent.Select(r => (r.Source, r.Line)).ToHashSet();
+            var activeFiles = files
+                .Select(f =>
+                {
+                    var activeText = string.Join('\n', f.Text.Split('\n').Select((line, idx) => spentLines.Contains((f.Source, idx + 1)) ? "" : line));
+                    return new DotskitIgnore(
+                        f.Source,
+                        [.. f.Rules.Where(r => !spentLines.Contains((r.Source, r.Line)))],
+                        activeText);
+                })
+                .ToList();
+            activeMatches = await patterns.MatchAsync(root, activeFiles, candidates, ct);
+        }
+
+        var held = activeMatches
             .Where(m => !m.Pattern.StartsWith('!')
                 && byPlace.TryGetValue((m.Source, m.Line), out var rule) && (rule.Pin is not { } pin || pin.Holds(to, from)))
             .Select(m => m.Path).ToHashSet(StringComparer.Ordinal);

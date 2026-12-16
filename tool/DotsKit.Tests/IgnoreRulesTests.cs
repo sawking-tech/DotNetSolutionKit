@@ -193,4 +193,27 @@ internal sealed class IgnoreRulesTests
         decision.Spent.ShouldHaveSingleItem().FilePath.ShouldBe("src/x/.dotskitignore");
         decision.Spent[0].Line.ShouldBe(1);
     }
+
+    [Test]
+    public async Task DecideAsync_ExpiredPin_DoesNotMaskBroaderPermanentIgnoreRule()
+    {
+        var root = Folders.NewTemp("ignore-expired-mask");
+        File.WriteAllText(Path.Combine(root, ".dotskitignore"), "deploy/**\ndeploy/compose/compose.yml@2.9\n");
+
+        var decision = await new IgnoreRules(new GitIgnorePatterns(new ProcessRunner())).DecideAsync(
+            root, "3.0.0", "2.9.0", ["deploy/compose/compose.yml"], CancellationToken.None);
+
+        decision.Held.ShouldContain("deploy/compose/compose.yml",
+            "an expired more-specific pin must not un-ignore a file still covered by a permanent rule");
+        decision.Spent.ShouldHaveSingleItem();
+    }
+
+    [TestCase("2.9.1+abc", true)]
+    [TestCase("3.0.0+abc", false)]
+    public void Pin_Holds_HandlesSemVerBuildMetadata(string version, bool expected)
+    {
+        var pin = IgnoreRule.Parse("a@2.9", 1, "")!.Pin;
+        pin.ShouldNotBeNull();
+        pin.Holds(version).ShouldBe(expected);
+    }
 }

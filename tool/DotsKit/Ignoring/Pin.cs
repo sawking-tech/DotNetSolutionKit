@@ -38,14 +38,14 @@ internal sealed partial record Pin(int Major, int? Minor, bool EveryMajor)
     /// <param name="from">The release the solution is on; <c>@major</c> is read against its major, and ignored for the others.</param>
     public bool Holds(string version, string from = "")
     {
-        if (!Version.TryParse(version.Split('-')[0], out var target))
+        if (!Version.TryParse(version.Split(['-', '+'])[0], out var target))
         {
             return false;
         }
 
         if (EveryMajor)
         {
-            return Version.TryParse(from.Split('-')[0], out var current) && target.Major == current.Major;
+            return Version.TryParse(from.Split(['-', '+'])[0], out var current) && target.Major == current.Major;
         }
 
         return (Minor is { } minor ? (target.Major, target.Minor).CompareTo((Major, minor)) : target.Major.CompareTo(Major)) <= 0;
@@ -57,7 +57,7 @@ internal sealed partial record Pin(int Major, int? Minor, bool EveryMajor)
     /// major on the new line, as the ADR asks the tool to re-pin it.
     /// </summary>
     public string RenewedTo(string version) =>
-        !Version.TryParse(version.Split('-')[0], out var target)
+        !Version.TryParse(version.Split(['-', '+'])[0], out var target)
             ? "major"
             : EveryMajor ? target.Major.ToString(System.Globalization.CultureInfo.InvariantCulture)
             : Minor is not null ? $"{target.Major}.{target.Minor}"

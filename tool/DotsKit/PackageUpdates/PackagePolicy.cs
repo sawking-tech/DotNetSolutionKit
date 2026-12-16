@@ -54,7 +54,12 @@ internal sealed record PackagePolicy
             return new(package, brought, null);
         }
 
-        if (!Version.TryParse(had.Split('-')[0], out var from) || !Version.TryParse(brought.Split('-')[0], out var to))
+        if (Updates == None)
+        {
+            return new(package, had, $"held on {had} by packages.updates \"{Updates}\", the template brings {brought}");
+        }
+
+        if (!Version.TryParse(had.Split(['-', '+'])[0], out var from) || !Version.TryParse(brought.Split(['-', '+'])[0], out var to))
         {
             return new(package, brought, $"{had} -> {brought}");
         }
