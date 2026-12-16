@@ -1,3 +1,4 @@
+using System.Net;
 using DotsKit.Commands;
 using DotsKit.Core.Planning;
 using DotsKit.Diagnostics;
@@ -71,7 +72,9 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<ITemplateReleases, GitTemplateReleases>();
         services.AddTransient<TransientHttpRetryHandler>();
         services.AddHttpClient<ITagArchive, TagArchive>().AddHttpMessageHandler<TransientHttpRetryHandler>();
-        services.AddHttpClient<IReleaseAge, ReleaseAge>().AddHttpMessageHandler<TransientHttpRetryHandler>();
+        services.AddHttpClient<IReleaseAge, ReleaseAge>()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
+            .AddHttpMessageHandler<TransientHttpRetryHandler>();
         services.AddHttpClient<IPackageTrust, PackageTrust>().AddHttpMessageHandler<TransientHttpRetryHandler>();
 
         // State stores, loaders & saga
@@ -96,7 +99,12 @@ internal static class DotsKitServiceCollectionExtensions
         {
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             var inner = new Staging(sp.GetRequiredService<ITemplateSource>(), sp.GetRequiredService<ISolutionProjects>());
-            return new CachedStaging(inner, opts.ToolVersion, opts.SourcesFolder);
+            return new CachedStaging(
+                inner,
+                opts.ToolVersion,
+                opts.SourcesFolder,
+                sp.GetRequiredService<IReleaseAge>(),
+                () => opts.Cooldown);
         });
 
         // Planning & execution

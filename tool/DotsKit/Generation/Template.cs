@@ -28,10 +28,10 @@ internal interface ITemplate
 /// <summary>Makes the template of a version; the version a manifest names may be older than the tool.</summary>
 internal interface ITemplateSource
 {
-    ITemplate Of(string version);
+    ITemplate Of(string version, bool enforceQuarantine = true);
 
     /// <summary>A new template of the version with its own hive, for a generation that runs beside another.</summary>
-    ITemplate New(string version);
+    ITemplate New(string version, bool enforceQuarantine = true);
 }
 
 /// <summary>
@@ -181,35 +181,50 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, IR
     /// <summary>The folder of the template's sources, when DOTSKIT_TEMPLATE_SOURCE names one.</summary>
     public static string? SourcesFolder => Environment.GetEnvironmentVariable(SourcesVariable) is { Length: > 0 } folder ? folder : null;
 
-    private readonly Dictionary<string, ITemplate> _templates = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Version, bool EnforceQuarantine), ITemplate> _templates = [];
     private readonly Dictionary<string, Task<string>> _packages = new(StringComparer.Ordinal);
 
-    public ITemplate Of(string version)
+    public ITemplate Of(string version, bool enforceQuarantine = true)
     {
         // The base and the next tree are generated side by side and may ask for one version at once.
         lock (_templates)
         {
-            return OfLocked(version);
+            return OfLocked(version, enforceQuarantine);
         }
     }
 
-    public ITemplate New(string version) => new DotnetNewTemplate(ct => PackageOfAsync(version, ct), TemplateVersions.AddsServiceToSolution(version), runner);
+    public ITemplate New(string version, bool enforceQuarantine = true) =>
+        new DotnetNewTemplate(ct => PackageOfAsync(version, enforceQuarantine, ct), TemplateVersions.AddsServiceToSolution(version), runner);
 
-    private ITemplate OfLocked(string version)
+    private ITemplate OfLocked(string version, bool enforceQuarantine)
     {
-        if (!_templates.TryGetValue(version, out var template))
+        var key = (version, enforceQuarantine);
+        if (!_templates.TryGetValue(key, out var template))
         {
-            _templates[version] = template = New(version);
+            _templates[key] = template = New(version, enforceQuarantine);
         }
 
         return template;
     }
 
-    private Task<string> PackageOfAsync(string version, CancellationToken ct)
+    private async Task<string> PackageOfAsync(string version, bool enforceQuarantine, CancellationToken ct)
     {
         if (version == SourcesVersion)
         {
-            return Task.FromResult(SourcesFolder ?? throw new InvalidOperationException($"The solution was generated from the template's sources: set {SourcesVariable} to their folder."));
+            return SourcesFolder ?? throw new InvalidOperationException($"The solution was generated from the template's sources: set {SourcesVariable} to their folder.");
+        }
+
+        if (enforceQuarantine && TemplateVersions.IsPublished(version))
+        {
+            // ADR-011, sections 3 and 4: enforce cooldown, deprecation, and GHSA checks on every target install.
+            // Reproducing an existing solution's base version (enforceQuarantine = false) skips this block so a
+            // team stuck on a deprecated release can upgrade off it, while still verifying its SHA-256 below.
+            var wait = cooldown();
+            var packageId = TemplateVersions.PackageIdOf(version);
+            if (await age.WhyTooYoungAsync(packageId, version, wait.Hours, wait.FromManifest, ct) is { } why)
+            {
+                throw new InvalidOperationException(why);
+            }
         }
 
         // Resolve, verify, and download a published version once per run: parallel hives share the verified file.
@@ -222,20 +237,14 @@ internal sealed class TemplateSource(IProcessRunner runner, ITagArchive tags, IR
             }
         }
 
-        return pending.WaitAsync(ct);
+        return await pending.WaitAsync(ct);
     }
 
     private async Task<string> InstallAsync(string version, CancellationToken ct)
     {
         if (TemplateVersions.IsPublished(version))
         {
-            // ADR-011, section 3: a release younger than the cooldown is not taken; --cooldown 0 skips the wait.
-            var wait = cooldown();
             var packageId = TemplateVersions.PackageIdOf(version);
-            if (await age.WhyTooYoungAsync(packageId, version, wait.Hours, wait.FromManifest, ct) is { } why)
-            {
-                throw new InvalidOperationException(why);
-            }
 
 #if DEBUG
             // A Debug-only path for a local package: verified against the same release hash as nuget.org.

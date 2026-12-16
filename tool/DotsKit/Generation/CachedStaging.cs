@@ -10,7 +10,12 @@ namespace DotsKit.Generation;
 /// of its own, since a plan rewrites the trees it is given. An output older than <see cref="Kept"/> is removed. The
 /// cache only saves time: an output it cannot keep or read is generated again.
 /// </summary>
-internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<string?> sourcesFolder) : IStaging
+internal sealed class CachedStaging(
+    IStaging inner,
+    string toolVersion,
+    Func<string?> sourcesFolder,
+    IReleaseAge? age = null,
+    Func<Cooldown>? cooldown = null) : IStaging
 {
     private static readonly string Folder = Folders.OwnFolder("outputs");
 
@@ -29,8 +34,24 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
 
     private const int KeyLength = 24;
 
-    public async Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+    public async Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
     {
+        var checkedHere = false;
+        if (enforceQuarantine && age is not null && cooldown is not null && TemplateVersions.IsPublished(manifest.Template))
+        {
+            // ADR-011, sections 3 and 4: a cached output (for instance from reproducing a deprecated base version
+            // with enforceQuarantine = false, or from before a GHSA was published) must not bypass quarantine on a
+            // subsequent target install.
+            var wait = cooldown();
+            var packageId = TemplateVersions.PackageIdOf(manifest.Template);
+            if (await age.WhyTooYoungAsync(packageId, manifest.Template, wait.Hours, wait.FromManifest, ct) is { } why)
+            {
+                throw new InvalidOperationException(why);
+            }
+
+            checkedHere = true;
+        }
+
         RemoveOld();
         var cached = Path.Combine(Folder, Key(manifest, withSolutionFile, toolVersion + Build, SourcesStamp(manifest)));
         if (TryCopy(cached) is { } copy)
@@ -38,7 +59,7 @@ internal sealed class CachedStaging(IStaging inner, string toolVersion, Func<str
             return copy;
         }
 
-        var built = await inner.BuildAsync(manifest, withSolutionFile, ct);
+        var built = await inner.BuildAsync(manifest, withSolutionFile, ct, enforceQuarantine && !checkedHere);
         TrimToCap(Folder, Cap, Folders.SizeOf(built));
         Keep(built, cached);
         return built;

@@ -1,8 +1,6 @@
 # ADR-011: Supply chain - publishing, quarantine, and what the tool trusts
 
-**Status:** Proposed, 2026-11-28. Sections 1 and 5 are in the code. Section 2 is half in: `release.yml`
-attaches the SHA-256 of every package to the GitHub Release from 3.0, and `dotskit` does not compare it yet.
-Sections 3 and 4 are not in the code.
+**Status:** Accepted, 2026-12-16 (proposed 2026-11-28). Checkpoints 1–5 are in place; checkpoint 6 stays not applicable until the tool adds a plugin mechanism.
 
 **Author:** Vladimir Savkin, the creator of DotNetSolutionKit
 
@@ -16,7 +14,7 @@ state here instead of reading the whole document for a promise.
 | 1 | Publishing is CI-only and secretless | **in place** | `release.yml`: OIDC through Trusted Publishing, no stored key |
 | 2 | Both channels ship the same bytes, and the release carries their SHA-256 | **in place** | `release.yml` uploads `<package>.sha256` beside each `.nupkg`; `Generation/PackageTrust.cs` hashes the downloaded package and compares it with that hash, and with `Generation/LegacyPackageHashes.cs` for releases before 3.0 |
 | 3 | A release is not taken young | **in place** | `Generation/ReleaseAge.cs` and `Generation/Cooldown.cs`: 48 hours by default, `cooldownHours` in the manifest raises it and never lowers it, `--cooldown 0` skips on purpose, a `DOTSKIT_TEMPLATE_PACKAGES` folder is exempt |
-| 4 | A release flagged as compromised is refused | **in place** | `Generation/ReleaseAge.cs`: a `deprecation` on nuget.org refuses the install whatever the flags say |
+| 4 | A release flagged as compromised is refused | **in place** | `Generation/ReleaseAge.cs`: a `deprecation` on nuget.org or a published GitHub Security Advisory refuses the install whatever the flags say; lookup errors fail closed |
 | 5 | Execution gates on the files that can run code | **in place** | the registry's `allowForce: false` and `gate: true` for the build imports, workflows, scripts and deploy files (ADR-010) |
 | 6 | Isolation for a plugin mechanism the tool does not have | not applicable | the tool has no plugin mechanism |
 
@@ -30,17 +28,17 @@ in the days after the malicious release.
 The protection has to sit at the distribution boundary. It cannot cost a person a manual audit of every `.cs`
 file per upgrade, and it cannot depend on a key that one compromised account lifts.
 
-The tool's trust today:
+Before this decision, the tool's trust model was:
 
-- **Publishing.** `release.yml` publishes with an OIDC token that nuget.org trades for a short-lived key
-  (`id-token: write`, Trusted Publishing); no long-lived API key exists. The package goes to nuget.org and to
+- **Publishing.** `release.yml` published with an OIDC token that nuget.org traded for a short-lived key
+  (`id-token: write`, Trusted Publishing); no long-lived API key existed. The package went to nuget.org and to
   GitHub Packages from the same run.
-- **Resolution.** The template package comes from nuget.org by version. A release older than the first one
-  published there comes from the tag's archive on GitHub. `DOTSKIT_TEMPLATE_PACKAGES` names an opt-in local
-  folder for runs that must not reach the network. Nothing checks the age of a release, its checksum against a
-  second channel, or its status.
-- **Extensions.** The tool has no plugin mechanism: `Planning` and `Merging` are internal classes compiled into
-  the binary. There is no third-party code to isolate today.
+- **Resolution.** The template package came from nuget.org by version. A release older than the first one
+  published there came from the tag's archive on GitHub. `DOTSKIT_TEMPLATE_PACKAGES` named an opt-in local
+  folder for runs that must not reach the network. Nothing checked the age of a release, its checksum against a
+  second channel, or its compromise status.
+- **Extensions.** The tool had no plugin mechanism: `Planning` and `Merging` are internal classes compiled into
+  the binary, so there was no third-party code to isolate.
 
 ## Decision
 
@@ -62,7 +60,9 @@ attestation on GitHub, and a poisoned GitHub Release no longer matches what nuge
 
 The release side is in place since 3.0: `release.yml` writes `<package>.sha256` beside each `.nupkg` and uploads
 both. A run again never rebuilds a package the release already carries - a rebuild is not the bytes nuget.org
-took, and a fresh hash over them would accuse a clean release. The comparison in `dotskit` follows in 3.1.
+took, and a fresh hash over them would accuse a clean release. On the tool side, `Generation/PackageTrust.cs`
+verifies every downloaded and local package against the release hash (or `Generation/LegacyPackageHashes.cs`
+for releases before 3.0).
 
 ### 3. A release is not taken young
 
@@ -85,9 +85,13 @@ Without an interactive terminal it needs `--cooldown 0 --yes`. A local feed name
 
 ### 4. A release flagged as compromised is refused, whatever the flags say
 
-`dotskit` reads the package's status on nuget.org - deprecated, or withdrawn - and the GitHub Security
-Advisories naming the package. A version flagged as compromised does not install, including with
-`--cooldown 0`. A compromised version is not rehabilitated; recovery is a clean patch release with a new hash.
+`dotskit` reads the package's deprecation status on nuget.org (`catalogEntry.deprecation`) and published GitHub
+Security Advisories for the repository (`Generation/ReleaseAge.cs`). A version flagged as compromised does not
+install as a target, including with `--cooldown 0`, and network, HTTP, or JSON lookup errors fail closed rather
+than skipping quarantine. Reproducing a solution's existing base version for `dotskit init` or a three-way merge
+base still verifies its SHA-256 hash (`Generation/PackageTrust.cs`), while skipping quarantine checks (cooldown,
+deprecation, and advisory blocks) so a solution on a flagged version can upgrade off it. A compromised version is not rehabilitated; recovery
+is a clean patch release with a new hash.
 
 There is no override key. A flag that lifts a compromise block would be a single account whose loss disables the
 protection for every solution, and the honest answer to "my release was flagged wrongly" is the next patch.

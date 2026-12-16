@@ -203,7 +203,7 @@ internal sealed class StructuredLoggingTests
 
     private sealed class StubStaging(string dir) : IStaging
     {
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct) => Task.FromResult(dir);
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true) => Task.FromResult(dir);
     }
 
     private sealed class StubRenames : IRenames

@@ -58,7 +58,8 @@ internal sealed class PlanBuilder(IStaging staging, IRenames renames, IIgnoredFi
         }
 
         // Start staging the target tree in parallel with the base tree; To() awaits pendingNext.
-        var fromTask = staging.BuildAsync(current, withSolutionFile: false, ct);
+        // Reproducing the existing base version skips quarantine so a solution on a deprecated release can upgrade off it.
+        var fromTask = staging.BuildAsync(current, withSolutionFile: false, ct, enforceQuarantine: false);
         pendingNext = staging.BuildAsync(next, withSolutionFile: false, ct);
         try
         {

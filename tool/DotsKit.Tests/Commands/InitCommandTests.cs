@@ -33,6 +33,7 @@ internal sealed class InitCommandTests
         public bool Answer { get; init; } = true;
         public bool OnSources { get; init; }
         public int Staged { get; private set; }
+        public List<bool> QuarantineFlags { get; } = [];
         public List<string> Lines { get; } = [];
 
         /// <summary>The releases the tags name.</summary>
@@ -67,11 +68,12 @@ internal sealed class InitCommandTests
         /// <summary>What the template "gives" is the solution as it is, so the check reproduces every file.</summary>
         private sealed class Staging(Fakes fakes) : IStaging
         {
-            public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+            public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
             {
                 lock (fakes)
                 {
                     fakes.Staged++;
+                    fakes.QuarantineFlags.Add(enforceQuarantine);
                 }
 
                 if (manifest.Template == fakes.Failing)
@@ -191,6 +193,7 @@ internal sealed class InitCommandTests
         (await fakes.RunAsync(root)).ShouldBe(ExitCode.Done);
 
         fakes.Staged.ShouldBe(1);
+        fakes.QuarantineFlags.ShouldBe([false]);
         fakes.Lines.ShouldContain(l => l.Contains("files of the template reproduced."));
         Manifest.Parse(ManifestOf(root)).FindService("Orders")!.Port.ShouldBe(5000);
     }

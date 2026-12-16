@@ -37,10 +37,33 @@ internal sealed class PlannerPhasesTests
         }
     }
 
+    [Test]
+    public async Task Should_SkipQuarantine_ForBaseVersion_AndEnforceIt_ForTargetVersion()
+    {
+        var staging = new Staging();
+        var planner = new Planner(staging, new Renames(), new IgnoredFiles(), Repair(), new IgnoreRules(), new Style(), new Patterns(), new ConsoleTerminal());
+        var current = new Manifest { Template = "3.0.0", Solution = ["-N", "ST"], Services = [["-S", "Orders"]] };
+        var next = current with { Template = "3.0.1" };
+
+        await planner.BuildAsync(Folders.NewTemp("plan-quarantine"), current, next, new MergeMode(false, false), CancellationToken.None);
+
+        staging.Calls.ShouldContain(("3.0.0", false));
+        staging.Calls.ShouldContain(("3.0.1", true));
+    }
+
     private sealed class Staging : IStaging
     {
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct) =>
-            Task.FromResult(Folders.NewTemp("plan-phases-staging"));
+        public List<(string Template, bool EnforceQuarantine)> Calls { get; } = [];
+
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
+        {
+            lock (Calls)
+            {
+                Calls.Add((manifest.Template, enforceQuarantine));
+            }
+
+            return Task.FromResult(Folders.NewTemp("plan-phases-staging"));
+        }
     }
 
     private sealed class Renames : IRenames

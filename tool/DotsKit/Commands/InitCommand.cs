@@ -184,7 +184,7 @@ internal sealed class InitCommand(IStaging staging, ISolutionProjects projects, 
     private async Task<Reproduction> CheckAsync(string root, IReadOnlySet<string> listed, Manifest manifest, CancellationToken ct)
     {
         terminal.Info($"Generating the solution again by the template {manifest.Template} to check the reading...");
-        var staged = await staging.BuildAsync(manifest, withSolutionFile: false, ct);
+        var staged = await staging.BuildAsync(manifest, withSolutionFile: false, ct, enforceQuarantine: false);
         return Reproduction.Of(root, staged, listed, SolutionProjects.InTree(staged));
     }
 

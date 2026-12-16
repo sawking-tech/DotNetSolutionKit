@@ -209,7 +209,7 @@ internal sealed class PartRepairScenarios
     /// <summary>The 2.9.0 output of the template: the events leave Common for src/framework, a module of its own.</summary>
     private sealed class FrameworkOutputs : IStaging
     {
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
         {
             var next = manifest.Template == To;
             var root = Folders.NewTemp("framework-output");
@@ -327,7 +327,7 @@ internal sealed class PartRepairScenarios
     /// <summary>2.7.0 keeps Rules.cs in Common.Application; 2.9.0 moves it to Common.Domain and adds a rule at its top.</summary>
     private sealed class MovingRules : IStaging
     {
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
         {
             var next = manifest.Template == To;
             var root = Folders.NewTemp("moving-rules-output");
@@ -401,7 +401,7 @@ internal sealed class PartRepairScenarios
             + "    { \"pattern\": \"src/Directory.Packages.props\", \"class\": \"composable\", \"gate\": true, \"allowForce\": false, \"rationale\": \"Every package version of the solution stands here.\" }\n"
             + "  ]\n}\n";
 
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
         {
             var next = manifest.Template == To;
             var root = Folders.NewTemp("part-repair-output");

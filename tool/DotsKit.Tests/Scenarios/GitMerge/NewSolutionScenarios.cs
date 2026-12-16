@@ -94,7 +94,7 @@ internal sealed class NewSolutionScenarios
     /// <summary>The template's output for a new solution: a file of its own and one the team's copy of differs from.</summary>
     private sealed class FixedOutput : IStaging
     {
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
         {
             var root = Folders.NewTemp("new-solution-output");
             Write(root, "notes.md", "the template's notes\n");

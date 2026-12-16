@@ -19,14 +19,15 @@ internal interface IStaging
     /// own by the projects of the two trees (<see cref="SolutionProjects.InTree"/>), and the work is saved.
     /// </param>
     /// <param name="ct">Cancels the generation.</param>
-    Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct);
+    /// <param name="enforceQuarantine">True for target installs; false when reproducing an existing base version so a solution can upgrade off a deprecated release.</param>
+    Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true);
 }
 
 internal sealed class Staging(ITemplateSource templates, ISolutionProjects projects) : IStaging
 {
-    public async Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+    public async Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
     {
-        var template = templates.Of(manifest.Template);
+        var template = templates.Of(manifest.Template, enforceQuarantine);
         var root = Path.Combine(Folders.NewTemp("staging"), "solution");
         var services = manifest.ServiceArgs;
         await template.GenerateAsync(TemplateArgs.ForSolution(manifest.SolutionArgs, services[0], manifest.Template).ForVersion(manifest.Template), manifest.Template, root, ct);
@@ -40,7 +41,7 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
         // Generate each service into its own temp folder: reuse hive #0 for the first service and clone the
         // already-installed hive for additional services so dotnet new install runs once per version, not once per service.
         var serviceTemplates = services
-            .Select((_, index) => index == 0 ? template : (template.TryCloneInstalled() ?? templates.New(manifest.Template)))
+            .Select((_, index) => index == 0 ? template : (template.TryCloneInstalled() ?? templates.New(manifest.Template, enforceQuarantine)))
             .ToArray();
         var serviceFolders = new List<(string Name, string Folder)>();
         try

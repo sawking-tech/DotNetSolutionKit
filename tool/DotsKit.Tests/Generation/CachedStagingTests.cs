@@ -15,7 +15,7 @@ internal sealed class CachedStagingTests
     {
         public int Calls { get; private set; }
 
-        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct)
+        public Task<string> BuildAsync(Manifest manifest, bool withSolutionFile, CancellationToken ct, bool enforceQuarantine = true)
         {
             Calls++;
             var root = Path.Combine(Folders.NewTemp("counting"), "solution");
@@ -95,5 +95,30 @@ internal sealed class CachedStagingTests
         CachedStaging.TrimToCap(folder, cap: 250, incoming: 30);
 
         Directory.Exists(output.FullName).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task AVersionCachedWithoutQuarantine_StillEnforcesQuarantine_ForTargetInstall()
+    {
+        var inner = new Counting();
+        var age = new RefusingAge("3.0.0 is flagged by GHSA-test");
+        var staging = new CachedStaging(inner, "4.0.0", () => null, age, () => new Cooldown(48, false));
+        var manifest = Unique("3.0.0");
+
+        // Reproducing a base version populates the cache without quarantine.
+        var reproduced = await staging.BuildAsync(manifest, false, CancellationToken.None, enforceQuarantine: false);
+        Directory.Exists(reproduced).ShouldBeTrue();
+        inner.Calls.ShouldBe(1);
+
+        // A subsequent target install must still fail closed instead of returning the cached output.
+        var error = await Should.ThrowAsync<InvalidOperationException>(() =>
+            staging.BuildAsync(manifest, false, CancellationToken.None, enforceQuarantine: true));
+        error.Message.ShouldContain("GHSA-test");
+    }
+
+    private sealed class RefusingAge(string reason) : IReleaseAge
+    {
+        public Task<string?> WhyTooYoungAsync(string packageId, string version, int hours, bool fromManifest, CancellationToken ct) =>
+            Task.FromResult<string?>(reason);
     }
 }
