@@ -125,7 +125,12 @@ jobs:
               -classfilters:"$3"
             { echo "## $1"; cat "coverage/report/$1/SummaryGithub.md"; } >> "$GITHUB_STEP_SUMMARY"
           }
-          report Common "+NamespaceRoot.ProductName.Common;+NamespaceRoot.ProductName.Common.*" "$wiring;-*.API.Setup.*"
+          for layer in Common Framework Capabilities; do
+            dir="src/${layer,,}"
+            [ -d "$dir" ] || continue
+            find "$dir" -name '*.csproj' ! -name '*.Tests.csproj' ! -name '*.Testing.csproj' -print -quit | grep -q . || continue
+            report "$layer" "+NamespaceRoot.ProductName.$layer;+NamespaceRoot.ProductName.$layer.*" "$wiring;-*.API.Setup.*"
+          done
           for path in src/services/NamespaceRoot.ProductName.*/; do
             folder=$(basename "$path")
             assemblies="+$folder;+$folder.*"
