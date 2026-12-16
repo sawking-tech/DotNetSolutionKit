@@ -14,6 +14,12 @@ internal interface ITemplate
     /// <param name="root">The folder the solution comes into.</param>
     /// <param name="ct">Cancels the run.</param>
     Task GenerateAsync(TemplateArgs args, string version, string root, CancellationToken ct);
+
+    /// <summary>
+    /// Clones this template's already-installed custom hive into a fresh folder so parallel service generations
+    /// skip redundant <c>dotnet new install</c> invocations; returns null if not yet installed.
+    /// </summary>
+    ITemplate? TryCloneInstalled() => null;
 }
 
 /// <summary>Makes the template of a version; the version a manifest names may be older than the tool.</summary>
@@ -37,8 +43,9 @@ internal interface ITemplateSource
 /// </param>
 /// <param name="runner">Runs dotnet new install and dotnet new.</param>
 /// <param name="package">What <c>dotnet new install</c> takes: a package and its version, or a folder; found once, on the first use.</param>
+/// <param name="preinstalledHive">Optional cloned hive folder already populated by a previous <c>dotnet new install</c>.</param>
 [SuppressMessage(Suppressions.Design, "CA1001", Justification = Suppressions.NothingToRelease)]
-internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> package, bool runsScripts, IProcessRunner runner) : ITemplate
+internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> package, bool runsScripts, IProcessRunner runner, string? preinstalledHive = null) : ITemplate
 {
     private const string ShortName = "DotNetSolutionKit";
 
@@ -48,12 +55,24 @@ internal sealed class DotnetNewTemplate(Func<CancellationToken, Task<string>> pa
     /// </summary>
     private const int ManualPostAction = 105;
 
-    private readonly string _hive = Folders.NewTemp("hive");
+    private readonly string _hive = preinstalledHive ?? Folders.NewTemp("hive");
     /// <summary>One dotnet new at a time in this hive.</summary>
     private readonly SemaphoreSlim _generating = new(1, 1);
     /// <summary>The one install of this hive: the base and the next tree of one version may ask for it at once.</summary>
     private readonly Lock _installing = new();
-    private Task? _install;
+    private Task? _install = preinstalledHive is not null ? Task.CompletedTask : null;
+
+    public ITemplate? TryCloneInstalled()
+    {
+        if (_install is not { IsCompletedSuccessfully: true } || !Directory.Exists(_hive))
+        {
+            return null;
+        }
+
+        var clonedHive = Folders.NewTemp("hive-clone");
+        Folders.Copy(_hive, clonedHive);
+        return new DotnetNewTemplate(package, runsScripts, runner, clonedHive);
+    }
 
     public async Task GenerateAsync(TemplateArgs args, string version, string root, CancellationToken ct)
     {

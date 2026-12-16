@@ -37,8 +37,11 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             await projects.RemoveMissingAsync(root, ct);
         }
 
-        // Generate each service into its own temp folder; reuse the already-installed hive for the first service
-        // and spin up parallel hives only for additional services.
+        // Generate each service into its own temp folder: reuse hive #0 for the first service and clone the
+        // already-installed hive for additional services so dotnet new install runs once per version, not once per service.
+        var serviceTemplates = services
+            .Select((_, index) => index == 0 ? template : (template.TryCloneInstalled() ?? templates.New(manifest.Template)))
+            .ToArray();
         var serviceFolders = new List<(string Name, string Folder)>();
         try
         {
@@ -46,8 +49,7 @@ internal sealed class Staging(ITemplateSource templates, ISolutionProjects proje
             {
                 var name = service.Service ?? "service";
                 var folder = Path.Combine(Folders.NewTemp("staging-service"), "solution");
-                var ownTemplate = index == 0 ? template : templates.New(manifest.Template);
-                await ownTemplate.GenerateAsync(TemplateArgs.ForService(manifest.SolutionArgs, service).ForVersion(manifest.Template), manifest.Template, folder, ct);
+                await serviceTemplates[index].GenerateAsync(TemplateArgs.ForService(manifest.SolutionArgs, service).ForVersion(manifest.Template), manifest.Template, folder, ct);
                 return (name, folder);
             });
             serviceFolders.AddRange(await Task.WhenAll(tasks));
