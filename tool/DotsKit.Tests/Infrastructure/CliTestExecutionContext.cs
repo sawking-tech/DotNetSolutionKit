@@ -52,7 +52,7 @@ internal sealed class CliTestExecutionContext : IDisposable, IAsyncDisposable
         if (factory is not null)
         {
             _instanceFactories[typeof(TImplementation)] = factory;
-            Services.AddScoped<TImplementation>(_ => GetOrCreateInstance<TImplementation>());
+            Services.AddScoped(_ => GetOrCreateInstance<TImplementation>());
             Services.AddScoped<TService>(sp => sp.GetRequiredService<TImplementation>());
         }
         else
@@ -70,7 +70,7 @@ internal sealed class CliTestExecutionContext : IDisposable, IAsyncDisposable
         _cachedInstances[typeof(TImplementation)] = instance;
         // Externally-owned instances use AddSingleton(object) so MS DI does not dispose them when ActAsync's scope exits.
         Services.AddSingleton<TService>(instance);
-        Services.AddSingleton<TImplementation>(instance);
+        Services.AddSingleton(instance);
     }
 
     public void Register<TImplementation>(TImplementation instance) where TImplementation : class

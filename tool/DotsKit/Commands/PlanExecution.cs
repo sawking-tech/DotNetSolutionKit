@@ -1,8 +1,8 @@
-using DotsKit.Diagnostics;
 using System.Diagnostics;
+using DotsKit.Core.Planning;
+using DotsKit.Diagnostics;
 using DotsKit.Ignoring;
 using DotsKit.Io;
-using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

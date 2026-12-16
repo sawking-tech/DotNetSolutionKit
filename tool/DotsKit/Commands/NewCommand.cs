@@ -1,6 +1,6 @@
+using DotsKit.Core.Planning;
 using DotsKit.Generation;
 using DotsKit.Io;
-using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 
 namespace DotsKit.Commands;

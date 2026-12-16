@@ -1,7 +1,7 @@
 using DotsKit.Commands;
+using DotsKit.Core.Planning;
 using DotsKit.Generation;
 using DotsKit.Io;
-using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 using DotsKit.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;

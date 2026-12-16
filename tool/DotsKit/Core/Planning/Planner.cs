@@ -1,5 +1,5 @@
-using DotsKit.Diagnostics;
 using System.Diagnostics;
+using DotsKit.Diagnostics;
 using DotsKit.Generation;
 using DotsKit.Ignoring;
 using DotsKit.Io;

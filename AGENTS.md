@@ -43,6 +43,8 @@ eval "$(bash tests/servers/up.sh)" && dotnet test src/services/*.All.sln --filte
 
 # Tool
 dotnet build tool/DotsKit/DotsKit.csproj -warnaserror
+dotnet format tool/DotsKit/DotsKit.csproj --verify-no-changes
+dotnet format tool/DotsKit.Tests/DotsKit.Tests.csproj --verify-no-changes
 dotnet test tool/DotsKit.Tests --no-build --filter "TestCategory!=Chain"
 
 # Repo checks

@@ -1,5 +1,5 @@
-using DotsKit.Io;
 using DotsKit.Core.Planning;
+using DotsKit.Io;
 using DotsKit.Solutions;
 
 namespace DotsKit.Tests.Planning;
@@ -169,7 +169,7 @@ internal sealed class PartReferencesTests
     [Test]
     public void Projects_RootLevelCsproj_DoesNotThrowArgumentOutOfRange()
     {
-        var root = Io.Folders.NewTemp("adv-root-csproj");
+        var root = Folders.NewTemp("adv-root-csproj");
         File.WriteAllText(Path.Combine(root, "RootApp.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
         var graph = PartReferences.Projects(root, ["RootApp.csproj"]);
@@ -179,7 +179,7 @@ internal sealed class PartReferencesTests
     [Test]
     public void Projects_TwoProjectsInSameFolder_GroupsWithoutDuplicateKey()
     {
-        var root = Io.Folders.NewTemp("adv-two-csproj");
+        var root = Folders.NewTemp("adv-two-csproj");
         var folder = Path.Combine(root, "src", "common", "Shared");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "A.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");

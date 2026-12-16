@@ -1,6 +1,6 @@
 using DotsKit.Commands;
-using DotsKit.Io;
 using DotsKit.Core.Planning;
+using DotsKit.Io;
 
 namespace DotsKit.Tests.Planning;
 

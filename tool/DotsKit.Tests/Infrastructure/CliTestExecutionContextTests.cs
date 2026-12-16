@@ -1,6 +1,6 @@
 using DotsKit.Commands;
-using DotsKit.Io;
 using DotsKit.Core.Planning;
+using DotsKit.Io;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DotsKit.Tests.Infrastructure;

@@ -1,10 +1,10 @@
-using DotsKit.Diagnostics;
 using DotsKit.Commands;
+using DotsKit.Core.Planning;
+using DotsKit.Diagnostics;
 using DotsKit.Generation;
 using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Merging;
-using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -114,7 +114,7 @@ internal static class DotsKitServiceCollectionExtensions
         services.AddScoped<IPlanExecution, PlanExecution>();
 
         // Commands
-        services.AddScoped<NewCommand>(sp =>
+        services.AddScoped(sp =>
         {
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             return new NewCommand(
@@ -125,13 +125,13 @@ internal static class DotsKitServiceCollectionExtensions
                 opts.OnSources);
         });
         services.AddScoped<UpgradeServices>();
-        services.AddScoped<UpgradeCommand>(sp => new UpgradeCommand(
+        services.AddScoped(sp => new UpgradeCommand(
             sp.GetRequiredService<IPlanner>(),
             sp.GetRequiredService<IPlanExecution>(),
             sp.GetRequiredService<IUpgradeSaga>(),
             sp.GetRequiredService<UpgradeServices>(),
             sp.GetRequiredService<DotsKitRunOptions>()));
-        services.AddScoped<InitCommand>(sp =>
+        services.AddScoped(sp =>
         {
             var opts = sp.GetRequiredService<DotsKitRunOptions>();
             return new InitCommand(

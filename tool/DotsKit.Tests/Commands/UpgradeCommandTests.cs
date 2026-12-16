@@ -1,9 +1,9 @@
 using DotsKit.Commands;
+using DotsKit.Core.Planning;
 using DotsKit.Generation;
 using DotsKit.Ignoring;
 using DotsKit.Io;
 using DotsKit.Merging;
-using DotsKit.Core.Planning;
 using DotsKit.Solutions;
 using DotsKit.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -103,20 +103,20 @@ internal sealed class UpgradeCommandTests
         }
 
         /// <summary>No masks matched: the registry names no path, so only modules decide a part.</summary>
-        private sealed class NoPatterns : DotsKit.Ignoring.IGitPatterns
+        private sealed class NoPatterns : IGitPatterns
         {
-            public Task<IReadOnlyList<DotsKit.Ignoring.PatternMatch>> MatchAsync(string root, IReadOnlyList<DotsKit.Ignoring.PatternFile> files,
-                IReadOnlyList<string> candidates, CancellationToken ct) => Task.FromResult<IReadOnlyList<DotsKit.Ignoring.PatternMatch>>([]);
+            public Task<IReadOnlyList<PatternMatch>> MatchAsync(string root, IReadOnlyList<PatternFile> files,
+                IReadOnlyList<string> candidates, CancellationToken ct) => Task.FromResult<IReadOnlyList<PatternMatch>>([]);
         }
 
-        private sealed class NoIgnores : DotsKit.Merging.IIgnoredFiles
+        private sealed class NoIgnores : IIgnoredFiles
         {
             public Task<IReadOnlySet<string>> InAsync(string root, CancellationToken ct) => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
         }
 
         private sealed class Planner(Fakes fakes) : IPlanner
         {
-            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, DotsKit.Merging.MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
+            public Task<Plan> BuildAsync(string root, Manifest? current, Manifest next, MergeMode mode, CancellationToken ct, PartStep? step = null, bool readPlan = false)
             {
                 fakes.Next = next;
                 fakes.Step = step;

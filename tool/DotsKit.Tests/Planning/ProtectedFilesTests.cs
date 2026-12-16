@@ -1,6 +1,6 @@
+using DotsKit.Core.Planning;
 using DotsKit.Ignoring;
 using DotsKit.Io;
-using DotsKit.Core.Planning;
 
 namespace DotsKit.Tests.Planning;
 
@@ -251,7 +251,7 @@ internal sealed class ProtectedFilesTests
     [Test]
     public async Task NegatedPattern_UnprotectsMatchingFile()
     {
-        var root = Io.Folders.NewTemp("protected-neg");
+        var root = Folders.NewTemp("protected-neg");
         Directory.CreateDirectory(Path.Combine(root, ".dotskit"));
         File.WriteAllText(Path.Combine(root, ".dotskit/protected-files.local.json"), """
             {
@@ -263,7 +263,7 @@ internal sealed class ProtectedFilesTests
             """);
 
         var registry = ProtectedRegistry.Load(root, null);
-        var matched = await registry.MatchAsync(root, new DotsKit.Ignoring.GitPatterns(new Io.ProcessRunner()), ["Directory.Build.props", "local.props"], CancellationToken.None);
+        var matched = await registry.MatchAsync(root, new GitPatterns(new ProcessRunner()), ["Directory.Build.props", "local.props"], CancellationToken.None);
 
         matched.ContainsKey("Directory.Build.props").ShouldBeTrue();
         matched.ContainsKey("local.props").ShouldBeFalse("A negated !pattern should unprotect, not protect");
@@ -272,8 +272,8 @@ internal sealed class ProtectedFilesTests
     [Test]
     public void SchemaV2Atoms_JoinStricterValuesAcrossTemplateAndLocalOverrides()
     {
-        var templateTree = Io.Folders.NewTemp("protected-v2-tpl");
-        var solutionRoot = Io.Folders.NewTemp("protected-v2-sol");
+        var templateTree = Folders.NewTemp("protected-v2-tpl");
+        var solutionRoot = Folders.NewTemp("protected-v2-sol");
         Directory.CreateDirectory(Path.Combine(templateTree, ".dotskit"));
         Directory.CreateDirectory(Path.Combine(solutionRoot, ".dotskit"));
 
@@ -323,8 +323,8 @@ internal sealed class ProtectedFilesTests
     [Test]
     public void SchemaV2Atoms_WeakerLocalClassDoesNotWeakenTemplateAtoms()
     {
-        var templateTree = Io.Folders.NewTemp("protected-v2-atomic-tpl");
-        var solutionRoot = Io.Folders.NewTemp("protected-v2-atomic-sol");
+        var templateTree = Folders.NewTemp("protected-v2-atomic-tpl");
+        var solutionRoot = Folders.NewTemp("protected-v2-atomic-sol");
         Directory.CreateDirectory(Path.Combine(templateTree, ".dotskit"));
         Directory.CreateDirectory(Path.Combine(solutionRoot, ".dotskit"));
 

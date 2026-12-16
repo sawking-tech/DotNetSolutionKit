@@ -284,7 +284,7 @@ internal sealed class FileTransactionTests
         File.WriteAllText(file, "ORIGINAL");
 
         var tx = new FileTransaction(root);
-        tx.Write("All.sln", System.Text.Encoding.UTF8.GetBytes("WRITTEN"));
+        tx.Write("All.sln", Encoding.UTF8.GetBytes("WRITTEN"));
         tx.Guard("All.sln");
 
         await Should.ThrowAsync<InvalidOperationException>(() => tx.CommitAsync(() => throw new InvalidOperationException("boom")));

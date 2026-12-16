@@ -1,6 +1,6 @@
-using DotsKit.Diagnostics;
 using DotsKit;
 using DotsKit.Commands;
+using DotsKit.Diagnostics;
 using DotsKit.Generation;
 using DotsKit.Io;
 using DotsKit.Merging;
