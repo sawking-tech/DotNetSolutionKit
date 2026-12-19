@@ -22,6 +22,7 @@ flowchart BT
     end
     subgraph framework [src/framework]
         FDE[Framework.DomainEvents] --> C
+        FDE --> CI
         FOB[Framework.Observability]
         FAU["Framework.Audit, with --audit"] --> C
         FAU --> CI
@@ -50,6 +51,7 @@ flowchart BT
         I --> CA
         I --> CI
         I --> CC
+        I --> FDE
         I -.-> CN
         I -.-> CM
         API["#lt;Service#gt;.API"] --> A
@@ -68,7 +70,7 @@ flowchart BT
 | `Common` | The domain kernel: `Entity`, `AggregateRoot`, domain events, `IUnitOfWork`, specifications, the user and execution context, exceptions | nothing |
 | `Common.Contracts` | What crosses a service boundary: routes, request and response models, health constants | `Common` |
 | `Common.Application` | Application abstractions: idempotency, messaging and persistence interfaces (`IMessageBus`, `IInternalApiConfiguration`), serialization | `Common` |
-| `Common.Infrastructure` | EF Core base classes, interceptors, repositories, migrations, the schema guard, the actor model (`IUserContext` implementations, `JobActorContext`), the internal service protocol | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` and the provider module (the `#228` switch), `Framework.DomainEvents`, `Framework.Observability` |
+| `Common.Infrastructure` | EF Core base classes (`DbContextBase` with `IDbContextLifecycleHook`), `DomainEventScopeContext`, repositories, migrations, the schema guard, the actor model (`IUserContext` implementations, `JobActorContext`), the internal service protocol | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` and the provider module (the `#228` switch), `Framework.Observability` |
 | `Common.Web` | The web layer of a service: the host setup, errors, pagination, health, gateway forwarding | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability`, `Framework.FeatureFlags` (flag) |
 | `Common.Testing` | `TestCategories` and the `Shouldly` import a test project takes; no test framework | all of the above, `Framework.Testing` |
 | `Framework.Audit` (`Audit`) | The audit journal: the interceptor that writes an entry into the outbox in the same transaction as the change, the recorder for what bypasses the change tracker, the set-based capture, the redaction, the ports and the verifiers | `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.Observability` |
@@ -116,7 +118,7 @@ with its reason beside the module.
 |---|---|---|
 | `<Service>` | The service's domain: entities, aggregates, domain events, policies | `Common` |
 | `<Service>.Application` | Use cases, domain event handlers, ports the infrastructure implements | `Common`, `Common.Application`, `Common.Contracts`, the domain |
-| `<Service>.Infrastructure` | The `DbContext`, entity configurations, repositories, jobs, consumers | the domain, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, the application |
+| `<Service>.Infrastructure` | The `DbContext`, entity configurations, repositories, jobs, consumers | the domain, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.DomainEvents`, the application |
 | `<Service>.API` | Controllers, `Program`, the host setup | the `Common` projects, the application, the infrastructure |
 | `<Service>.Tests` | The service's tests | `Framework.Testing`, `Common.Testing`, the `Common` projects, the service's projects |
 

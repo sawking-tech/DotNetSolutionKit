@@ -4,12 +4,14 @@ A domain event orchestration engine integrated with the **Entity Framework Core*
 lifecycle via **IUnitOfWork**. It provides a clean separation between synchronous domain logic,
 reliable messaging, and post-commit side effects.
 
-This project is the detachable seam of the system, a candidate for a package of its own. What is
+This project holds the three-phase domain events module and its EF Core pipeline (`EntityFramework/`:
+the interceptors, completion, handler-phase guard, scope resolver, `IDbContextLifecycleHook` adapter,
+and registration extensions), attaching to `DbContextBase` without a kernel reference back. What is
 deliberately not here:
 
-- The EF Core pipeline that dispatches the phases — the interceptors, the handler-phase guard and
-  the scope context — lives in `NamespaceRoot.ProductName.Common.Infrastructure` /
-  `Persistence/EntityFramework/Events`, entangled with the `DbContext` pipeline it sits on.
+- The neutral ambient scope holder (`DomainEventScopeContext`) stays in
+  `NamespaceRoot.ProductName.Common.Infrastructure` / `Persistence/EntityFramework/Events`, so
+  audit, messaging and background capabilities can share it without referencing this module.
 - The domain event primitives — `IDomainEvent`, `IHasDomainEvents`, `EventfulEntity`,
   `AggregateRoot` — stay in `NamespaceRoot.ProductName.Common` / `Domain`: `IDomainEvent` carries
   the core `IDomainExecutionContext` and `EventfulEntity` derives from the core `Entity<TId>`, so
@@ -134,14 +136,16 @@ public class PasswordResetRollbackHandler : IDomainRollbackHandler<PasswordReset
 The interceptors are singletons and resolve the scoped
 `IDomainEventStorage` / `IDomainEventDispatcher` per operation, in priority order:
 
-1. **HTTP requests** - `IHttpContextAccessor.HttpContext.RequestServices` (automatic).
-2. **MassTransit consumers** - ambient `DomainEventScopeContext`, set automatically by the
-   globally registered `DomainEventScopeFilter`.
-3. **Hangfire jobs** - ambient `DomainEventScopeContext`, set by `DomainEventJobActivator` for the
-   job's own scope.
-4. **Everything else** - no scope, so events are skipped (WARNING if events were pending).
+1. **Ambient `DomainEventScopeContext`** (checked first so a fresh dispatch or worker scope overrides
+   any outer HTTP request scope):
+   - **PostCommit / Rollback handlers** - fresh per-event scope set by `DomainEventDispatcher`.
+   - **MassTransit consumers** - set automatically by the globally registered `DomainEventScopeFilter`.
+   - **Hangfire jobs** - set by `DomainEventJobActivator` for the job's own scope.
+   - **Self-managed scopes** - set explicitly with `DomainEventScopeContext.Use(scope.ServiceProvider)`.
+2. **HTTP requests** - `IHttpContextAccessor.HttpContext.RequestServices` (automatic fallback).
+3. **Everything else** - no scope, so events are skipped (WARNING if events were pending).
 
-**Self-managed processing scopes** (raw RabbitMQ consumers, custom background loops) are case 4
+**Self-managed processing scopes** (raw RabbitMQ consumers, custom background loops) are case 3
 unless they publish their scope explicitly. Wrap the handling in:
 
 ```C#

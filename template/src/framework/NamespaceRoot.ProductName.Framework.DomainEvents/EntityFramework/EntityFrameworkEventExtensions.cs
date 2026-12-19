@@ -1,11 +1,11 @@
 using System.Reflection;
-using NamespaceRoot.ProductName.Framework.DomainEvents;
-using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework;
+using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 
-namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents;
 
 /// <summary>
 /// Extension methods for configuring domain event pipeline within Entity Framework Core.
@@ -54,6 +54,7 @@ public static class EntityFrameworkEventExtensions
         services.AddSingleton<DomainEventPreSaveInterceptor>();
         services.AddSingleton<DomainEventTransactionInterceptor>();
         services.AddSingleton<DomainEventErrorInterceptor>();
+        services.AddSingleton<IDbContextLifecycleHook, DomainEventDbContextLifecycleHook>();
 
         return services;
     }

@@ -102,12 +102,13 @@ A module is detached from the kernel. The kernel does not know more about the mo
 needed: it knows of it unobtrusively - through attach points, DI, interceptors, options - and
 the module can be disabled together with its flag.
 
-A module can be mandatory: `Framework.DomainEvents` is imposed on every service, and the
-reference goes from the kernel to the module - `DbContextBase` calls the pipeline directly. The
-dependency is hard: modularity at this point is nullified, the events module can be neither
-disabled nor replaced without editing the kernel. The inverse arrangement, in which the kernel is
-neutral and the machinery subscribes to its notifications, is deferred - there are no resources
-for rebuilding the base context now.
+Originally `Framework.DomainEvents` was a hard dependency from the kernel - `DbContextBase` called
+the pipeline directly, which deferred neutrality until the base context could be reworked. That debt
+(`#223`) is now resolved: `DbContextBase` is neutral and notifies registered
+`IDbContextLifecycleHook` implementations, `Common.Infrastructure` has no reference to
+`Framework.DomainEvents`, and the EF Core domain-event pipeline lives in
+`Framework.DomainEvents/EntityFramework/`. Only the neutral `DomainEventScopeContext` stays in
+`Common.Infrastructure`.
 
 ### Naming format
 
@@ -282,6 +283,6 @@ What stays is the kernel's by the rule above: `IUserContext` is the contract eve
 solution names, `AuthHeaders` is the protocol between services that ten kernel files read and
 write, and `JobActorContext` is written by two capabilities through their reference to the kernel.
 Moving them would make the kernel reference `Framework.Auth`, and a kernel that depends on a module
-is the hard dependency this ADR calls out for `DomainEvents` alone - where it is a known debt, not a
-pattern to repeat. The model is also not a system the template owns: a team answers who its caller
+is the hard dependency this ADR originally recorded for `DomainEvents` (now resolved via
+`IDbContextLifecycleHook` in `#223`), not a pattern to repeat. The model is also not a system the template owns: a team answers who its caller
 is from its own identity store, and the kernel is where it plugs that answer in.

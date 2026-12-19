@@ -1,15 +1,20 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using NamespaceRoot.ProductName.Common.Attributes;
 using NamespaceRoot.ProductName.Common.Application.Messaging;
 using NamespaceRoot.ProductName.Common.Domain.Context;
+using NamespaceRoot.ProductName.Common.Domain.Events;
 using NamespaceRoot.ProductName.Common.Domain.Messaging;
 using NamespaceRoot.ProductName.Common.Contracts.Messaging.Audit;
 using NamespaceRoot.ProductName.Common.Domain;
 using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework;
 using NamespaceRoot.ProductName.Framework.Audit;
 using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+using NamespaceRoot.ProductName.Framework.DomainEvents;
+using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Shouldly;
@@ -405,6 +410,151 @@ public class AuditSaveChangesInterceptorTests
         Deserialize(entry.Changes).ShouldBeEmpty();
     }
 
+    [Test(Description = "Inside a PostCommit handler, AuditSaveChangesInterceptor resolves the fresh scope's IMessageBus while nested domain events remain suppressed")]
+    public async Task Should_ResolveFreshScopeBusAndSuppressNestedEvents_When_AuditingInsidePostCommitHandler()
+    {
+        var timeProvider = new TimeProviderMock(DateTimeOffset.UtcNow);
+        var actor = UserContextMockFactory.CreateJwtUser(timeProvider);
+        var busTracker = new BusTracker();
+        var nestedTracker = new NestedEventTracker();
+        var httpContextAccessor = new MutableHttpContextAccessor();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHttpContextAccessor>(httpContextAccessor);
+        services.AddSingleton(busTracker);
+        services.AddSingleton(nestedTracker);
+        services.AddAuditPersistence();
+        services.AddDomainEventCore();
+        services.AddDomainEventPersistence();
+        services.AddScoped<IDomainPostCommitHandler<TriggerDomainEvent>, AuditingPostCommitHandler>();
+        services.AddScoped<IDomainPostCommitHandler<NestedDomainEvent>, NestedEventPostCommitHandler>();
+        services.AddScoped<IDomainExecutionContext>(_ => new TestDomainExecutionContext(actor, timeProvider));
+        services.AddScoped<IMessageBus>(sp => busTracker.CreateBus());
+        var dbName = $"audit-postcommit-{Guid.NewGuid():N}";
+        services.AddDbContext<AuditTestDbContext>((sp, options) =>
+        {
+            options.UseInMemoryDatabase(dbName);
+            options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+            options.ApplyDomainEventInterceptors(sp);
+            options.ApplyAuditInterceptor(sp);
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        await using var outerScope = provider.CreateAsyncScope();
+        var outerBus = (TrackedMessageBus)outerScope.ServiceProvider.GetRequiredService<IMessageBus>();
+
+        // Simulate an active HTTP request pointing to the outer scope so the test proves
+        // DomainEventScopeContext (fresh PostCommit scope) wins over HttpContext.RequestServices.
+        httpContextAccessor.HttpContext = new DefaultHttpContext
+        {
+            RequestServices = outerScope.ServiceProvider
+        };
+
+        using (DomainEventScopeContext.Use(outerScope.ServiceProvider))
+        {
+            var db = outerScope.ServiceProvider.GetRequiredService<AuditTestDbContext>();
+            var execution = outerScope.ServiceProvider.GetRequiredService<IDomainExecutionContext>();
+            db.Triggers.Add(new TriggerEntity(execution, "TRIGGER-001"));
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+
+        // Outer bus saw only the trigger entity audit entry; the PostCommit handler's audit entry
+        // landed on the fresh scope's bus, not the outer HTTP scope's bus.
+        outerBus.Published.Select(e => e.EntityDisplay).ShouldBe(["TRIGGER-001"]);
+
+        var freshBus = busTracker.Buses.Single(b => !ReferenceEquals(b, outerBus));
+        freshBus.Published.Select(e => e.EntityDisplay).ShouldBe(["FOLLOWUP-001"]);
+
+        // Nested domain event raised inside the PostCommit handler remained suppressed.
+        nestedTracker.Count.ShouldBe(0);
+    }
+
+    private sealed class MutableHttpContextAccessor : IHttpContextAccessor
+    {
+        public HttpContext? HttpContext { get; set; }
+    }
+
+    private sealed class BusTracker
+    {
+        public List<TrackedMessageBus> Buses { get; } = [];
+
+        public TrackedMessageBus CreateBus()
+        {
+            var bus = new TrackedMessageBus();
+            Buses.Add(bus);
+            return bus;
+        }
+    }
+
+    private sealed class TrackedMessageBus : IMessageBus
+    {
+        public List<AuditRecordedV1> Published { get; } = [];
+
+        public Task PublishAsync<T>(T busEvent, CancellationToken ct = default)
+            where T : class, IBusEvent
+        {
+            if (busEvent is AuditRecordedV1 audit)
+                Published.Add(audit);
+            return Task.CompletedTask;
+        }
+
+        public Task SendAsync<T>(T command, CancellationToken ct = default)
+            where T : class, IBusCommand => Task.CompletedTask;
+    }
+
+    private sealed class NestedEventTracker
+    {
+        public int Count { get; set; }
+    }
+
+    private sealed record TriggerDomainEvent(IDomainExecutionContext Context, Guid Id) : IDomainEvent
+    {
+        public DateTimeOffset OccurredAt { get; init; } = Context.TimeProvider.GetUtcNow();
+    }
+
+    private sealed record NestedDomainEvent(IDomainExecutionContext Context, Guid Id) : IDomainEvent
+    {
+        public DateTimeOffset OccurredAt { get; init; } = Context.TimeProvider.GetUtcNow();
+    }
+
+    [Auditable("Testing", DisplayProperty = nameof(Name))]
+    private sealed class TriggerEntity : AggregateRoot<Guid>
+    {
+        private TriggerEntity() { }
+
+        public TriggerEntity(IDomainExecutionContext context, string name, bool raiseNested = false)
+        {
+            Id = Guid.NewGuid();
+            Name = name;
+            MarkCreated(context);
+            AddDomainEvent(raiseNested ? new NestedDomainEvent(context, Id) : new TriggerDomainEvent(context, Id));
+        }
+
+        public string Name { get; private set; } = null!;
+    }
+
+    private sealed class AuditingPostCommitHandler(
+        AuditTestDbContext db,
+        IDomainExecutionContext execution) : IDomainPostCommitHandler<TriggerDomainEvent>
+    {
+        public async Task Handle(TriggerDomainEvent @event, CancellationToken ct, object? data = null)
+        {
+            db.Triggers.Add(new TriggerEntity(execution, "FOLLOWUP-001", raiseNested: true));
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private sealed class NestedEventPostCommitHandler(NestedEventTracker tracker)
+        : IDomainPostCommitHandler<NestedDomainEvent>
+    {
+        public Task Handle(NestedDomainEvent @event, CancellationToken ct, object? data = null)
+        {
+            tracker.Count++;
+            return Task.CompletedTask;
+        }
+    }
+
     private static Dictionary<string, RecordedChange> Deserialize(string changes) =>
         JsonSerializer.Deserialize<Dictionary<string, RecordedChange>>(
             changes, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })!;
@@ -635,6 +785,7 @@ public class AuditSaveChangesInterceptorTests
         public DbSet<AuditedEntity> Audited => Set<AuditedEntity>();
         public DbSet<UnownedAuditedEntity> Unowned => Set<UnownedAuditedEntity>();
         public DbSet<PlainEntity> Plain => Set<PlainEntity>();
+        public DbSet<TriggerEntity> Triggers => Set<TriggerEntity>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -651,6 +802,8 @@ public class AuditSaveChangesInterceptorTests
                     value => value.ToArray()));
             modelBuilder.Entity<UnownedAuditedEntity>().HasKey(e => e.Id);
             modelBuilder.Entity<PlainEntity>().HasKey(e => e.Id);
+            modelBuilder.Entity<TriggerEntity>().HasKey(e => e.Id);
+            modelBuilder.Entity<TriggerEntity>().Ignore(e => e.DomainEvents);
         }
     }
 }

@@ -12,9 +12,9 @@ namespace NamespaceRoot.ProductName.Framework.Audit;
 
 /// <summary>
 /// Resolves the scoped services the audit interceptor needs from a singleton interceptor running
-/// under <c>DbContextPool</c>. Mirrors <see cref="DomainEventInfrastructureResolver"/>: the scope
-/// comes from the HTTP request, or from the ambient scope published by the MassTransit filter and
-/// the Hangfire job activator.
+/// under <c>DbContextPool</c>. Mirrors <c>DomainEventInfrastructureResolver</c>: the scope
+/// comes from the ambient <see cref="DomainEventScopeContext"/> (set for PostCommit/Rollback
+/// handlers, MassTransit consumers and Hangfire jobs), or from the HTTP request.
 /// </summary>
 internal static class AuditInfrastructureResolver
 {
@@ -38,8 +38,8 @@ internal static class AuditInfrastructureResolver
 
         IServiceProvider?[] candidates =
         [
-            httpAccessor?.HttpContext?.RequestServices,
             DomainEventScopeContext.Current,
+            httpAccessor?.HttpContext?.RequestServices,
         ];
 
         foreach (var candidate in candidates)

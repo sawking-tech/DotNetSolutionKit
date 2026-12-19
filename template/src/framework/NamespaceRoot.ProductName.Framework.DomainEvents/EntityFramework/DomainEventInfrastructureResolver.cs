@@ -1,13 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
-using NamespaceRoot.ProductName.Framework.DomainEvents;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
 
-namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents;
 
 /// <summary>
 /// Provides a unified way to resolve scoped domain event infrastructure
@@ -40,17 +40,17 @@ internal static class DomainEventInfrastructureResolver
             ?.ApplicationServiceProvider;
 
         // 4. Determine the best available scope.
-        // HTTP requests: IHttpContextAccessor.HttpContext.RequestServices
-        // MassTransit:   DomainEventScopeContext set by DomainEventScopeFilter
-        // Hangfire:      DomainEventScopeContext set by DomainEventJobActivator
+        // PostCommit / Rollback / MassTransit / Hangfire: DomainEventScopeContext (checked first so a
+        // fresh dispatch or worker scope overrides any outer HTTP request scope).
+        // HTTP requests: IHttpContextAccessor.HttpContext.RequestServices.
         // Seeding/Migrations: no scope → returns false, events are silently skipped.
         var httpAccessor = appSp?.GetService<IHttpContextAccessor>();
 
         // 5. Try providers in priority order until both services are found.
         IServiceProvider?[] candidates =
         [
-            httpAccessor?.HttpContext?.RequestServices,
             DomainEventScopeContext.Current,
+            httpAccessor?.HttpContext?.RequestServices,
         ];
 
         foreach (var candidate in candidates)

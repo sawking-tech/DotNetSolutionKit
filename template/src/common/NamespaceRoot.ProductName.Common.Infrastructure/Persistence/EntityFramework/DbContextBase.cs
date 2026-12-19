@@ -1,11 +1,10 @@
-using NamespaceRoot.ProductName.Common.Domain;
-using NamespaceRoot.ProductName.Common.Domain.Persistence;
 using Microsoft.EntityFrameworkCore;
-using NamespaceRoot.ProductName.Common.Exceptions;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-
+using Microsoft.Extensions.DependencyInjection;
 using NamespaceRoot.ProductName.Common.Domain.Events;
+using NamespaceRoot.ProductName.Common.Domain.Persistence;
+using NamespaceRoot.ProductName.Common.Exceptions;
 
 namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework;
 
@@ -13,13 +12,19 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
 {
     private IDbContextTransaction? _currentTransaction;
 
-    // ADR-009 violation, tracked: the kernel calls the domain event pipeline directly (the
-    // completion calls below and the event cleanup on discard). Unhook through a neutral
-    // lifecycle notification: https://github.com/sawking-tech/DotNetSolutionKit/issues/223
     protected DbContextBase(DbContextOptions options)
         : base(options)
     {
     }
+
+    private IEnumerable<IDbContextLifecycleHook> GetLifecycleHooks() =>
+        (this as IInfrastructure<IServiceProvider>)?.Instance
+            ?.GetService<IDbContextOptions>()
+            ?.Extensions.OfType<CoreOptionsExtension>()
+            .FirstOrDefault()
+            ?.ApplicationServiceProvider
+            ?.GetServices<IDbContextLifecycleHook>()
+        ?? [];
 
     #region IUnitOfWork Implementation
 
@@ -32,16 +37,38 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
         }
         catch (DbUpdateConcurrencyException exception)
         {
+            // Notify hooks before wrapping so modules receive the failure even on providers (such
+            // as InMemory) that throw without calling EF's save-failure or concurrency interceptors.
+            await NotifySaveFailedAsync(exception, cancellationToken);
+
             // A row changed by someone else since it was read: the caller reloads and tries again,
             // which a 409 says. Left as it is, the EF exception reaches the client as a 500.
             throw new ConcurrencyException(ConcurrencyMessage, exception);
         }
         catch (DbUpdateException exception) when (IsUniqueViolation(exception))
         {
+            await NotifySaveFailedAsync(exception, cancellationToken);
+
             // A refused insert reaches the caller as the refusal it is, naming the field, instead
             // of whatever the database driver says at five hundred. The idempotency log leans on
             // this too: a replayed request collides on its key and is answered from the record.
             throw new UniqueViolationException(UniqueViolationMessage, exception);
+        }
+    }
+
+    private async Task NotifySaveFailedAsync(Exception exception, CancellationToken cancellationToken)
+    {
+        var isRelational = Database.IsRelational();
+        foreach (var hook in GetLifecycleHooks())
+        {
+            try
+            {
+                await hook.OnSaveFailedAsync(this, isRelational, exception, cancellationToken);
+            }
+            catch
+            {
+                // Preserve the primary persistence failure being wrapped and rethrown.
+            }
         }
     }
 
@@ -128,17 +155,23 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
             await _currentTransaction.CommitAsync(cancellationToken);
             await DisposeTransactionAsync();
         }
-        catch
+        catch (Exception exception)
         {
-            await RollbackTransactionAsync(cancellationToken);
+            await NotifySaveFailedAsync(exception, CancellationToken.None);
+            try
+            {
+                await RollbackTransactionAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the original save or commit failure.
+            }
             throw;
         }
 
-        // A relational commit has run the post-commit phase through the transaction interceptor. A
-        // provider without relational transactions, as the in-memory one of the service tests, fires
-        // no transaction event, so the phase runs here.
-        if (!Database.IsRelational())
-            await DomainEventCompletion.CommittedAsync(this, cancellationToken);
+        var isRelational = Database.IsRelational();
+        foreach (var hook in GetLifecycleHooks())
+            await hook.OnTransactionCommittedAsync(this, isRelational, cancellationToken);
     }
 
     /// <summary>
@@ -158,8 +191,9 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
             await DisposeTransactionAsync();
         }
 
-        if (!Database.IsRelational())
-            await DomainEventCompletion.RolledBackAsync(this, cancellationToken);
+        var isRelational = Database.IsRelational();
+        foreach (var hook in GetLifecycleHooks())
+            await hook.OnTransactionRolledBackAsync(this, isRelational, cancellationToken);
     }
 
     public bool HasActiveTransaction => _currentTransaction != null;
@@ -180,7 +214,7 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
     public void DiscardChanges()
     {
         var entries = ChangeTracker
-            .Entries<Entity>()
+            .Entries()
             .ToList();
 
         foreach (var entry in entries)
@@ -191,44 +225,71 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
                 entityWithEvents.ClearDomainEvents();
             }
 
-            // 2. Reset entity state
-            entry.State = entry.State switch
+            // 2. Reset tracked state without touching unchanged/detached entries.
+            if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             {
-                EntityState.Added => EntityState.Detached,
-                EntityState.Modified or EntityState.Deleted => EntityState.Unchanged,
-                _ => entry.State
-            };
+                entry.State = entry.State == EntityState.Added
+                    ? EntityState.Detached
+                    : EntityState.Unchanged;
+            }
         }
+
+        foreach (var hook in GetLifecycleHooks())
+            hook.OnChangesDiscarded(this);
     }
 
     #endregion
 
     #region Dispose Management
 
-    public new void Dispose()
+    public override void Dispose()
     {
-        DisposeTransaction();
-        base.Dispose();
+        try
+        {
+            DisposeTransaction();
+        }
+        finally
+        {
+            base.Dispose();
+        }
     }
 
-    public new async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
-        await DisposeTransactionAsync();
-        await base.DisposeAsync();
+        try
+        {
+            await DisposeTransactionAsync();
+        }
+        finally
+        {
+            await base.DisposeAsync();
+        }
     }
 
     private void DisposeTransaction()
     {
-        _currentTransaction?.Dispose();
-        _currentTransaction = null;
+        try
+        {
+            _currentTransaction?.Dispose();
+        }
+        finally
+        {
+            _currentTransaction = null;
+        }
     }
 
     private async ValueTask DisposeTransactionAsync()
     {
         if (_currentTransaction != null)
         {
-            await _currentTransaction.DisposeAsync();
-            _currentTransaction = null;
+            try
+            {
+                await _currentTransaction.DisposeAsync();
+            }
+            finally
+            {
+                _currentTransaction = null;
+            }
         }
     }
 

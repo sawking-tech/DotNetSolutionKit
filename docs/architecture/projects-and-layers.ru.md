@@ -23,6 +23,7 @@ flowchart BT
     end
     subgraph framework [src/framework]
         FDE[Framework.DomainEvents] --> C
+        FDE --> CI
         FOB[Framework.Observability]
         FAU["Framework.Audit, with --audit"] --> C
         FAU --> CI
@@ -51,6 +52,7 @@ flowchart BT
         I --> CA
         I --> CI
         I --> CC
+        I --> FDE
         I -.-> CN
         I -.-> CM
         API["#lt;Service#gt;.API"] --> A
@@ -69,7 +71,7 @@ flowchart BT
 | `Common` | Доменное ядро: `Entity`, `AggregateRoot`, доменные события, `IUnitOfWork`, спецификации, пользователь и контекст выполнения, исключения | ни на что |
 | `Common.Contracts` | То, что пересекает границу сервиса: маршруты, модели запросов и ответов, константы проверок здоровья | `Common` |
 | `Common.Application` | Абстракции приложения: идемпотентность, интерфейсы сообщений и персистенса (`IMessageBus`, `IInternalApiConfiguration`), сериализация | `Common` |
-| `Common.Infrastructure` | Базовые классы EF Core, interceptor'ы, репозитории, миграции, гарант схемы, модель актора (`IUserContext`, `JobActorContext`), внутренний межсервисный протокол | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` и модуль провайдера (свитч `#228`), `Framework.DomainEvents`, `Framework.Observability` |
+| `Common.Infrastructure` | Базовые классы EF Core (`DbContextBase` с `IDbContextLifecycleHook`), `DomainEventScopeContext`, репозитории, миграции, гарант схемы, модель актора (`IUserContext`, `JobActorContext`), внутренний межсервисный протокол | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` и модуль провайдера (свитч `#228`), `Framework.Observability` |
 | `Common.Web` | Веб-слой сервиса: настройка хоста, ошибки, пагинация, здоровье, проброс гейтвея | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability`, `Framework.FeatureFlags` (флаг) |
 | `Common.Testing` | Тестовые помощники, привязанные к аудит-pipeline: аудит-верификаторы и `TestCategories`; без тестового фреймворка | все перечисленные выше, `Framework.Testing` |
 | `Framework.Testing` | Переносимая тестовая система: тестовые контексты, тестовые серверы реальных СУБД решения (`PostgresDbTestExecutionContext`, `SqlServerDbTestExecutionContext`), `TestDatabase`, заглушки, проверки правил; без тестового фреймворка | `Common`, `Common.Application`, `Common.Infrastructure`, `Framework.DomainEvents`, модуль провайдера |
@@ -114,7 +116,7 @@ flowchart BT
 |---|---|---|
 | `<Service>` | Домен сервиса: сущности, агрегаты, доменные события, политики | `Common` |
 | `<Service>.Application` | Use case'ы, обработчики доменных событий, порты, которые реализует инфраструктура | `Common`, `Common.Application`, `Common.Contracts`, домен |
-| `<Service>.Infrastructure` | `DbContext`, конфигурации сущностей, репозитории, фоновые задачи, консьюмеры | домен, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, приложение |
+| `<Service>.Infrastructure` | `DbContext`, конфигурации сущностей, репозитории, фоновые задачи, консьюмеры | домен, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.DomainEvents`, приложение |
 | `<Service>.API` | Контроллеры, `Program`, настройка хоста | проекты `Common`, приложение, инфраструктура |
 | `<Service>.Tests` | Тесты сервиса | `Framework.Testing`, `Common.Testing`, проекты `Common`, проекты сервиса |
 

@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!--
-      The domain event seam: the event handler interfaces of the three phases, the dispatcher and the
-      event storage interface. The EF Core pipeline that dispatches the phases (the interceptors and
-      the scope context) stays in Common.Infrastructure, as do the domain event primitives
-      (IDomainEvent, IHasDomainEvents, EventfulEntity, AggregateRoot), which are tied to the core
-      execution context; see the Readme and template/src/framework/README.md.
+      The three-phase domain events module: the event handler interfaces of the three phases, the
+      dispatcher, the event storage interface, and the EF Core pipeline (interceptors, scope
+      resolution, and registration extensions) attaching to DbContextBase via IDbContextLifecycleHook.
+      The domain event primitives (IDomainEvent, IHasDomainEvents, EventfulEntity, AggregateRoot)
+      and the neutral DomainEventScopeContext stay in Common / Common.Infrastructure; see the Readme
+      and template/src/framework/README.md.
     -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -14,12 +15,24 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\..\common\NamespaceRoot.ProductName.Common\NamespaceRoot.ProductName.Common.csproj" />
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+        <ProjectReference Include="..\..\common\NamespaceRoot.ProductName.Common\NamespaceRoot.ProductName.Common.csproj" />
+        <ProjectReference Include="..\..\common\NamespaceRoot.ProductName.Common.Infrastructure\NamespaceRoot.ProductName.Common.Infrastructure.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+        <PackageReference Include="Scrutor" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+            <_Parameter1>NamespaceRoot.ProductName.Common.Tests</_Parameter1>
+        </AssemblyAttribute>
     </ItemGroup>
 
 </Project>

@@ -1,9 +1,8 @@
-using NamespaceRoot.ProductName.Common.Domain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-
 using NamespaceRoot.ProductName.Common.Domain.Events;
 
-namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents;
 
 /// <summary>
 /// Interceptor that captures domain events and executes the Pre-Save phase.
@@ -113,9 +112,18 @@ public sealed class DomainEventPreSaveInterceptor : SaveChangesInterceptor
     /// </summary>
     public override async Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken ct = default)
     {
-        if (eventData.Context is { } context && DomainEventCompletion.SavesOnItsOwn(context))
-            await DomainEventCompletion.RolledBackAsync(context, ct);
-
+        await DomainEventCompletion.HandleSaveFailureAsync(eventData.Context, eventData.Exception, ct);
         await base.SaveChangesFailedAsync(eventData, ct);
+    }
+
+    /// <summary>
+    /// EF Core routes optimistic concurrency conflicts here before throwing
+    /// <see cref="DbUpdateConcurrencyException"/> instead of <see cref="SaveChangesFailedAsync"/>.
+    /// </summary>
+    public override async ValueTask<InterceptionResult> ThrowingConcurrencyExceptionAsync(
+        ConcurrencyExceptionEventData eventData, InterceptionResult result, CancellationToken ct = default)
+    {
+        await DomainEventCompletion.HandleSaveFailureAsync(eventData.Context, eventData.Exception, ct);
+        return await base.ThrowingConcurrencyExceptionAsync(eventData, result, ct);
     }
 }

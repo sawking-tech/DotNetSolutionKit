@@ -1,7 +1,8 @@
 // Part of DotNetSolutionKit (https://dotskit.sawking.tech/). MIT License, Copyright (c) 2025 Vladimir Savkin.
 
-using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 using NamespaceRoot.ProductName.Common.Domain.Events;
+using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -68,7 +69,22 @@ public sealed class DomainEventDispatcher(
             // One fresh scope per event: handlers get their own DbContext/outbox, isolated from
             // the ambient completing transaction AND from each other's previous events.
             await using var scope = scopeFactory.CreateAsyncScope();
-            await InvokeHandlersAsync(scope.ServiceProvider, handlerType, openHandlerType, @event, ct, data);
+            using (DomainEventScopeContext.Use(scope.ServiceProvider))
+            {
+                var scopedStorage = scope.ServiceProvider.GetService<IDomainEventStorage>();
+                var previousDispatching = scopedStorage?.IsDispatching ?? false;
+                if (scopedStorage is not null)
+                    scopedStorage.IsDispatching = true;
+                try
+                {
+                    await InvokeHandlersAsync(scope.ServiceProvider, handlerType, openHandlerType, @event, ct, data);
+                }
+                finally
+                {
+                    if (scopedStorage is not null)
+                        scopedStorage.IsDispatching = previousDispatching;
+                }
+            }
         }
     }
 

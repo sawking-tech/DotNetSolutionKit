@@ -1,5 +1,5 @@
+using NamespaceRoot.ProductName.Framework.DomainEvents;
 using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace NamespaceRoot.ProductName.Framework.Testing;

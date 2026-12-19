@@ -279,6 +279,7 @@ workflow, тестовые серверы, версии пакетов - сли�
 | `v2.8.0` | Свой сервис команды, который пишет файлы в своём контейнере, пишет их в `/tmp` или в объектное хранилище, если они должны пережить контейнер: корневая файловая система только для чтения. |
 | `v3.0.0` | Значение `Messaging` называет транспорт: обновление читает значение 2.x (`outbox`, `direct`) как есть и пишет новую форму (`rabbitmq:outbox`, `rabbitmq:direct`) в манифест, которым заканчивает, - команда ничего не правит. |
 | `v3.0.0` | Хранилище секретов теперь хранилище конфигурации: `ISecretStore` стал `IConfigurationStore`, `SecretStoreOptions` - `ConfigurationStoreOptions`, `SecretsConfigurationProvider` - `ConfigurationStoreProvider`, `AddPlatformSecrets` - `AddPlatformConfiguration`. Код команды, который их называет, берёт новые имена; `dotskit upgrade` переписывает его строки `using` и ссылки, а имя, которое инструмент не узнал, оставляет человеку. Остаются как были: ключ конфигурации `Secrets:ReloadError` и файл `appsettings.Secrets.json`. |
+| `v4.0.0` | EF Core-конвейер доменных событий (`EntityFrameworkEventExtensions`, интерсепторы, `DomainEventCompletion`, `DomainEventHandlerPhases` и `DomainEventInfrastructureResolver`) переехал из `Common.Infrastructure` (`Persistence/EntityFramework/Events`) в `Framework.DomainEvents` (`EntityFramework`, пространство имён `<Root>.<Product>.Framework.DomainEvents`); `DbContextBase` теперь нейтрален через `IDbContextLifecycleHook`. В `Common.Infrastructure.Persistence.EntityFramework.Events` остался только `DomainEventScopeContext`. Поскольку это пространство имён сохраняется, `dotskit upgrade` чинит вызывающий код по ошибкам сборки, добавляя `using Framework.DomainEvents` и ссылку на проект (старый `using` остаётся для `DomainEventScopeContext`, если он используется, иначе его можно удалить). |
 
 Всё остальное, что изменили эти выпуски - где лежит файл, какой проект на какой ссылается, как разбита
 инфраструктура, как стартуют тестовые серверы, - обновление приносит само.
@@ -306,6 +307,19 @@ workflow, тестовые серверы, версии пакетов - сли�
 архитектуру, которую изменила `v2`, меняет команда. На одном решении код `Common` пользовался
 `Common.Contracts`, а `v2` развернула эту зависимость - 42 ошибки компилятора остались человеку: ссылка
 обратно дала бы цикл, поэтому инструмент отказывается её добавлять и говорит об этом.
+
+## Изменения 4.0
+
+- `EntityFrameworkEventExtensions`, `DomainEventPreSaveInterceptor`, `DomainEventTransactionInterceptor`,
+  `DomainEventErrorInterceptor`, `DomainEventCompletion`, `DomainEventHandlerPhases` и
+  `DomainEventInfrastructureResolver` переехали из `Common.Infrastructure`
+  (`Persistence/EntityFramework/Events`) в `Framework.DomainEvents` (`EntityFramework`, пространство
+  имён `<NamespaceRoot>.<ProductName>.Framework.DomainEvents`). `Common.Infrastructure` больше не
+  ссылается на `Framework.DomainEvents`; `DbContextBase` предоставляет нейтральную точку расширения
+  `IDbContextLifecycleHook`, а `DomainEventScopeContext` остался в
+  `Common.Infrastructure.Persistence.EntityFramework.Events`. Проект `Infrastructure` сервиса и любой
+  пользовательский проект, вызывающий `AddDomainEvents` или `ApplyDomainEventInterceptors`, теперь
+  ссылается на `Framework.DomainEvents`.
 
 ## Изменения 3.0
 

@@ -25,6 +25,7 @@
         <ProjectReference Include="..\..\common\NamespaceRoot.ProductName.Common.Contracts\NamespaceRoot.ProductName.Common.Contracts.csproj" />
         <ProjectReference Include="..\..\common\NamespaceRoot.ProductName.Common.Infrastructure\NamespaceRoot.ProductName.Common.Infrastructure.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Framework.Audit\NamespaceRoot.ProductName.Framework.Audit.csproj" />
+        <ProjectReference Include="..\NamespaceRoot.ProductName.Framework.DomainEvents\NamespaceRoot.ProductName.Framework.DomainEvents.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Framework.Observability\NamespaceRoot.ProductName.Framework.Observability.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Framework.Testing\NamespaceRoot.ProductName.Framework.Testing.csproj" />
     </ItemGroup>

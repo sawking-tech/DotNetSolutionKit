@@ -1,6 +1,6 @@
 using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 
-namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents;
 
 /// <summary>
 /// Refuses, at registration, a handler that would run in two phases through one method.

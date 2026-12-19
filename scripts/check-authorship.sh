@@ -22,7 +22,7 @@ files=(
     "src/framework/*.Framework.DomainEvents/DomainEventDispatcher.cs"
     "src/framework/*.Framework.DomainEvents/README.md"
     "?src/framework/*.Framework.FeatureFlags/README.md"
-    "$common.Infrastructure/Persistence/EntityFramework/Events/DomainEventTransactionInterceptor.cs"
+    "src/framework/*.Framework.DomainEvents/EntityFramework/DomainEventTransactionInterceptor.cs"
     "src/capabilities/*.Capabilities.Persistence/*/*SchemaGuard.cs"
     "$common.Web/Setup/PlatformWebHost.cs"
     "$common/Domain/Specifications/QuerySpecification.cs"

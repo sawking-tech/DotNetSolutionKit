@@ -16,7 +16,7 @@ using NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 //#if (AuditEnabled)
 using NamespaceRoot.ProductName.Framework.Audit;
 //#endif
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+using NamespaceRoot.ProductName.Framework.DomainEvents;
 using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
 //#if (ClickHouse)
 using NamespaceRoot.ProductName.Capabilities.Analytics.ClickHouse;

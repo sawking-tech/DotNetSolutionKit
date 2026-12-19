@@ -281,6 +281,7 @@ What stays with the team - its own code and its own call:
 | `v2.8.0` | A service of the team's that writes files in its container writes them to `/tmp`, or to object storage when they must outlive the container: the root filesystem is read-only. |
 | `v3.0.0` | The `Messaging` value names the transport: the upgrade reads a 2.x value (`outbox`, `direct`) as it is and writes the new form (`rabbitmq:outbox`, `rabbitmq:direct`) into the manifest it ends with, so the team edits nothing. |
 | `v3.0.0` | The secret store is the configuration store: `ISecretStore` is `IConfigurationStore`, `SecretStoreOptions` is `ConfigurationStoreOptions`, `SecretsConfigurationProvider` is `ConfigurationStoreProvider`, and `AddPlatformSecrets` is `AddPlatformConfiguration`. Code of the team's that names them takes the new names; `dotskit upgrade` rewrites its `using` lines and references, and a name it does not recognise the tool leaves for a person. Kept as they were: the `Secrets:ReloadError` configuration key and the `appsettings.Secrets.json` file. |
+| `v4.0.0` | The EF Core domain-event pipeline (`EntityFrameworkEventExtensions`, the interceptors, `DomainEventCompletion`, `DomainEventHandlerPhases` and `DomainEventInfrastructureResolver`) moved from `Common.Infrastructure` (`Persistence/EntityFramework/Events`) to `Framework.DomainEvents` (`EntityFramework`, namespace `<Root>.<Product>.Framework.DomainEvents`); `DbContextBase` is now neutral via `IDbContextLifecycleHook`. Only `DomainEventScopeContext` stays in `Common.Infrastructure.Persistence.EntityFramework.Events`. Because that namespace still exists, `dotskit upgrade` repairs callers via build errors by adding the `Framework.DomainEvents` `using` and project reference (leaving the old `using` intact for `DomainEventScopeContext` if used, or removable if unused). |
 
 Everything else these releases changed - where a file lives, which project references which, how the
 infrastructure is split, how the test servers start - the upgrade brings on its own.
@@ -308,6 +309,19 @@ at the end. The tool takes a `v1` solution the same way today. What the run did 
 changed is still the team's to change. On one solution the code
 of `Common` used `Common.Contracts`, which `v2` reversed, and 42 compiler errors were left for a person - a
 reference back would be a cycle, so the tool refuses to add it and says so.
+
+## The changes of 4.0
+
+- `EntityFrameworkEventExtensions`, `DomainEventPreSaveInterceptor`, `DomainEventTransactionInterceptor`,
+  `DomainEventErrorInterceptor`, `DomainEventCompletion`, `DomainEventHandlerPhases` and
+  `DomainEventInfrastructureResolver` moved from `Common.Infrastructure`
+  (`Persistence/EntityFramework/Events`) to `Framework.DomainEvents` (`EntityFramework`, namespace
+  `<NamespaceRoot>.<ProductName>.Framework.DomainEvents`). `Common.Infrastructure` no longer
+  references `Framework.DomainEvents`; `DbContextBase` exposes the neutral `IDbContextLifecycleHook`
+  extension point and `DomainEventScopeContext` stays in
+  `Common.Infrastructure.Persistence.EntityFramework.Events`. A service's `Infrastructure` project
+  and any custom project calling `AddDomainEvents` or `ApplyDomainEventInterceptors` now references
+  `Framework.DomainEvents`.
 
 ## The changes of 3.0
 

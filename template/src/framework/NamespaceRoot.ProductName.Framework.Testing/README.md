@@ -9,9 +9,8 @@ test wiring, stubs for the ports that leave a service, and the code rules.
   of the service-and-database contexts publishes its scope to the domain event interceptors, so the
   pre-save and post-commit handlers run as in the service.
 - `DomainEventsTestExtensions.AddDomainEvents`: registers the dispatcher and an explicit handler
-  set for a test. It wires the EF pipeline from `Common.Infrastructure`
-  (`AddDomainEventCore` / `AddDomainEventPersistence`), so this project references it; the pipeline
-  itself is not portable and stays there.
+  set for a test. It wires the EF pipeline from `Framework.DomainEvents`
+  (`AddDomainEventCore` / `AddDomainEventPersistence`).
   in-memory case-insensitive searches and `LikePattern`.
 - `Rules`: `TokensInResponses`, a rule check over controllers.
 - `TestSkip`, `TestHelpers`, `TestDomainExecutionContext`: the small helpers every test project

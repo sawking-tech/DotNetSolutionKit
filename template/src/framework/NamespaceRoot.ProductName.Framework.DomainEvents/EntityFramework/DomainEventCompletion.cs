@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework;
 
-namespace NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents;
 
 /// <summary>
 /// Runs the post-commit or the rollback phase for the events a save stored, once the write is final.
@@ -48,6 +49,24 @@ internal static class DomainEventCompletion
             storage.IsDispatching = false;
             storage.Clear();
         }
+    }
+
+    public static async Task HandleSaveFailureAsync(DbContext? context, Exception exception, CancellationToken ct)
+    {
+        if (context is null)
+            return;
+
+        if (!DomainEventInfrastructureResolver.TryResolve(context, out var storage, out _))
+            return;
+
+        if (!storage.GetEvents().Any())
+            return;
+
+        if (storage.LastException is null)
+            storage.LastException = exception;
+
+        if (SavesOnItsOwn(context))
+            await RolledBackAsync(context, ct);
     }
 
     public static async Task RolledBackAsync(DbContext context, CancellationToken ct)

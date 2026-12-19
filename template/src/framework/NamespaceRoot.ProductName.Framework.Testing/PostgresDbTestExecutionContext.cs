@@ -4,7 +4,7 @@ using NamespaceRoot.ProductName.Framework.Testing;
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
+using NamespaceRoot.ProductName.Framework.DomainEvents;
 using Npgsql;
 
 namespace NamespaceRoot.ProductName.Framework.Testing;
