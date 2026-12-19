@@ -17,7 +17,12 @@ using NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 using NamespaceRoot.ProductName.Framework.Audit;
 //#endif
 using NamespaceRoot.ProductName.Framework.DomainEvents;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
+//#if (Database != "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Postgres;
+//#endif
+//#if (Database == "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
+//#endif
 //#if (ClickHouse)
 using NamespaceRoot.ProductName.Capabilities.Analytics.ClickHouse;
 //#endif
@@ -42,6 +47,14 @@ namespace NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure;
 [SuppressMessage("ReSharper", "UnusedMethodReturnValue.Local")]
 public static partial class DependencyInjection
 {
+    /// <summary>The name of the configured database provider, used by health checks and logs.</summary>
+//#if (Database != "mssql")
+    public const string DatabaseProviderName = PostgresPersistence.ProviderName;
+//#endif
+//#if (Database == "mssql")
+    public const string DatabaseProviderName = SqlServerPersistence.ProviderName;
+//#endif
+
     /// <summary>
     /// Register infrastructure services.
     /// </summary>
@@ -65,7 +78,12 @@ public static partial class DependencyInjection
             var serviceName = typeof(DomainMarker).Namespace!;
 
             // 1. Guard for Main Database Schema
-            DatabaseProvider.EnsureExclusiveSchema(connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName);
+//#if (Database != "mssql")
+            PostgresPersistence.EnsureExclusiveSchema(connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName);
+//#endif
+//#if (Database == "mssql")
+            SqlServerPersistence.EnsureExclusiveSchema(connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName);
+//#endif
         }
         else
         {
@@ -82,7 +100,12 @@ public static partial class DependencyInjection
         // are not re-attached to a context handed back by the pool, and they would quietly do nothing.
         services.AddDbContext<ServiceIdentifierDbContext>((sp, options) =>
         {
-            options.UseDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#if (Database != "mssql")
+            options.UsePostgresDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#endif
+//#if (Database == "mssql")
+            options.UseSqlServerDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#endif
             if (!switches.Database)
                 options.UseSwitchedOffDatabase();
             options.ApplyDomainEventInterceptors(sp);
@@ -115,9 +138,14 @@ public static partial class DependencyInjection
         //#endif
         // Repositories
 
-        // Specifications: case-insensitive search; readable numbers from a sequence, taken before the
-        // entity is created
-        services.AddDatabaseQueries<ServiceIdentifierDbContext>();
+        // Database provider services: error classification, migration lock, outbox stats dialect,
+        // case-insensitive search and short-id sequence generator
+//#if (Database != "mssql")
+        services.AddPostgresPersistence<ServiceIdentifierDbContext>();
+//#endif
+//#if (Database == "mssql")
+        services.AddSqlServerPersistence<ServiceIdentifierDbContext>();
+//#endif
 
         //#if (ClickHouse)
         // ClickHouse, the ClickHouse section: connections, the schema check, readiness

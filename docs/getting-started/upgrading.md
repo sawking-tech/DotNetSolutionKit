@@ -322,6 +322,18 @@ reference back would be a cycle, so the tool refuses to add it and says so.
   `Common.Infrastructure.Persistence.EntityFramework.Events`. A service's `Infrastructure` project
   and any custom project calling `AddDomainEvents` or `ApplyDomainEventInterceptors` now references
   `Framework.DomainEvents`.
+- `DatabaseProvider` in `Common.Infrastructure` is dissolved, and `Common.Infrastructure` no longer
+  references `Capabilities.Persistence.Postgres` or `Capabilities.Persistence.Mssql`. Each provider
+  now exposes `PostgresPersistence` / `SqlServerPersistence` (`ProviderName`,
+  `DesignTimeConnectionString`, `UsePostgresDatabase` / `UseSqlServerDatabase`, `DescribeTarget`,
+  `EnsureExclusiveSchema`, `AddPostgresPersistence<TContext>()` / `AddSqlServerPersistence<TContext>()`)
+  and implements the new `IDbErrorClassifier` contract in `Capabilities.Persistence.Abstractions`.
+  Each service's `Infrastructure` project composes its provider directly and exposes
+  `DependencyInjection.DatabaseProviderName` for health checks. `MigrationRunner.RunMigrations`
+  resolves `IMigrationLock` from the context's application service provider (or accepts it as an
+  explicit parameter), and `OutboxStatsQuery.RunAsync` takes `IOutboxStatsDialect`.
+  `Common.Web` drops its unused references to `Capabilities.Persistence.Abstractions` and
+  `Framework.FeatureFlags`.
 
 ## The changes of 3.0
 

@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
 using NamespaceRoot.ProductName.Framework.DomainEvents;
 
 namespace NamespaceRoot.ProductName.Framework.Testing;
@@ -164,6 +165,7 @@ public abstract class SqlServerIntegrationTestBase<TService, TDbContext>
             if (sp.GetService<DomainEventPreSaveInterceptor>() != null)
                 opts.ApplyDomainEventInterceptors(sp);
         });
+        Services.AddSqlServerPersistence<TDbContext>();
         configure?.Invoke(Services);
     }
 

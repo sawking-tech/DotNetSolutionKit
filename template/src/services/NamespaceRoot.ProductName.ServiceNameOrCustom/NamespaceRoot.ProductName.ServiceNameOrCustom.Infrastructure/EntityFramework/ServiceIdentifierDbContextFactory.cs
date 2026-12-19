@@ -2,7 +2,12 @@ using JetBrains.Annotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
+//#if (Database != "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Postgres;
+//#endif
+//#if (Database == "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
+//#endif
 
 namespace NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure.EntityFramework;
 
@@ -12,7 +17,12 @@ public class ServiceIdentifierDbContextFactory : IDesignTimeDbContextFactory<Ser
     private static DbContextOptions<ServiceIdentifierDbContext> GetOptions(string connectionString)
     {
         var options = new DbContextOptionsBuilder<ServiceIdentifierDbContext>();
-        options.UseDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#if (Database != "mssql")
+        options.UsePostgresDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#endif
+//#if (Database == "mssql")
+        options.UseSqlServerDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
+//#endif
         return options.Options;
     }
 
@@ -58,7 +68,12 @@ public class ServiceIdentifierDbContextFactory : IDesignTimeDbContextFactory<Ser
             Console.WriteLine(
                 "Connection string 'DefaultConnection' not found: using a placeholder. " +
                 "Enough to add a migration; set ConnectionStrings__DefaultConnection to touch a database.");
-            return DatabaseProvider.DesignTimeConnectionString;
+//#if (Database != "mssql")
+            return PostgresPersistence.DesignTimeConnectionString;
+//#endif
+//#if (Database == "mssql")
+            return SqlServerPersistence.DesignTimeConnectionString;
+//#endif
         }
 
         Console.WriteLine("Successfully found connection string");
@@ -70,7 +85,12 @@ public class ServiceIdentifierDbContextFactory : IDesignTimeDbContextFactory<Ser
         var connectionString = GetConnectionString();
 
         // Name the target database without the credentials: this output lands in terminals and CI logs.
-        Console.WriteLine($"Database: {DatabaseProvider.DescribeTarget(connectionString)}");
+//#if (Database != "mssql")
+        Console.WriteLine($"Database: {PostgresPersistence.DescribeTarget(connectionString)}");
+//#endif
+//#if (Database == "mssql")
+        Console.WriteLine($"Database: {SqlServerPersistence.DescribeTarget(connectionString)}");
+//#endif
 
         return new ServiceIdentifierDbContext(GetOptions(connectionString));
     }

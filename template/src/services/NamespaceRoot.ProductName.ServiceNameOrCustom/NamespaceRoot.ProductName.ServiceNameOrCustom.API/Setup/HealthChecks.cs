@@ -1,7 +1,7 @@
 using NamespaceRoot.ProductName.Common.Application.Configuration;
 using NamespaceRoot.ProductName.Common.Contracts.Health;
 using NamespaceRoot.ProductName.Common.Web.Health;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
+using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure;
 using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure.EntityFramework;
 
 namespace NamespaceRoot.ProductName.ServiceNameOrCustom.API.Setup;
@@ -24,7 +24,7 @@ internal static class HealthChecks
 
         //#endif
         if (switches.Database)
-            checks.AddDbContextCheck<ServiceIdentifierDbContext>(name: DatabaseProvider.Name, tags: [HealthConstants.ReadyTag]);
+            checks.AddDbContextCheck<ServiceIdentifierDbContext>(name: DependencyInjection.DatabaseProviderName, tags: [HealthConstants.ReadyTag]);
 
         return builder;
     }

@@ -3,6 +3,7 @@ using NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -27,12 +28,13 @@ public static class OutboxDiagnosticsEndpoint
 
         app.MapGet(Route, async (
                 HttpContext ctx,
-                TDbContext db,
+                [FromServices] TDbContext db,
+                [FromServices] IOutboxStatsDialect dialect,
                 string? filter,
                 int? sampleSize,
                 CancellationToken ct) =>
             {
-                var response = await OutboxStatsQuery.RunAsync(db, filter, sampleSize ?? 5, ct);
+                var response = await OutboxStatsQuery.RunAsync(db, dialect, filter, sampleSize ?? 5, ct);
                 return Results.Ok(response);
             })
             .AllowAnonymous()

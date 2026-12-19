@@ -1,5 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection;
+//#if (Database != "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Postgres;
+//#endif
+//#if (Database == "mssql")
+using NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
+//#endif
 
 namespace NamespaceRoot.ProductName.Framework.Testing;
 
@@ -13,7 +19,27 @@ public static class TestDatabase
         this DbContextOptionsBuilder<TContext> builder, string connectionString)
         where TContext : DbContext
     {
-        builder.UseDatabase(connectionString);
+//#if (Database != "mssql")
+        builder.UsePostgresDatabase(connectionString);
+//#endif
+//#if (Database == "mssql")
+        builder.UseSqlServerDatabase(connectionString);
+//#endif
         return builder;
+    }
+
+    /// <summary>
+    /// Registers the solution database provider's persistence services (error classifier, migration lock,
+    /// outbox dialect, case-insensitive search and short-id generator) for <typeparamref name="TContext"/>.
+    /// </summary>
+    public static IServiceCollection AddSolutionDatabasePersistence<TContext>(this IServiceCollection services)
+        where TContext : DbContext
+    {
+//#if (Database != "mssql")
+        return services.AddPostgresPersistence<TContext>();
+//#endif
+//#if (Database == "mssql")
+        return services.AddSqlServerPersistence<TContext>();
+//#endif
     }
 }

@@ -320,6 +320,17 @@ workflow, тестовые серверы, версии пакетов - сли�
   `Common.Infrastructure.Persistence.EntityFramework.Events`. Проект `Infrastructure` сервиса и любой
   пользовательский проект, вызывающий `AddDomainEvents` или `ApplyDomainEventInterceptors`, теперь
   ссылается на `Framework.DomainEvents`.
+- `DatabaseProvider` в `Common.Infrastructure` расформирован, и `Common.Infrastructure` больше не
+  ссылается на `Capabilities.Persistence.Postgres` или `Capabilities.Persistence.Mssql`. Каждый
+  провайдер теперь предоставляет `PostgresPersistence` / `SqlServerPersistence` (`ProviderName`,
+  `DesignTimeConnectionString`, `UsePostgresDatabase` / `UseSqlServerDatabase`, `DescribeTarget`,
+  `EnsureExclusiveSchema`, `AddPostgresPersistence<TContext>()` / `AddSqlServerPersistence<TContext>()`)
+  и реализует новый контракт `IDbErrorClassifier` в `Capabilities.Persistence.Abstractions`. Проект
+  `Infrastructure` каждого сервиса подключает свой провайдер напрямую и отдаёт
+  `DependencyInjection.DatabaseProviderName` для проверок готовности. `MigrationRunner.RunMigrations`
+  получает `IMigrationLock` из application service provider контекста (либо принимает его явным
+  параметром), а `OutboxStatsQuery.RunAsync` принимает `IOutboxStatsDialect`. Из `Common.Web` удалены
+  неиспользуемые ссылки на `Capabilities.Persistence.Abstractions` и `Framework.FeatureFlags`.
 
 ## Изменения 3.0
 

@@ -1,19 +1,19 @@
 using Hangfire;
 //#if (Database != "mssql")
 using Hangfire.PostgreSql;
+using NamespaceRoot.ProductName.Capabilities.Persistence.Postgres;
 //#endif
 //#if (Database == "mssql")
 using Hangfire.SqlServer;
 using NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
 //#endif
 using Microsoft.Extensions.DependencyInjection;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
 
 namespace NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 
-// Hangfire, with its storage in the service's own schema of the solution's database. Hangfire keeps a
-// storage package per database, so this wiring and the database provider switch in Common are the two
-// places that know which database the solution uses.
+// Hangfire, with its storage and schema guard in the service's own schema of the solution's database.
+// Hangfire keeps a storage package per database, so this wiring and each service's Infrastructure
+// composition know which database the solution uses.
 public static class DependencyInjection
 {
     //#if (Database == "mssql")
@@ -31,7 +31,12 @@ public static class DependencyInjection
         string schemaName)
     {
         // Guard for Hangfire Schema
-        DatabaseProvider.EnsureExclusiveSchema(connectionString, schemaName, serviceName);
+//#if (Database != "mssql")
+        PostgresPersistence.EnsureExclusiveSchema(connectionString, schemaName, serviceName);
+//#endif
+//#if (Database == "mssql")
+        SqlServerPersistence.EnsureExclusiveSchema(connectionString, schemaName, serviceName);
+//#endif
         //#if (Database == "mssql")
 
         // Hangfire.SqlServer installs its tables in a transaction that deadlocks with another service

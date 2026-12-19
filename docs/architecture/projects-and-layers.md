@@ -70,8 +70,8 @@ flowchart BT
 | `Common` | The domain kernel: `Entity`, `AggregateRoot`, domain events, `IUnitOfWork`, specifications, the user and execution context, exceptions | nothing |
 | `Common.Contracts` | What crosses a service boundary: routes, request and response models, health constants | `Common` |
 | `Common.Application` | Application abstractions: idempotency, messaging and persistence interfaces (`IMessageBus`, `IInternalApiConfiguration`), serialization | `Common` |
-| `Common.Infrastructure` | EF Core base classes (`DbContextBase` with `IDbContextLifecycleHook`), `DomainEventScopeContext`, repositories, migrations, the schema guard, the actor model (`IUserContext` implementations, `JobActorContext`), the internal service protocol | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` and the provider module (the `#228` switch), `Framework.Observability` |
-| `Common.Web` | The web layer of a service: the host setup, errors, pagination, health, gateway forwarding | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability`, `Framework.FeatureFlags` (flag) |
+| `Common.Infrastructure` | EF Core base classes (`DbContextBase` with `IDbContextLifecycleHook`), `DomainEventScopeContext`, repositories, migrations, the actor model (`IUserContext` implementations, `JobActorContext`), the internal service protocol | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
+| `Common.Web` | The web layer of a service: the host setup, errors, pagination, health, gateway forwarding | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
 | `Common.Testing` | `TestCategories` and the `Shouldly` import a test project takes; no test framework | all of the above, `Framework.Testing` |
 | `Framework.Audit` (`Audit`) | The audit journal: the interceptor that writes an entry into the outbox in the same transaction as the change, the recorder for what bypasses the change tracker, the set-based capture, the redaction, the ports and the verifiers | `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.Observability` |
 | `Framework.Audit.Tests` | The tests of the journal | `Framework.Audit`, `Framework.Testing` |
@@ -93,12 +93,12 @@ flowchart BT
 | `Capabilities.Persistence.Mongo.Tests` | The tests of MongoDB | `Capabilities.Persistence.Mongo`, `Common`, `Common.Testing` |
 | `Capabilities.Analytics.ClickHouse` | ClickHouse of `--clickhouse`: connections, the schema guard, the readiness check. A service with the flag references it, so only that service carries the driver | `Common`, `Common.Contracts` |
 | `Capabilities.Analytics.ClickHouse.Tests` | The tests of ClickHouse | `Capabilities.Analytics.ClickHouse`, `Common`, `Common.Testing` |
-| `Capabilities.Persistence.Abstractions` | The persistence contracts the kernel and the providers share: `IMigrationLock`, `IShortIdGenerator`, `IOutboxStatsDialect`, `MigrationLockKey` | nothing |
+| `Capabilities.Persistence.Abstractions` | The persistence contracts the kernel and the providers share: `IDbErrorClassifier`, `IMigrationLock`, `IShortIdGenerator`, `IOutboxStatsDialect`, `MigrationLockKey` | nothing |
 | `Capabilities.Persistence.S3` | Object storage of `--storage`: `IS3ObjectStorage`, its settings, the null double. A service with the flag references it, so only that service carries the AWS SDK | `Common` |
 | `Capabilities.Persistence.S3.Tests` | The tests of object storage | `Capabilities.Persistence.S3`, `Common`, `Common.Testing` |
 | `Capabilities.Messaging.RabbitMQ` | The message bus of `--messaging rabbitmq:outbox` or `rabbitmq:direct`: the MassTransit transport on RabbitMQ, the transactional outbox and its diagnostics endpoint, the consumers. A service with the flag references it, so only that service carries the broker packages | `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
 | `Capabilities.Messaging.RabbitMQ.Tests` | The tests of the bus: actor and trace propagation, endpoint names, outbox diagnostics | `Capabilities.Messaging.RabbitMQ`, `Common`, `Common.Infrastructure`, `Framework.Testing` |
-| `Capabilities.Background.Hangfire` | Background jobs of `--hangfire`: the storage in the service's schema, the dashboard, the filters that carry the actor and the domain-event scope into a job | `Common`, `Common.Infrastructure`, `Framework.DomainEvents`, `Framework.Observability` |
+| `Capabilities.Background.Hangfire` | Background jobs of `--hangfire`: the storage in the service's schema, the dashboard, the filters that carry the actor and the domain-event scope into a job | `Common`, `Common.Infrastructure`, `Capabilities.Persistence.Abstractions`, `Capabilities.Persistence.Postgres` or `.Mssql`, `Framework.Observability` |
 | `Capabilities.Background.Hangfire.Tests` | The tests of background jobs: the job's domain-event scope and the actor it carries | `Capabilities.Background.Hangfire`, `Common`, `Framework.Testing` |
 
 ## The shape of a module
@@ -118,7 +118,7 @@ with its reason beside the module.
 |---|---|---|
 | `<Service>` | The service's domain: entities, aggregates, domain events, policies | `Common` |
 | `<Service>.Application` | Use cases, domain event handlers, ports the infrastructure implements | `Common`, `Common.Application`, `Common.Contracts`, the domain |
-| `<Service>.Infrastructure` | The `DbContext`, entity configurations, repositories, jobs, consumers | the domain, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.DomainEvents`, the application |
+| `<Service>.Infrastructure` | The `DbContext`, entity configurations, repositories, jobs, consumers | the domain, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Capabilities.Persistence.Postgres` or `.Mssql`, `Framework.DomainEvents`, the application |
 | `<Service>.API` | Controllers, `Program`, the host setup | the `Common` projects, the application, the infrastructure |
 | `<Service>.Tests` | The service's tests | `Framework.Testing`, `Common.Testing`, the `Common` projects, the service's projects |
 

@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using NamespaceRoot.ProductName.Capabilities.Persistence;
 using NamespaceRoot.ProductName.Common.Domain.Context;
 using NamespaceRoot.ProductName.Common.Domain.Events;
 using NamespaceRoot.ProductName.Common.Exceptions;
@@ -220,20 +222,36 @@ public class DbContextBaseTests
         hook.SaveFailures.ShouldHaveSingleItem().ShouldBeSameAs(thrown);
     }
 
-//#if (Database == "postgres")
-    [Test(Description = "Unique violation in SaveChangesAsync notifies lifecycle hooks before throwing UniqueViolationException")]
-    public async Task Unique_violation_notifies_save_failed_hook()
+    [TestCase("classifier-true", true, TestName = "Unique violation classifier wraps DbUpdateException and notifies lifecycle hooks")]
+    [TestCase("classifier-false", false, TestName = "Non-matching error classifier rethrows original DbUpdateException")]
+    [TestCase("no-classifier", false, TestName = "Unregistered error classifier rethrows original DbUpdateException")]
+    [TestCase("no-sp", false, TestName = "Null ApplicationServiceProvider rethrows original DbUpdateException")]
+    public async Task SaveChangesAsync_classifies_db_update_exception_via_registered_classifier(
+        string mode, bool expectsUniqueViolation)
     {
         var hook = new RecordingLifecycleHook();
-        var pgEx = new Npgsql.PostgresException(
-            "duplicate key value violates unique constraint",
-            "ERROR",
-            "ERROR",
-            Npgsql.PostgresErrorCodes.UniqueViolation);
-        var dbUpdateEx = new DbUpdateException("duplicate key", pgEx);
+        var dbUpdateEx = new DbUpdateException("save failed", new InvalidOperationException("inner error"));
+
+        if (mode == "no-sp")
+        {
+            var standaloneOptions = new DbContextOptionsBuilder<CatalogueDbContext>()
+                .UseInMemoryDatabase($"catalogue-unique-nosp-{Guid.NewGuid():N}")
+                .AddInterceptors(new ThrowingOnceSaveInterceptor(dbUpdateEx))
+                .Options;
+            await using var standaloneDb = new CatalogueDbContext(standaloneOptions);
+
+            var thrownNoSp = await Should.ThrowAsync<DbUpdateException>(() => standaloneDb.SaveChangesAsync());
+            thrownNoSp.ShouldBeSameAs(dbUpdateEx);
+            return;
+        }
 
         var services = new ServiceCollection();
         services.AddSingleton<IDbContextLifecycleHook>(hook);
+        if (mode == "classifier-true")
+            services.AddSingleton<IDbErrorClassifier>(new StubDbErrorClassifier(_ => true));
+        else if (mode == "classifier-false")
+            services.AddSingleton<IDbErrorClassifier>(new StubDbErrorClassifier(_ => false));
+
         services.AddDbContext<CatalogueDbContext>(options =>
         {
             options.UseInMemoryDatabase($"catalogue-unique-{Guid.NewGuid():N}");
@@ -243,12 +261,30 @@ public class DbContextBaseTests
         await using var scope = sp.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogueDbContext>();
 
-        var thrown = await Should.ThrowAsync<UniqueViolationException>(() => db.SaveChangesAsync());
-
-        thrown.InnerException.ShouldBeSameAs(dbUpdateEx);
-        hook.SaveFailures.ShouldHaveSingleItem().ShouldBeSameAs(dbUpdateEx);
+        if (expectsUniqueViolation)
+        {
+            var thrown = await Should.ThrowAsync<UniqueViolationException>(() => db.SaveChangesAsync());
+            thrown.InnerException.ShouldBeSameAs(dbUpdateEx);
+            hook.SaveFailures.ShouldHaveSingleItem().ShouldBeSameAs(dbUpdateEx);
+        }
+        else
+        {
+            var thrown = await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            thrown.ShouldBeSameAs(dbUpdateEx);
+            hook.SaveFailures.ShouldBeEmpty();
+        }
     }
-//#endif
+
+    [Test(Description = "MigrationRunner fails with an actionable message when IMigrationLock is not registered")]
+    public void MigrationRunner_throws_when_migration_lock_is_unregistered()
+    {
+        var error = Should.Throw<InvalidOperationException>(() =>
+            MigrationRunner.RunMigrations(_context, NullLogger.Instance));
+
+        error.Message.ShouldContain(nameof(IMigrationLock));
+        error.Message.ShouldContain("AddPostgresPersistence");
+        error.Message.ShouldContain("AddSqlServerPersistence");
+    }
 
     [Test(Description = "DiscardChanges resets non-Entity tracked entry states and clears IDomainEventStorage via hook after uncommitted SaveChangesAsync")]
     public async Task Discard_changes_resets_non_entity_entries_and_clears_event_storage()
@@ -295,6 +331,11 @@ public class DbContextBaseTests
             db.Entry(existing).State.ShouldBe(EntityState.Unchanged);
             storage.GetEvents().ShouldBeEmpty();
         }
+    }
+
+    private sealed class StubDbErrorClassifier(Func<Exception, bool> predicate) : IDbErrorClassifier
+    {
+        public bool IsUniqueViolation(Exception exception) => predicate(exception);
     }
 
     private sealed class RecordingLifecycleHook : IDbContextLifecycleHook

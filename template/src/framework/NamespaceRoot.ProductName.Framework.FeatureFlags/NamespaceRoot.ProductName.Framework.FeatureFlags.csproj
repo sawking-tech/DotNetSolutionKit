@@ -37,10 +37,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- Common.Web registers the Swagger filters in its SwaggerSetup. -->
-        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
-            <_Parameter1>NamespaceRoot.ProductName.Common.Web</_Parameter1>
-        </AssemblyAttribute>
         <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
             <_Parameter1>NamespaceRoot.ProductName.Framework.FeatureFlags.Tests</_Parameter1>
         </AssemblyAttribute>

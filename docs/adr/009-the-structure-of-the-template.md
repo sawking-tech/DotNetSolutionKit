@@ -110,6 +110,14 @@ the pipeline directly, which deferred neutrality until the base context could be
 `Framework.DomainEvents/EntityFramework/`. Only the neutral `DomainEventScopeContext` stays in
 `Common.Infrastructure`.
 
+Similarly, `Common.Infrastructure` originally carried a `DatabaseProvider` switch referencing
+`Capabilities.Persistence.Postgres` or `.Mssql`. That coupling (`#228`) is now resolved:
+`Common.Infrastructure` depends only on the zero-package `Capabilities.Persistence.Abstractions`
+contracts (`IDbErrorClassifier`, `IMigrationLock`, `IOutboxStatsDialect`, `IShortIdGenerator`,
+`MigrationLockKey`). Each service's `Infrastructure` project references its database capability
+directly and registers it via `AddPostgresPersistence<TContext>()` or
+`AddSqlServerPersistence<TContext>()`.
+
 ### Naming format
 
 The name of a capability follows the rule: `Capabilities.<Group>.<Module>`, and all capabilities

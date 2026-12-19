@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using NamespaceRoot.ProductName.Capabilities.Persistence;
 using NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
 using NamespaceRoot.ProductName.Framework.Testing;
 
 namespace NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests;
@@ -38,7 +36,12 @@ internal class OutboxStatsQueryTests
         using var db = new OrdersOutbox();
 
         // Each provider quotes as it does: SQL Server always, PostgreSQL only what needs it.
-        var expected = DatabaseProvider.IsSqlServer ? "[orders].[outbox_message]" : "orders.outbox_message";
+//#if (Database == "mssql")
+        const string expected = "[orders].[outbox_message]";
+//#endif
+//#if (Database != "mssql")
+        const string expected = "orders.outbox_message";
+//#endif
         OutboxStatsQuery.ResolveOutboxTable(db).ShouldBe(expected);
     }
 
@@ -47,9 +50,12 @@ internal class OutboxStatsQueryTests
     {
         using var db = new OddSchemaOutbox();
 
-        var expected = DatabaseProvider.IsSqlServer
-            ? "[odd\"schema].[outbox_message]"
-            : "\"odd\"\"schema\".outbox_message";
+//#if (Database == "mssql")
+        const string expected = "[odd\"schema].[outbox_message]";
+//#endif
+//#if (Database != "mssql")
+        const string expected = "\"odd\"\"schema\".outbox_message";
+//#endif
         OutboxStatsQuery.ResolveOutboxTable(db).ShouldBe(expected);
     }
 

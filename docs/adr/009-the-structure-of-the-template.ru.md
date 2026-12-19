@@ -105,6 +105,14 @@ Capability - функциональный модуль, который шабл�
 EF Core-конвейер доменных событий живёт в `Framework.DomainEvents/EntityFramework/`. В
 `Common.Infrastructure` остался только нейтральный `DomainEventScopeContext`.
 
+Точно так же `Common.Infrastructure` раньше нёс переключатель `DatabaseProvider` со ссылкой на
+`Capabilities.Persistence.Postgres` или `.Mssql`. Эта связность (`#228`) закрыта:
+`Common.Infrastructure` ссылается только на не содержащий пакетов проект контрактов
+`Capabilities.Persistence.Abstractions` (`IDbErrorClassifier`, `IMigrationLock`,
+`IOutboxStatsDialect`, `IShortIdGenerator`, `MigrationLockKey`). Проект `Infrastructure` каждого
+сервиса ссылается на выбранный модуль базы напрямую и регистрирует его через
+`AddPostgresPersistence<TContext>()` или `AddSqlServerPersistence<TContext>()`.
+
 ### Формат именования
 
 Имя capability строится по правилу: `Capabilities.<Group>.<Module>`, и все capability живут

@@ -71,8 +71,8 @@ flowchart BT
 | `Common` | Доменное ядро: `Entity`, `AggregateRoot`, доменные события, `IUnitOfWork`, спецификации, пользователь и контекст выполнения, исключения | ни на что |
 | `Common.Contracts` | То, что пересекает границу сервиса: маршруты, модели запросов и ответов, константы проверок здоровья | `Common` |
 | `Common.Application` | Абстракции приложения: идемпотентность, интерфейсы сообщений и персистенса (`IMessageBus`, `IInternalApiConfiguration`), сериализация | `Common` |
-| `Common.Infrastructure` | Базовые классы EF Core (`DbContextBase` с `IDbContextLifecycleHook`), `DomainEventScopeContext`, репозитории, миграции, гарант схемы, модель актора (`IUserContext`, `JobActorContext`), внутренний межсервисный протокол | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions` и модуль провайдера (свитч `#228`), `Framework.Observability` |
-| `Common.Web` | Веб-слой сервиса: настройка хоста, ошибки, пагинация, здоровье, проброс гейтвея | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability`, `Framework.FeatureFlags` (флаг) |
+| `Common.Infrastructure` | Базовые классы EF Core (`DbContextBase` с `IDbContextLifecycleHook`), `DomainEventScopeContext`, репозитории, миграции, модель актора (`IUserContext`, `JobActorContext`), внутренний межсервисный протокол | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
+| `Common.Web` | Веб-слой сервиса: настройка хоста, ошибки, пагинация, здоровье, проброс гейтвея | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
 | `Common.Testing` | Тестовые помощники, привязанные к аудит-pipeline: аудит-верификаторы и `TestCategories`; без тестового фреймворка | все перечисленные выше, `Framework.Testing` |
 | `Framework.Testing` | Переносимая тестовая система: тестовые контексты, тестовые серверы реальных СУБД решения (`PostgresDbTestExecutionContext`, `SqlServerDbTestExecutionContext`), `TestDatabase`, заглушки, проверки правил; без тестового фреймворка | `Common`, `Common.Application`, `Common.Infrastructure`, `Framework.DomainEvents`, модуль провайдера |
 | `Common.Tests` | Тесты `Common` | все перечисленные выше, `Common.Testing` |
@@ -92,12 +92,12 @@ flowchart BT
 | `Capabilities.Persistence.Mongo.Tests` | Тесты MongoDB | `Capabilities.Persistence.Mongo`, `Common`, `Common.Testing` |
 | `Capabilities.Analytics.ClickHouse` | ClickHouse флага `--clickhouse`: подключения, страж схемы, проверка готовности. На него ссылается сервис с флагом, поэтому драйвер есть только у этого сервиса | `Common`, `Common.Contracts` |
 | `Capabilities.Analytics.ClickHouse.Tests` | Тесты ClickHouse | `Capabilities.Analytics.ClickHouse`, `Common`, `Common.Testing` |
-| `Capabilities.Persistence.Abstractions` | Контракты персистенции, общие для ядра и провайдеров: `IMigrationLock`, `IShortIdGenerator`, `IOutboxStatsDialect`, `MigrationLockKey` | ни на что |
+| `Capabilities.Persistence.Abstractions` | Контракты персистенции, общие для ядра и провайдеров: `IDbErrorClassifier`, `IMigrationLock`, `IShortIdGenerator`, `IOutboxStatsDialect`, `MigrationLockKey` | ни на что |
 | `Capabilities.Persistence.S3` | Объектное хранилище флага `--storage`: `IS3ObjectStorage`, его настройки, null-заглушка. На него ссылается сервис с флагом, поэтому AWS SDK есть только у этого сервиса | `Common` |
 | `Capabilities.Persistence.S3.Tests` | Тесты объектного хранилища | `Capabilities.Persistence.S3`, `Common`, `Common.Testing` |
 | `Capabilities.Messaging.RabbitMQ` | Шина сообщений `--messaging rabbitmq:outbox` или `rabbitmq:direct`: транспорт MassTransit на RabbitMQ, транзакционный outbox и его diagnostics-эндпоинт, консюмеры. На неё ссылается сервис с флагом, поэтому пакеты брокера есть только у этого сервиса | `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
 | `Capabilities.Messaging.RabbitMQ.Tests` | Тесты шины: перенос актора и трейса, имена эндпоинтов, диагностика outbox | `Capabilities.Messaging.RabbitMQ`, `Common`, `Common.Infrastructure`, `Framework.Testing` |
-| `Capabilities.Background.Hangfire` | Фоновые задачи `--hangfire`: хранилище в схеме сервиса, дашборд, фильтры, переносящие актора и область доменных событий в задачу | `Common`, `Common.Infrastructure`, `Framework.DomainEvents`, `Framework.Observability` |
+| `Capabilities.Background.Hangfire` | Фоновые задачи `--hangfire`: хранилище в схеме сервиса, дашборд, фильтры, переносящие актора и область доменных событий в задачу | `Common`, `Common.Infrastructure`, `Capabilities.Persistence.Abstractions`, `Capabilities.Persistence.Postgres` или `.Mssql`, `Framework.Observability` |
 | `Capabilities.Background.Hangfire.Tests` | Тесты фоновых задач: область доменных событий задачи и переносимый актор | `Capabilities.Background.Hangfire`, `Common`, `Framework.Testing` |
 
 ## Форма модуля
@@ -116,7 +116,7 @@ flowchart BT
 |---|---|---|
 | `<Service>` | Домен сервиса: сущности, агрегаты, доменные события, политики | `Common` |
 | `<Service>.Application` | Use case'ы, обработчики доменных событий, порты, которые реализует инфраструктура | `Common`, `Common.Application`, `Common.Contracts`, домен |
-| `<Service>.Infrastructure` | `DbContext`, конфигурации сущностей, репозитории, фоновые задачи, консьюмеры | домен, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.DomainEvents`, приложение |
+| `<Service>.Infrastructure` | `DbContext`, конфигурации сущностей, репозитории, фоновые задачи, консьюмеры | домен, `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Capabilities.Persistence.Postgres` или `.Mssql`, `Framework.DomainEvents`, приложение |
 | `<Service>.API` | Контроллеры, `Program`, настройка хоста | проекты `Common`, приложение, инфраструктура |
 | `<Service>.Tests` | Тесты сервиса | `Framework.Testing`, `Common.Testing`, проекты `Common`, проекты сервиса |
 

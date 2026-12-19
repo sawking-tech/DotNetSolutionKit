@@ -149,13 +149,17 @@ behind the same seam, and only one of the two goes into a generated solution:
 | Hangfire storage | `Hangfire.PostgreSql` | `Hangfire.SqlServer` |
 | outbox | MassTransit on PostgreSQL | MassTransit on SQL Server |
 
-Which of the two a solution has is known in one place, `DatabaseProvider` in `Common.Infrastructure`: the
-service and `Common` ask it for the EF provider, the schema guard, the migration lock, the outbox's lock
-statements and statistics, the search and the readable numbers, and never name a provider themselves. The
-implementations behind those answers live in the database's capability module, `Capabilities.Persistence.Postgres`
-or `.Mssql`, which also carries the provider's EF package. Hangfire keeps a storage package per database, so a
-the Hangfire module's `DependencyInjection.cs` is the second place that knows it. A third database is a new
-capability module beside these two files.
+`Common.Infrastructure` stays provider-neutral and references only the zero-package
+`Capabilities.Persistence.Abstractions` contracts (`IDbErrorClassifier`, `IMigrationLock`,
+`IOutboxStatsDialect`, `IShortIdGenerator`, `MigrationLockKey`). Each database's implementation lives
+in its capability module, `Capabilities.Persistence.Postgres` or `.Mssql`, which also carries the
+provider's EF package and exposes `PostgresPersistence` or `SqlServerPersistence`. Each service's
+`Infrastructure` project composes the chosen provider (`UsePostgresDatabase` / `UseSqlServerDatabase`,
+`EnsureExclusiveSchema`, `AddPostgresPersistence<TContext>()` / `AddSqlServerPersistence<TContext>()`)
+and publishes `DependencyInjection.DatabaseProviderName` for health checks. Hangfire keeps a storage
+package per database, so the Hangfire module's `DependencyInjection.cs` references the chosen provider
+module directly for its schema guard and storage setup. A third database is a new capability module
+beside these two.
 
 What a team notices:
 

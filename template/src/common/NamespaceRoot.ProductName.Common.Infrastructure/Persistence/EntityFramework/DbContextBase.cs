@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using NamespaceRoot.ProductName.Capabilities.Persistence;
 using NamespaceRoot.ProductName.Common.Domain.Events;
 using NamespaceRoot.ProductName.Common.Domain.Persistence;
 using NamespaceRoot.ProductName.Common.Exceptions;
@@ -17,13 +18,15 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
     {
     }
 
-    private IEnumerable<IDbContextLifecycleHook> GetLifecycleHooks() =>
+    private IServiceProvider? GetApplicationServiceProvider() =>
         (this as IInfrastructure<IServiceProvider>)?.Instance
             ?.GetService<IDbContextOptions>()
             ?.Extensions.OfType<CoreOptionsExtension>()
             .FirstOrDefault()
-            ?.ApplicationServiceProvider
-            ?.GetServices<IDbContextLifecycleHook>()
+            ?.ApplicationServiceProvider;
+
+    private IEnumerable<IDbContextLifecycleHook> GetLifecycleHooks() =>
+        GetApplicationServiceProvider()?.GetServices<IDbContextLifecycleHook>()
         ?? [];
 
     #region IUnitOfWork Implementation
@@ -76,8 +79,11 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
 
     private const string ConcurrencyMessage = "The row was changed by another write since it was read.";
 
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        DatabaseProvider.IsUniqueViolation(exception);
+    private bool IsUniqueViolation(DbUpdateException exception) =>
+        GetApplicationServiceProvider()
+            ?.GetServices<IDbErrorClassifier>()
+            .Any(classifier => classifier.IsUniqueViolation(exception))
+        ?? false;
 
     public Dictionary<string, (Type Type, object? OriginalValue, object? CurrentValue)> GetChangesFor(
         object entity, bool isNewEntity = false)

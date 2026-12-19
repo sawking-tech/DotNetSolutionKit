@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NamespaceRoot.ProductName.Common.Application.Idempotency;
 using NamespaceRoot.ProductName.Common.Domain;
@@ -24,6 +25,7 @@ internal abstract class IdempotentExecutorTests
 
     private string _database = null!;
     private string _connection = null!;
+    private ServiceProvider _persistenceServices = null!;
 
     // --- the model: a widget whose name is unique, so its own violations can be told from the key's -----
 
@@ -63,6 +65,9 @@ internal abstract class IdempotentExecutorTests
     [SetUp]
     public async Task CreateDatabase()
     {
+        _persistenceServices = new ServiceCollection()
+            .AddSolutionDatabasePersistence<Db>()
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         _database = $"idempotency_{Guid.NewGuid():N}";
         _connection = await CreateDatabaseAsync(_database);
         await using var db = NewDb();
@@ -70,16 +75,27 @@ internal abstract class IdempotentExecutorTests
     }
 
     [TearDown]
-    public Task DropDatabase() => DropDatabaseAsync(_database);
+    public async Task DropDatabase()
+    {
+        try
+        {
+            await DropDatabaseAsync(_database);
+        }
+        finally
+        {
+            if (_persistenceServices is not null)
+                await _persistenceServices.DisposeAsync();
+        }
+    }
 
     /// <summary>Creates an empty database and returns the connection string to it.</summary>
     protected abstract Task<string> CreateDatabaseAsync(string name);
 
     protected abstract Task DropDatabaseAsync(string name);
 
-    protected abstract DbContextOptions<Db> Options(string connection);
+    protected abstract DbContextOptions<Db> Options(string connection, IServiceProvider serviceProvider);
 
-    private Db NewDb() => new(Options(_connection));
+    private Db NewDb() => new(Options(_connection, _persistenceServices));
 
     private static TestDomainExecutionContext Actor(Guid? tenant = null) =>
         new(new UserContextMock("11111111-1111-1111-1111-111111111111") { TenantId = tenant }, TimeProvider.System);

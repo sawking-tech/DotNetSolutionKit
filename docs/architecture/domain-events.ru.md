@@ -81,7 +81,7 @@ sequenceDiagram
 services.AddDomainEvents(typeof(ApplicationMarker).Assembly);
 services.AddDbContext<OrdersDbContext>((sp, options) =>
 {
-    options.UseDatabase(connectionString, OrdersDbContext.DefaultSchemaName);
+    options.UsePostgresDatabase(connectionString, OrdersDbContext.DefaultSchemaName);
     options.ApplyDomainEventInterceptors(sp);
 });
 ```

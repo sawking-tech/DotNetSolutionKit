@@ -4,6 +4,7 @@ using NamespaceRoot.ProductName.Framework.Testing;
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NamespaceRoot.ProductName.Capabilities.Persistence.Postgres;
 using NamespaceRoot.ProductName.Framework.DomainEvents;
 using Npgsql;
 
@@ -197,6 +198,7 @@ public abstract class PostgresIntegrationTestBase<TService, TDbContext>
             if (sp.GetService<DomainEventPreSaveInterceptor>() != null)
                 opts.ApplyDomainEventInterceptors(sp);
         });
+        Services.AddPostgresPersistence<TDbContext>();
         configure?.Invoke(Services);
     }
 

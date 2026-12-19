@@ -151,12 +151,16 @@ services.AddIdempotency<OrdersDbContext>();
 | хранилище Hangfire | `Hangfire.PostgreSql` | `Hangfire.SqlServer` |
 | outbox | MassTransit на PostgreSQL | MassTransit на SQL Server |
 
-Какая из двух баз в решении, знает одно место - `DatabaseProvider` в `Common.Infrastructure`: сервис и
-`Common` берут у него провайдер EF, guard схемы, блокировку миграций, блокировки и статистику outbox, поиск
-и читаемые номера и сами провайдер не называют. Реализации за этими ответами живут в capability-модуле базы,
-`Capabilities.Persistence.Postgres` или `.Mssql`, он же несёт EF-пакет провайдера. У Hangfire своё хранилище
-на каждую базу, поэтому `DependencyInjection.cs` модуля Hangfire - второе место, которое её знает.
-Третья база - новый capability-модуль рядом с этими двумя файлами.
+`Common.Infrastructure` не зависит от провайдера и ссылается только на не содержащий пакетов проект
+контрактов `Capabilities.Persistence.Abstractions` (`IDbErrorClassifier`, `IMigrationLock`,
+`IOutboxStatsDialect`, `IShortIdGenerator`, `MigrationLockKey`). Реализация каждой базы живёт в своём
+capability-модуле, `Capabilities.Persistence.Postgres` или `.Mssql`, который несёт EF-пакет провайдера
+и предоставляет `PostgresPersistence` или `SqlServerPersistence`. Проект `Infrastructure` каждого сервиса
+подключает выбранный провайдер (`UsePostgresDatabase` / `UseSqlServerDatabase`, `EnsureExclusiveSchema`,
+`AddPostgresPersistence<TContext>()` / `AddSqlServerPersistence<TContext>()`) и отдаёт
+`DependencyInjection.DatabaseProviderName` для проверок готовности. У Hangfire своё хранилище на каждую
+базу, поэтому `DependencyInjection.cs` модуля Hangfire напрямую ссылается на выбранный модуль провайдера
+для guard схемы и настройки хранилища. Третья база - новый capability-модуль рядом с этими двумя.
 
 Что заметит команда:
 

@@ -3,7 +3,6 @@ using NamespaceRoot.ProductName.Common.Contracts.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence;
 
 namespace NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
 
@@ -20,12 +19,14 @@ public static class OutboxStatsQuery
 {
     public static async Task<OutboxStatsResponse> RunAsync(
         DbContext db,
+        IOutboxStatsDialect dialect,
         string? filter,
         int sampleSize,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(dialect);
+
         var outboxTable = ResolveOutboxTable(db);
-        var dialect = DatabaseProvider.CreateOutboxStatsDialect();
 
         // Aggregate counters across the whole table - pending vs sent + the age of the oldest pending row
         // + the freshness of the last sent row tells the operator at a glance whether the delivery worker

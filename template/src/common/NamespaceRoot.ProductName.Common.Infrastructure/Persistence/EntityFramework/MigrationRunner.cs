@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NamespaceRoot.ProductName.Capabilities.Persistence;
 
@@ -16,6 +18,28 @@ public sealed class MigrationRunner
         ILogger logger,
         Action<DbContext>? preMigrationHook = null)
     {
+        var migrationLock = (context as IInfrastructure<IServiceProvider>)?.Instance
+            ?.GetService<IDbContextOptions>()
+            ?.Extensions.OfType<CoreOptionsExtension>()
+            .FirstOrDefault()
+            ?.ApplicationServiceProvider
+            ?.GetService<IMigrationLock>()
+            ?? throw new InvalidOperationException(
+                $"No {nameof(IMigrationLock)} is registered in {context.GetType().Name}'s application service provider. " +
+                "Call AddPostgresPersistence<TContext>() or AddSqlServerPersistence<TContext>() when registering the service, " +
+                "or pass an IMigrationLock explicitly to RunMigrations.");
+
+        RunMigrations(context, logger, migrationLock, preMigrationHook);
+    }
+
+    public static void RunMigrations(
+        DbContext context,
+        ILogger logger,
+        IMigrationLock migrationLock,
+        Action<DbContext>? preMigrationHook = null)
+    {
+        ArgumentNullException.ThrowIfNull(migrationLock);
+
         var lockName = context.Model.GetDefaultSchema() ?? context.GetType().Name;
         var lockKey = MigrationLockKey.Compute(lockName);
         var connectionString = context.Database.GetDbConnection().ConnectionString;
@@ -26,7 +50,6 @@ public sealed class MigrationRunner
 
         var sw = Stopwatch.StartNew();
 
-        var migrationLock = DatabaseProvider.CreateMigrationLock();
         using var lockConnection = migrationLock.Connect(connectionString);
 
         try

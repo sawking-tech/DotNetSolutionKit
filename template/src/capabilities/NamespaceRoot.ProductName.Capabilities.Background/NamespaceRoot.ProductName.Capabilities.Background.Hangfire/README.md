@@ -25,9 +25,8 @@ services.AddHangfireJobs(connectionString, "Orders", "orders_jobs");
 - `HangfireSettings` - the switches read from configuration.
 
 What is deliberately not here: the jobs themselves - they belong to the service that schedules
-them; the choice of the database - Hangfire keeps a storage package per database, so the wiring
-knows the provider, and the provider switch itself still lives in
-`NamespaceRoot.ProductName.Common.Infrastructure` (a known debt, `docs/adr/009`, issue #228).
+them; the choice of the database - Hangfire keeps a storage package per database, so this module
+references the selected provider module directly for its schema guard and storage setup.
 
 ---
 

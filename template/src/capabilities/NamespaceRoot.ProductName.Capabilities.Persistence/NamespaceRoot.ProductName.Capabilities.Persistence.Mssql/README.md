@@ -13,11 +13,14 @@ and the outbox statistics dialect, all in SQL Server terms.
 - `SqlServerCaseInsensitiveSearch` - the case-insensitive search the specifications ask for, with
   the collation the provider needs.
 - `SqlServerOutboxStatsDialect` - the outbox statistics in the provider's SQL.
-- `SqlServerErrors` - the provider's error codes, so the kernel does not read them itself.
+- `SqlServerErrors` / `SqlServerErrorClassifier` - the provider's error codes and `IDbErrorClassifier`
+  implementation, so the kernel does not read them itself.
+- `SqlServerPersistence` - provider name, design-time connection string, `UseSqlServerDatabase`,
+  `DescribeTarget`, `EnsureExclusiveSchema` and `AddSqlServerPersistence<TContext>()`.
 
-What is deliberately not here: the `DbContext` options and the migration runner. They still live
-in `NamespaceRoot.ProductName.Common.Infrastructure` and switch on the provider there - a known
-debt of ADR-009 (`docs/adr/009`, issue #228), not the design of this module.
+What is deliberately not here: the generic `DbContextBase` and `MigrationRunner`, which stay
+provider-neutral in `NamespaceRoot.ProductName.Common.Infrastructure` and depend only on
+`Capabilities.Persistence.Abstractions`.
 
 ---
 

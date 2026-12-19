@@ -14,7 +14,6 @@
         <ProjectReference Include="..\NamespaceRoot.ProductName.Common\NamespaceRoot.ProductName.Common.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Common.Contracts\NamespaceRoot.ProductName.Common.Contracts.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Common.Application\NamespaceRoot.ProductName.Common.Application.csproj" />
-        <ProjectReference Include="..\..\capabilities\NamespaceRoot.ProductName.Capabilities.Persistence\NamespaceRoot.ProductName.Capabilities.Persistence.Abstractions\NamespaceRoot.ProductName.Capabilities.Persistence.Abstractions.csproj" />
         <ProjectReference Include="..\NamespaceRoot.ProductName.Common.Infrastructure\NamespaceRoot.ProductName.Common.Infrastructure.csproj" />
     </ItemGroup>
 
@@ -37,14 +36,6 @@
         <ProjectReference Include="..\..\framework\NamespaceRoot.ProductName.Framework.Validation\NamespaceRoot.ProductName.Framework.Validation.csproj" />
         <ProjectReference Include="..\..\framework\NamespaceRoot.ProductName.Framework.Observability\NamespaceRoot.ProductName.Framework.Observability.csproj" />
     </ItemGroup>
-
-    <!-- The Swagger document leaves the endpoints behind a closed [FeatureGate] out; the filters
-         live in the FeatureFlags module and arrive with the flag. -->
-    <!--#if (FeatureFlags) -->
-    <ItemGroup>
-        <ProjectReference Include="..\..\framework\NamespaceRoot.ProductName.Framework.FeatureFlags\NamespaceRoot.ProductName.Framework.FeatureFlags.csproj" />
-    </ItemGroup>
-    <!--#endif -->
 
     <ItemGroup>
         <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">

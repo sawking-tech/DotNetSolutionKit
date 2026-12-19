@@ -30,6 +30,9 @@ internal sealed class IdempotentExecutorOnPostgresTests : IdempotentExecutorTest
         await new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", connection).ExecuteNonQueryAsync();
     }
 
-    protected override DbContextOptions<Db> Options(string connection) =>
-        new DbContextOptionsBuilder<Db>().UseNpgsql(connection).Options;
+    protected override DbContextOptions<Db> Options(string connection, IServiceProvider serviceProvider) =>
+        new DbContextOptionsBuilder<Db>()
+            .UseNpgsql(connection)
+            .UseApplicationServiceProvider(serviceProvider)
+            .Options;
 }

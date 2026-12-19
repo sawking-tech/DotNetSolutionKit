@@ -32,6 +32,9 @@ internal sealed class IdempotentExecutorOnSqlServerTests : IdempotentExecutorTes
             connection).ExecuteNonQueryAsync();
     }
 
-    protected override DbContextOptions<Db> Options(string connection) =>
-        new DbContextOptionsBuilder<Db>().UseSqlServer(connection).Options;
+    protected override DbContextOptions<Db> Options(string connection, IServiceProvider serviceProvider) =>
+        new DbContextOptionsBuilder<Db>()
+            .UseSqlServer(connection)
+            .UseApplicationServiceProvider(serviceProvider)
+            .Options;
 }
