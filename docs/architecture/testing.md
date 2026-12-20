@@ -115,7 +115,8 @@ Server for it.
 A test that registers domain events (`AddDomainEvents(...)` in `configure`) gets them on a real database
 too: the integration contexts apply the domain event interceptors, and `ActAsync` publishes its scope to
 them, as on the in-memory context. `PostgresDomainEventPhasesTests` and `SqlServerDomainEventPhasesTests`
-check the phases after a single-statement save, a commit and a rollback there.
+check the phases after a single-statement save, a commit and a rollback in
+`Framework.DomainEvents.Tests/Integration`.
 
 ## Coverage
 

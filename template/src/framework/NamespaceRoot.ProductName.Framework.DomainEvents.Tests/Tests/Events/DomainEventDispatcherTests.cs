@@ -9,7 +9,7 @@ using Moq;
 using Shouldly;
 using NamespaceRoot.ProductName.Framework.Testing;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Tests.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Tests.Events;
 
 [TestFixture]
 [TestOf(typeof(DomainEventDispatcher))]

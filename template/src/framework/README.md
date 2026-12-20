@@ -4,13 +4,13 @@ The systems of work the template brings, always on and used as they are — the 
 package of their own. A namespace names its kind: `NamespaceRoot.ProductName.Framework.*`, the way
 `NamespaceRoot.ProductName.Capabilities.*` names a capability.
 
-- `NamespaceRoot.ProductName.Framework.DomainEvents` — the detachable seam of the three-phase
-  domain events (ADR-001): the handler interfaces of the phases, the dispatcher and the event
-  storage interface. The EF Core pipeline that dispatches the phases (the interceptors in
-  `Common.Infrastructure/Persistence/EntityFramework/Events`) and the domain event primitives
-  (`IDomainEvent`, `IHasDomainEvents`, `EventfulEntity`, `AggregateRoot` in `Common`) stay where
-  they are entangled with the `DbContext` pipeline and the core execution context; see the project
-  Readme.
+- `NamespaceRoot.ProductName.Framework.DomainEvents` — the three-phase domain events module
+  (ADR-001): the handler interfaces of the phases, the dispatcher, the event storage interface, and
+  the EF Core pipeline (`EntityFramework/` interceptors, completion, scope resolver, and
+  `IDbContextLifecycleHook` adapter). The neutral `DomainEventScopeContext` stays in
+  `Common.Infrastructure` and the domain event primitives (`IDomainEvent`, `IHasDomainEvents`,
+  `EventfulEntity`, `AggregateRoot`) stay in `Common`; its tests live in
+  `Framework.DomainEvents.Tests`. See the project Readme.
 - `NamespaceRoot.ProductName.Framework.Auth` — authentication and authorization: the JWT bearer and
   the API key, the token cookies with their CSRF contract, and the permission check a controller
   declares.
@@ -29,9 +29,9 @@ package of their own. A namespace names its kind: `NamespaceRoot.ProductName.Fra
   bypasses the change tracker, the redaction, the two ports, and the verifiers a service's tests hold
   its entities to their markers with; see the project Readme.
 - `NamespaceRoot.ProductName.Framework.Testing` — the portable testing harness (ADR-005): the
-  execution contexts, the domain event test wiring, stubs and code rules. Helpers tied to an
-  external system (the PostgreSQL and SQL Server test databases) stay in
-  `NamespaceRoot.ProductName.Common.Testing`; see the project Readme.
+  execution contexts, the real-database test servers for PostgreSQL and SQL Server, the domain event
+  test wiring, stubs and code rules. `Common.Testing` holds only `TestCategories` and the shared
+  `Shouldly` import; see the project Readme.
 
 Every module has the same skeleton: its directory, the project named after it, `.Tests` when there
 is something to test, a `README.md` when it owns a mechanism, and the versions it needs in

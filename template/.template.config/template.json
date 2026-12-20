@@ -700,7 +700,7 @@
             "src/framework/NamespaceRoot.ProductName.Framework.Testing/Integration/SqlServer.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Testing/SqlServerDbTestExecutionContext.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/SqlServerIntegrationTestBaseTests.cs",
-            "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/SqlServerDomainEventPhasesTests.cs",
+            "src/framework/NamespaceRoot.ProductName.Framework.DomainEvents.Tests/Integration/SqlServerDomainEventPhasesTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnSqlServerTests.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/SqlServerAuditPostCommitTests.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxDiagnosticsTests.cs",
@@ -718,7 +718,7 @@
             "src/framework/NamespaceRoot.ProductName.Framework.Testing/Integration/Postgres.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Testing/PostgresDbTestExecutionContext.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/PostgresIntegrationTestBaseTests.cs",
-            "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/PostgresDomainEventPhasesTests.cs",
+            "src/framework/NamespaceRoot.ProductName.Framework.DomainEvents.Tests/Integration/PostgresDomainEventPhasesTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnPostgresTests.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/PostgresAuditPostCommitTests.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxDiagnosticsTests.cs",
@@ -822,6 +822,10 @@
         {
           "condition": "(!Hangfire)",
           "exclude": ["src/package-versions/hangfire.props"]
+        },
+        {
+          "condition": "(!ApiGateway || IsSolution)",
+          "exclude": ["src/package-versions/api-gateway.props"]
         },
         {
           "condition": "(Database == \"mssql\")",
@@ -1005,6 +1009,12 @@
           "exclude": [ "**/[Bb]in/**", "**/[Oo]bj/**", "**/logs/**", "**/*.user" ]
         }
       ]
+    },
+    {
+      "source": "src/package-versions",
+      "target": "src/package-versions",
+      "condition": "(ApiGateway && !IsSolution)",
+      "include": ["api-gateway.props"]
     }
   ],
 

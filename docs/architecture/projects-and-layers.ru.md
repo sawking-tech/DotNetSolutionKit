@@ -24,6 +24,8 @@ flowchart BT
     subgraph framework [src/framework]
         FDE[Framework.DomainEvents] --> C
         FDE --> CI
+        FDET[Framework.DomainEvents.Tests] --> FDE
+        FDET --> FTE
         FOB[Framework.Observability]
         FAU["Framework.Audit, with --audit"] --> C
         FAU --> CI
@@ -73,9 +75,11 @@ flowchart BT
 | `Common.Application` | Абстракции приложения: идемпотентность, интерфейсы сообщений и персистенса (`IMessageBus`, `IInternalApiConfiguration`), сериализация | `Common` |
 | `Common.Infrastructure` | Базовые классы EF Core (`DbContextBase` с `IDbContextLifecycleHook`), `DomainEventScopeContext`, репозитории, миграции, модель актора (`IUserContext`, `JobActorContext`), внутренний межсервисный протокол | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
 | `Common.Web` | Веб-слой сервиса: настройка хоста, ошибки, пагинация, здоровье, проброс гейтвея | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
-| `Common.Testing` | Тестовые помощники, привязанные к аудит-pipeline: аудит-верификаторы и `TestCategories`; без тестового фреймворка | все перечисленные выше, `Framework.Testing` |
+| `Common.Testing` | `TestCategories` и импорт `Shouldly` для тестовых проектов; без тестового фреймворка | все перечисленные выше, `Framework.Testing` |
+| `Framework.DomainEvents` | Модуль трёхфазных доменных событий: интерфейсы обработчиков фаз, диспетчер, хранилище событий и конвейер EF Core (`EntityFramework/`), подключаемый к `DbContextBase` через `IDbContextLifecycleHook` | `Common`, `Common.Infrastructure` |
+| `Framework.DomainEvents.Tests` | Тесты доменных событий: диспетчеризация, каскадный сбор, защита от реентерабельности, разрешение области, захват ошибок, очистка хранилища и фазы на реальной БД | `Common`, `Common.Infrastructure`, `Common.Testing`, `Capabilities.Persistence.Abstractions`, `Framework.DomainEvents`, `Framework.Testing` |
 | `Framework.Testing` | Переносимая тестовая система: тестовые контексты, тестовые серверы реальных СУБД решения (`PostgresDbTestExecutionContext`, `SqlServerDbTestExecutionContext`), `TestDatabase`, заглушки, проверки правил; без тестового фреймворка | `Common`, `Common.Application`, `Common.Infrastructure`, `Framework.DomainEvents`, модуль провайдера |
-| `Common.Tests` | Тесты `Common` | все перечисленные выше, `Common.Testing` |
+| `Common.Tests` | Тесты `Common` (ядро, application, infrastructure, web и `DomainEventScopeContext`) | все проекты `Common`, `Capabilities.Persistence.Abstractions`, `Common.Testing`, `Framework.Testing`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
 | `Framework.Auth` | Аутентификация и авторизация платформы над JwtBearer: составная схема API-ключа или JWT, cookie токена с CSRF-контрактом, проверка прав | `Common`, `Common.Application`, `Common.Infrastructure` |
 | `Framework.Auth.Tests` | Тесты аутентификации и прав | `Framework.Auth` |
 | `Framework.OpenApi` | Стек Swagger: настройка документа, фильтры, дамп схемы `--diff-api` | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.FeatureFlags` (флаг) |
@@ -142,6 +146,6 @@ flowchart BT
 `.csproj` называет пакет без версии. Все пакеты остаются на линейке .NET 10: ни один не тянет библиотеку новее, ни напрямую, ни
 транзитивно, поэтому часть пакетов держится ниже последней версии.
 
-Версии, которые приносит флаг - база данных, `--notify`, `--mongodb` и остальные, - лежат в отдельном файле
-`src/package-versions/<флаг>.props`, а `Directory.Packages.props` подключает такие файлы по маске: флаг
-добавляет файл и общий не трогает.
+Версии, которые приносит флаг - база данных, `--api-gateway` (`api-gateway.props`), `--notify`,
+`--mongodb` и остальные, - лежат в отдельном файле `src/package-versions/<флаг>.props`, а
+`Directory.Packages.props` подключает такие файлы по маске: флаг добавляет файл и общий не трогает.

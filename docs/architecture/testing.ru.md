@@ -115,7 +115,8 @@ dotnet test --filter "TestCategory!=Integration"   # everything else
 Тест, который регистрирует доменные события (`AddDomainEvents(...)` в `configure`), получает их и на
 настоящей базе: интеграционные контексты подключают интерсепторы доменных событий, а `ActAsync` публикует
 им свой scope, как in-memory контекст. `PostgresDomainEventPhasesTests` и `SqlServerDomainEventPhasesTests`
-проверяют там фазы после сохранения одной командой, коммита и отката.
+проверяют фазы после сохранения одной командой, коммита и отката в
+`Framework.DomainEvents.Tests/Integration`.
 
 ## Покрытие
 

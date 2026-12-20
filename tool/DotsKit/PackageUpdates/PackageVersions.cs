@@ -15,7 +15,7 @@ internal static partial class PackageVersions
     private const string PerFlag = "src/package-versions/";
     private const string ItemGroupEnd = "</ItemGroup>";
 
-    [GeneratedRegex("""(?<head><PackageVersion\s+(?:Include|Update)="(?<name>[^"]+)"\s+Version=")(?<version>[^"]+)(?<tail>")""")]
+    [GeneratedRegex("""(?<head><PackageVersion\s+(?<kind>Include|Update)="(?<name>[^"]+)"\s+Version=")(?<version>[^"]+)(?<tail>")""")]
     private static partial Regex Line();
 
     public static bool IsVersionsFile(string path) =>
@@ -53,7 +53,16 @@ internal static partial class PackageVersions
 
     /// <summary>The text with each package's version as <paramref name="versionOf"/> gives it.</summary>
     public static string Rewrite(string text, Func<string, string, string> versionOf) =>
-        Line().Replace(text, m => m.Groups["head"].Value + versionOf(m.Groups["name"].Value, m.Groups["version"].Value) + m.Groups["tail"].Value);
+        Rewrite(text, (name, version, _) => versionOf(name, version));
+
+    private static string Rewrite(string text, Func<string, string, bool, string> versionOf) =>
+        Line().Replace(text, m =>
+            m.Groups["head"].Value
+            + versionOf(
+                m.Groups["name"].Value,
+                m.Groups["version"].Value,
+                m.Groups["kind"].Value.Equals("Update", StringComparison.OrdinalIgnoreCase))
+            + m.Groups["tail"].Value);
 
     /// <summary>
     /// Puts the policy of the solution into what the template gives now, before the merge: a pinned version, and a
@@ -79,10 +88,13 @@ internal static partial class PackageVersions
             var file = FileText.Read(nextDir, path)!;
             // A flag added now brings the versions its dependencies need: they are new to the solution, not an update of its old package.
             var newFlagFile = baseDir is not null && path.StartsWith(PerFlag, StringComparison.Ordinal) && !File.Exists(Path.Combine(baseDir, path));
-            var rewritten = Rewrite(file.Text, (name, version) =>
+            var rewritten = Rewrite(file.Text, (name, version, isUpdate) =>
             {
                 brought.Add(name);
-                var decision = policy.Decide(name, newFlagFile ? null : had.GetValueOrDefault(name), version, majorUpgrade);
+                // An Update in a new flag file introduces a version the flag requires, whereas an Include moved
+                // from central props into a new flag file still tracks a package the solution already had.
+                var current = newFlagFile && isUpdate ? null : had.GetValueOrDefault(name);
+                var decision = policy.Decide(name, current, version, majorUpgrade);
                 if (decision.Line is not null)
                 {
                     lines.Add($"{name}: {decision.Line}");

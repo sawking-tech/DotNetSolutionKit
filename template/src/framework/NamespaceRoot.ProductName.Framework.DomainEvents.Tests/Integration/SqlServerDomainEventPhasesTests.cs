@@ -6,7 +6,7 @@ using NamespaceRoot.ProductName.Framework.DomainEvents;
 using NamespaceRoot.ProductName.Framework.Testing;
 using NamespaceRoot.ProductName.Framework.Testing.Integration;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Integration;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Integration;
 
 /// <summary>
 /// Real-database <see cref="RealDbDomainEventPhasesTests"/> fixture running on SQL Server.

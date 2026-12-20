@@ -10,8 +10,6 @@ using NamespaceRoot.ProductName.Common.Domain.Context;
 using NamespaceRoot.ProductName.Common.Domain.Events;
 using NamespaceRoot.ProductName.Common.Exceptions;
 using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework;
-using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
-using NamespaceRoot.ProductName.Framework.DomainEvents;
 using NamespaceRoot.ProductName.Framework.Testing.Stubs;
 using NamespaceRoot.ProductName.Framework.Testing;
 
@@ -286,51 +284,37 @@ public class DbContextBaseTests
         error.Message.ShouldContain("AddSqlServerPersistence");
     }
 
-    [Test(Description = "DiscardChanges resets non-Entity tracked entry states and clears IDomainEventStorage via hook after uncommitted SaveChangesAsync")]
-    public async Task Discard_changes_resets_non_entity_entries_and_clears_event_storage()
+    [Test(Description = "DiscardChanges resets non-Entity tracked entry states and notifies lifecycle hooks")]
+    public async Task Discard_changes_resets_non_entity_entries_and_notifies_lifecycle_hook()
     {
+        var hook = new RecordingLifecycleHook();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddDomainEventCore();
-        services.AddDomainEventPersistence();
-        services.AddDbContext<PlainEntriesDbContext>((sp, options) =>
+        services.AddSingleton<IDbContextLifecycleHook>(hook);
+        services.AddDbContext<PlainEntriesDbContext>(options =>
         {
             options.UseInMemoryDatabase($"plain-discard-{Guid.NewGuid():N}");
             options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
-            options.ApplyDomainEventInterceptors(sp);
         });
         await using var sp = services.BuildServiceProvider();
         await using var scope = sp.CreateAsyncScope();
 
-        using (DomainEventScopeContext.Use(scope.ServiceProvider))
-        {
-            var db = scope.ServiceProvider.GetRequiredService<PlainEntriesDbContext>();
-            var storage = scope.ServiceProvider.GetRequiredService<IDomainEventStorage>();
-            var execution = new TestDomainExecutionContext(UserContextMockFactory.CreateSystemUser(), TimeProvider.System);
+        var db = scope.ServiceProvider.GetRequiredService<PlainEntriesDbContext>();
 
-            var existing = new PlainRecord { Id = Guid.NewGuid(), Name = "saved" };
-            db.Records.Add(existing);
-            await db.SaveChangesAsync();
+        var existing = new PlainRecord { Id = Guid.NewGuid(), Name = "saved" };
+        db.Records.Add(existing);
+        await db.SaveChangesAsync();
 
-            await db.BeginTransactionAsync();
-            var region = new Region(Guid.NewGuid(), "North");
-            var plan = new Plan(Guid.NewGuid(), "Starter", 100, isActive: true, region);
-            plan.Reprice(200, execution);
-            db.Add(plan);
-            await db.SaveChangesAsync();
-            storage.GetEvents().ShouldNotBeEmpty();
+        var added = new PlainRecord { Id = Guid.NewGuid(), Name = "unsaved" };
+        db.Records.Add(added);
+        existing.Name = "changed";
 
-            var added = new PlainRecord { Id = Guid.NewGuid(), Name = "unsaved" };
-            db.Records.Add(added);
-            existing.Name = "changed";
+        db.DiscardChanges();
 
-            db.DiscardChanges();
-
-            // State is reset to Detached/Unchanged (property values on the in-memory object are not reverted).
-            db.Entry(added).State.ShouldBe(EntityState.Detached);
-            db.Entry(existing).State.ShouldBe(EntityState.Unchanged);
-            storage.GetEvents().ShouldBeEmpty();
-        }
+        // State is reset to Detached/Unchanged (property values on the in-memory object are not reverted).
+        db.Entry(added).State.ShouldBe(EntityState.Detached);
+        db.Entry(existing).State.ShouldBe(EntityState.Unchanged);
+        hook.Events.ShouldBe(["discarded"]);
     }
 
     private sealed class StubDbErrorClassifier(Func<Exception, bool> predicate) : IDbErrorClassifier

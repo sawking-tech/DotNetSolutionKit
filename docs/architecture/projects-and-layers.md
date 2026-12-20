@@ -23,6 +23,8 @@ flowchart BT
     subgraph framework [src/framework]
         FDE[Framework.DomainEvents] --> C
         FDE --> CI
+        FDET[Framework.DomainEvents.Tests] --> FDE
+        FDET --> FTE
         FOB[Framework.Observability]
         FAU["Framework.Audit, with --audit"] --> C
         FAU --> CI
@@ -73,10 +75,12 @@ flowchart BT
 | `Common.Infrastructure` | EF Core base classes (`DbContextBase` with `IDbContextLifecycleHook`), `DomainEventScopeContext`, repositories, migrations, the actor model (`IUserContext` implementations, `JobActorContext`), the internal service protocol | `Common`, `Common.Application`, `Common.Contracts`, `Capabilities.Persistence.Abstractions`, `Framework.Observability` |
 | `Common.Web` | The web layer of a service: the host setup, errors, pagination, health, gateway forwarding | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
 | `Common.Testing` | `TestCategories` and the `Shouldly` import a test project takes; no test framework | all of the above, `Framework.Testing` |
+| `Framework.DomainEvents` | The three-phase domain events module: the phase handler interfaces, dispatcher, event storage, and EF Core pipeline (`EntityFramework/`) attaching to `DbContextBase` via `IDbContextLifecycleHook` | `Common`, `Common.Infrastructure` |
+| `Framework.DomainEvents.Tests` | The tests of domain events: dispatching, cascade harvesting, reentrancy guards, scope resolution, error capture, storage clearing, and real-database phases | `Common`, `Common.Infrastructure`, `Common.Testing`, `Capabilities.Persistence.Abstractions`, `Framework.DomainEvents`, `Framework.Testing` |
 | `Framework.Audit` (`Audit`) | The audit journal: the interceptor that writes an entry into the outbox in the same transaction as the change, the recorder for what bypasses the change tracker, the set-based capture, the redaction, the ports and the verifiers | `Common`, `Common.Application`, `Common.Contracts`, `Common.Infrastructure`, `Framework.Observability` |
 | `Framework.Audit.Tests` | The tests of the journal | `Framework.Audit`, `Framework.Testing` |
 | `Framework.Testing` | The portable testing harness: the test contexts, the real-database test servers of the solution's database (`PostgresDbTestExecutionContext`, `SqlServerDbTestExecutionContext`), `TestDatabase`, the stubs, the rule checks; no test framework | `Common`, `Common.Application`, `Common.Infrastructure`, `Framework.DomainEvents`, the provider module |
-| `Common.Tests` | The tests of `Common` | all of the above, `Common.Testing` |
+| `Common.Tests` | The tests of `Common` (kernel, application, infrastructure, web, and `DomainEventScopeContext`) | all `Common` projects, `Capabilities.Persistence.Abstractions`, `Common.Testing`, `Framework.Testing`, `Framework.OpenApi`, `Framework.Validation`, `Framework.Observability` |
 | `Framework.Auth` | The platform's authentication and authorization over JwtBearer: the composite API key or JWT scheme, the token cookie with its CSRF contract, the permission check | `Common`, `Common.Application`, `Common.Infrastructure` |
 | `Framework.Auth.Tests` | The tests of authentication and permissions | `Framework.Auth` |
 | `Framework.OpenApi` | The Swagger stack: the document setup, the filters, the schema dump of `--diff-api` | `Common`, `Common.Contracts`, `Common.Application`, `Common.Infrastructure`, `Framework.Auth`, `Framework.FeatureFlags` (flag) |
@@ -143,6 +147,6 @@ Package versions are declared once, in `src/Directory.Packages.props` or in a fi
 names a package without a version. Every package stays on the .NET 10 line: none pulls in a newer framework library, directly or
 transitively, so some packages are held below their newest version.
 
-The versions a flag brings - the database, `--notify`, `--mongodb` and the rest - live in a file of their
-own, `src/package-versions/<flag>.props`, which `Directory.Packages.props` imports by mask: a flag adds a
-file and leaves the shared one as it is.
+The versions a flag brings - the database, `--api-gateway` (`api-gateway.props`), `--notify`,
+`--mongodb` and the rest - live in a file of their own, `src/package-versions/<flag>.props`, which
+`Directory.Packages.props` imports by mask: a flag adds a file and leaves the shared one as it is.

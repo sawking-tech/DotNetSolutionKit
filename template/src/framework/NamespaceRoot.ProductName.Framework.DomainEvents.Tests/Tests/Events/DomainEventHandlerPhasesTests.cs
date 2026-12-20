@@ -6,7 +6,7 @@ using NamespaceRoot.ProductName.Framework.Testing.Stubs;
 using Microsoft.Extensions.DependencyInjection;
 using NamespaceRoot.ProductName.Framework.Testing;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Tests.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Tests.Events;
 
 /// <summary>
 /// One Handle method cannot serve the phase before the save and the phase after the commit: such a handler

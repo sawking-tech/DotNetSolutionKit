@@ -13,7 +13,7 @@ using NamespaceRoot.ProductName.Framework.Testing.Stubs;
 using NamespaceRoot.ProductName.Framework.DomainEvents;
 using NamespaceRoot.ProductName.Framework.Testing;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Tests.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Tests.Events;
 
 /// <summary>
 /// Every way a write becomes final runs the phase after it, once: a save with no transaction around it

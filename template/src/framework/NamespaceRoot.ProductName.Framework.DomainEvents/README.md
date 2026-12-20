@@ -17,8 +17,9 @@ deliberately not here:
   the core `IDomainExecutionContext` and `EventfulEntity` derives from the core `Entity<TId>`, so
   extracting them would drag the execution-context core along.
 
-Its tests are the kernel's: they live in `Common.Tests`, beside the interceptors and the
-`DbContext` they exercise, not in a `.Tests` project beside this module.
+Its tests live beside the module in `Framework.DomainEvents.Tests`, covering dispatching, cascade
+harvesting, reentrancy guards, scope resolution, error capture, storage clearing on discard, and
+real-database phases (`PostgresDomainEventPhasesTests`, `SqlServerDomainEventPhasesTests`).
 
 ### Core Architecture Principles
 

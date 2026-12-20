@@ -10,7 +10,7 @@ using NamespaceRoot.ProductName.Framework.DomainEvents.Handlers;
 using NamespaceRoot.ProductName.Framework.Testing;
 using NamespaceRoot.ProductName.Framework.Testing.Stubs;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Integration;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Integration;
 
 /// <summary>
 /// Shared real-database checks for <see cref="DbContextBase"/>, the domain event lifecycle phases,

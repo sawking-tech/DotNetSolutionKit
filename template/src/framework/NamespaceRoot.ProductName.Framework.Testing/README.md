@@ -11,7 +11,6 @@ test wiring, stubs for the ports that leave a service, and the code rules.
 - `DomainEventsTestExtensions.AddDomainEvents`: registers the dispatcher and an explicit handler
   set for a test. It wires the EF pipeline from `Framework.DomainEvents`
   (`AddDomainEventCore` / `AddDomainEventPersistence`).
-  in-memory case-insensitive searches and `LikePattern`.
 - `Rules`: `TokensInResponses`, a rule check over controllers.
 - `TestSkip`, `TestHelpers`, `TestDomainExecutionContext`: the small helpers every test project
   sets up or reaches for.
@@ -19,8 +18,7 @@ test wiring, stubs for the ports that leave a service, and the code rules.
 - `PostgresDbTestExecutionContext` / `SqlServerDbTestExecutionContext` with `Integration/Postgres`
   and `Integration/SqlServer` — the real-database test servers, and `TestDatabase.UseSolutionDatabase`
   that points a context at the database of the test. They are tied to the database provider module the
-  solution was generated with, so this project references it conditionally, the same way
-  `Common.Infrastructure` does.
+  solution was generated with, so this project references it conditionally.
 
 What stays in `NamespaceRoot.ProductName.Common.Testing`, because it is tied to the solution rather
 than to the way of testing:
@@ -32,4 +30,6 @@ to `NamespaceRoot.ProductName.Framework.Audit`, which a service takes with `--Au
 entity to the markers of the journal, so they belong with the journal.
 
 No test framework here: a test project adds its own and tells `TestSkip` how it skips a test, from
-its `TestFramework.cs`.
+its `TestFramework.cs`. It carries no `.Tests` project of its own because it is a test harness,
+exercised by the test projects that build on it (`Common.Tests`, `Framework.DomainEvents.Tests`,
+and the service tests).

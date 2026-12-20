@@ -175,6 +175,55 @@ internal sealed class UpgradePartsTests
         versions["System.IdentityModel.Tokens.Jwt"].ShouldBe("8.15.0");
     }
 
+    [TestCase(PackagePolicy.Patch, false, "2.3.0", "2.3.5", "2.3.5")]
+    [TestCase(PackagePolicy.Patch, false, "2.3.0", "2.4.0", "2.3.0")]
+    [TestCase(PackagePolicy.Minor, false, "2.3.0", "2.4.0", "2.4.0")]
+    [TestCase(PackagePolicy.Minor, false, "2.3.0", "3.0.0", "2.3.0")]
+    [TestCase(PackagePolicy.None, false, "2.3.0", "2.3.5", "2.3.0")]
+    [TestCase(PackagePolicy.Minor, true, "2.3.0", "2.4.0", "2.3.0")]
+    public void AMovedIncludePackage_InANewFlagsFile_HonorsPolicyAndPins(
+        string updates, bool pinned, string had, string brought, string expected)
+    {
+        var before = Folders.NewTemp("moved-include-before");
+        var next = Folders.NewTemp("moved-include-next");
+        Put(before, Central, Props(("Yarp.ReverseProxy", had)));
+        Put(next, Central, Props());
+        Put(next, "src/package-versions/api-gateway.props",
+            $"<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Yarp.ReverseProxy\" Version=\"{brought}\" />\n  </ItemGroup>\n</Project>\n");
+        var policy = new PackagePolicy
+        {
+            Updates = updates,
+            Pinned = pinned ? new() { ["Yarp.ReverseProxy"] = had } : [],
+        };
+
+        PackageVersions.Hold(before, next, policy, majorUpgrade: false);
+
+        PackageVersions.Read(File.ReadAllText(Path.Combine(next, "src/package-versions/api-gateway.props")))["Yarp.ReverseProxy"]
+            .ShouldBe(expected);
+    }
+
+    [TestCase(false, "8.15.0")]
+    [TestCase(true, "7.7.3")]
+    public void ANewUpdateOverride_InANewFlagsFile_TakesTheFlagsVersion_UnlessExplicitlyPinned(bool pinned, string expected)
+    {
+        var before = Folders.NewTemp("new-update-before");
+        var next = Folders.NewTemp("new-update-next");
+        Put(before, Central, Props(("Microsoft.IdentityModel.Tokens", "7.7.3")));
+        Put(next, Central, Props(("Microsoft.IdentityModel.Tokens", "7.7.3")));
+        Put(next, "src/package-versions/notify-email.props",
+            "<Project>\n  <ItemGroup>\n    <PackageVersion Update=\"Microsoft.IdentityModel.Tokens\" Version=\"8.15.0\" />\n  </ItemGroup>\n</Project>\n");
+        var policy = new PackagePolicy
+        {
+            Updates = PackagePolicy.None,
+            Pinned = pinned ? new() { ["Microsoft.IdentityModel.Tokens"] = "7.7.3" } : [],
+        };
+
+        PackageVersions.Hold(before, next, policy, majorUpgrade: false);
+
+        PackageVersions.Read(File.ReadAllText(Path.Combine(next, "src/package-versions/notify-email.props")))["Microsoft.IdentityModel.Tokens"]
+            .ShouldBe(expected);
+    }
+
     [Test]
     public void APin_MatchesThePackageInAnyCase_AndAPinOfNoPackageOfTheTemplateIsReported()
     {

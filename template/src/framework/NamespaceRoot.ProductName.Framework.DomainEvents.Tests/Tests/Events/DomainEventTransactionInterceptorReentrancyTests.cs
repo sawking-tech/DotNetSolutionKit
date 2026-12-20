@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using NamespaceRoot.ProductName.Framework.Testing;
 
-namespace NamespaceRoot.ProductName.Common.Tests.Tests.Events;
+namespace NamespaceRoot.ProductName.Framework.DomainEvents.Tests.Tests.Events;
 
 /// <summary>
 /// Reentrancy guard tests for <see cref="DomainEventTransactionInterceptor"/>: a PostCommit
