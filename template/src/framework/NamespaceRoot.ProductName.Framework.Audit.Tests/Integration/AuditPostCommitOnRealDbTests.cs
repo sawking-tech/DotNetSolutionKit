@@ -25,14 +25,15 @@ namespace NamespaceRoot.ProductName.Framework.Audit.Tests.Integration;
 /// </summary>
 internal abstract class AuditPostCommitOnRealDbTests
 {
-    private string _database = null!;
+    private string? _database;
     private string _connection = null!;
 
     [SetUp]
     public async Task CreateDatabase()
     {
-        _database = $"audit_postcommit_{Guid.NewGuid():N}";
-        _connection = await CreateDatabaseAsync(_database);
+        var name = $"audit_postcommit_{Guid.NewGuid():N}";
+        _connection = await CreateDatabaseAsync(name);
+        _database = name;
         var options = new DbContextOptionsBuilder<AuditRealDbContext>()
             .UseSolutionDatabase(_connection)
             .Options;

@@ -23,8 +23,11 @@ internal sealed class SqlServerOutboxDiagnosticsTests : OutboxDiagnosticsTests
 
     protected override async Task DropDatabaseAsync(string name)
     {
-        SqlConnection.ClearAllPools();
-        await using var connection = new SqlConnection(SqlServer.ConnectionString());
+        var admin = SqlServer.ConnectionString();
+        using (var pooled = new SqlConnection(new SqlConnectionStringBuilder(admin) { InitialCatalog = name }.ConnectionString))
+            SqlConnection.ClearPool(pooled);
+
+        await using var connection = new SqlConnection(admin);
         await connection.OpenAsync();
         await new SqlCommand(
             $"IF DB_ID(N'{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END",

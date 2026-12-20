@@ -20,8 +20,10 @@ namespace NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests.Integr
 internal abstract class OutboxDiagnosticsTests
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private static readonly DateTime SeededOldestPendingAt = new(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime SeededLastSentAt = new(2026, 10, 1, 9, 5, 0, DateTimeKind.Utc);
 
-    private string _database = null!;
+    private string? _database;
     private string _connection = null!;
 
     protected sealed class OutboxDb(DbContextOptions<OutboxDb> options) : DbContext(options)
@@ -33,8 +35,9 @@ internal abstract class OutboxDiagnosticsTests
     [SetUp]
     public async Task CreateDatabase()
     {
-        _database = $"outbox_diag_{Guid.NewGuid():N}";
-        _connection = await CreateDatabaseAsync(_database);
+        var name = $"outbox_diag_{Guid.NewGuid():N}";
+        _connection = await CreateDatabaseAsync(name);
+        _database = name;
 
         var options = new DbContextOptionsBuilder<OutboxDb>()
             .UseSolutionDatabase(_connection)
@@ -46,7 +49,7 @@ internal abstract class OutboxDiagnosticsTests
             new OutboxMessage
             {
                 MessageId = Guid.NewGuid(),
-                EnqueueTime = new DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc),
+                EnqueueTime = SeededOldestPendingAt,
                 SentTime = DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc),
                 ContentType = "application/vnd.masstransit+json",
                 MessageType = "urn:message:Orders:OrderCreated",
@@ -56,7 +59,7 @@ internal abstract class OutboxDiagnosticsTests
             {
                 MessageId = Guid.NewGuid(),
                 EnqueueTime = new DateTime(2026, 10, 1, 9, 0, 0, DateTimeKind.Utc),
-                SentTime = new DateTime(2026, 10, 1, 9, 5, 0, DateTimeKind.Utc),
+                SentTime = SeededLastSentAt,
                 ContentType = "application/vnd.masstransit+json",
                 MessageType = "urn:message:Orders:OrderCreated",
                 Body = """{"message":{"orderId":"order-sent-2"}}""",
@@ -100,8 +103,8 @@ internal abstract class OutboxDiagnosticsTests
         unfiltered.ShouldNotBeNull();
         unfiltered.Pending.ShouldBe(1);
         unfiltered.Sent.ShouldBe(1);
-        unfiltered.OldestPendingAt.ShouldNotBeNull();
-        unfiltered.LastSentAt.ShouldNotBeNull();
+        unfiltered.OldestPendingAt.ShouldBe(SeededOldestPendingAt);
+        unfiltered.LastSentAt.ShouldBe(SeededLastSentAt);
         unfiltered.Sample.Count.ShouldBe(2);
 
         var filteredResponse = await client.GetAsync("/api/v1/diagnostics/outbox-stats?filter=order-live-1&sampleSize=5");

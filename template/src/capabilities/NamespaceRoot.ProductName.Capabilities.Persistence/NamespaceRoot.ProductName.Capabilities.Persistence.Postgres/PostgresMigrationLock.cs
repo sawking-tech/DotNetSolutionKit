@@ -13,8 +13,16 @@ public sealed class PostgresMigrationLock : IMigrationLock
     public DbConnection Connect(string connectionString)
     {
         var connection = new NpgsqlConnection(connectionString);
-        connection.Open();
-        return connection;
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public void Acquire(DbConnection connection, long key) => Run(connection, "SELECT pg_advisory_lock(@key)", key);

@@ -662,7 +662,12 @@
         {
           "condition": "(MessagingDelivery != \"outbox\")",
           "exclude": [
-            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/**"
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/OutboxDiagnosticsTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxDiagnosticsTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxDiagnosticsTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/OutboxLiveDeliveryTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxLiveDeliveryTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxLiveDeliveryTests.cs"
           ]
         },
         {
@@ -699,6 +704,8 @@
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnSqlServerTests.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/SqlServerAuditPostCommitTests.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxDiagnosticsTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxLiveDeliveryTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Background/NamespaceRoot.ProductName.Capabilities.Background.Hangfire.Tests/Integration/SqlServerHangfireLiveJobTests.cs",
             "**/Integration/SqlServerDbTestExecutionContext.cs"
           ]
         },
@@ -715,6 +722,8 @@
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnPostgresTests.cs",
             "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/PostgresAuditPostCommitTests.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxDiagnosticsTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxLiveDeliveryTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Background/NamespaceRoot.ProductName.Capabilities.Background.Hangfire.Tests/Integration/PostgresHangfireLiveJobTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Tests/Specifications/CaseInsensitiveSearchTests.cs",
             "**/Integration/PostgresDbTestExecutionContext.cs"
           ]
@@ -869,6 +878,10 @@
         {
           "condition": "(!Vault)",
           "exclude": ["tests/servers/vault.sh"]
+        },
+        {
+          "condition": "(MessagingTransport == \"none\")",
+          "exclude": ["tests/servers/rabbitmq.sh"]
         },
         {
           "condition": "(!HierarchyRules)",

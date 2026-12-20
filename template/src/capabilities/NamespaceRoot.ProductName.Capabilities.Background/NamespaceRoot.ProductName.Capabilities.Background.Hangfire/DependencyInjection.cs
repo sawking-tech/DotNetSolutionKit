@@ -46,8 +46,14 @@ public static class DependencyInjection
         using (var connection = installLock.Connect(connectionString))
         {
             installLock.Acquire(connection, HangfireInstallLockKey);
-            SqlServerObjectsInstaller.Install(connection, schemaName);
-            installLock.Release(connection, HangfireInstallLockKey);
+            try
+            {
+                SqlServerObjectsInstaller.Install(connection, schemaName);
+            }
+            finally
+            {
+                installLock.Release(connection, HangfireInstallLockKey);
+            }
         }
         //#endif
 

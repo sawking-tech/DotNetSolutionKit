@@ -23,8 +23,11 @@ internal sealed class PostgresOutboxDiagnosticsTests : OutboxDiagnosticsTests
 
     protected override async Task DropDatabaseAsync(string name)
     {
-        NpgsqlConnection.ClearAllPools();
-        await using var connection = new NpgsqlConnection(Postgres.ConnectionString());
+        var admin = Postgres.ConnectionString();
+        using (var pooled = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(admin) { Database = name }.ToString()))
+            NpgsqlConnection.ClearPool(pooled);
+
+        await using var connection = new NpgsqlConnection(admin);
         await connection.OpenAsync();
         await new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", connection).ExecuteNonQueryAsync();
     }

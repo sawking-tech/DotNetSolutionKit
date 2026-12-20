@@ -13,6 +13,16 @@ public interface IRabbitMqSettings
     string Host { get; }
 
     /// <summary>
+    /// RabbitMQ server AMQP port.
+    /// </summary>
+    ushort Port { get; }
+
+    /// <summary>
+    /// RabbitMQ virtual host.
+    /// </summary>
+    string VirtualHost { get; }
+
+    /// <summary>
     /// Username for RabbitMQ authentication.
     /// </summary>
     string UserName { get; }
@@ -55,6 +65,12 @@ public class RabbitMqSettings : IRabbitMqSettings
 
     [Required]
     public string Host { get; set; } = "localhost";
+
+    [Range(1, 65535)]
+    public ushort Port { get; set; } = 5672;
+
+    [Required]
+    public string VirtualHost { get; set; } = "/";
 
     [Required]
     public string UserName { get; set; } = "guest";

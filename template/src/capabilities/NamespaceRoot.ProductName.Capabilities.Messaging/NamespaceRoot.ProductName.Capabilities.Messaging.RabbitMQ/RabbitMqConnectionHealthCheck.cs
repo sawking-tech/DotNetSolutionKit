@@ -21,16 +21,20 @@ internal sealed class RabbitMqConnectionHealthCheck(IConnectionFactory connectio
     private IConnection? _connection;
 
     public RabbitMqConnectionHealthCheck(RabbitMqSettings settings)
-        : this(new ConnectionFactory
-        {
-            HostName = settings.Host,
-            UserName = settings.UserName,
-            Password = settings.Password,
-            RequestedConnectionTimeout = ConnectTimeout,
-            ClientProvidedName = "readiness probe",
-        })
+        : this(BuildConnectionFactory(settings))
     {
     }
+
+    internal static ConnectionFactory BuildConnectionFactory(RabbitMqSettings settings) => new()
+    {
+        HostName = settings.Host,
+        Port = settings.Port,
+        VirtualHost = settings.VirtualHost,
+        UserName = settings.UserName,
+        Password = settings.Password,
+        RequestedConnectionTimeout = ConnectTimeout,
+        ClientProvidedName = "readiness probe",
+    };
 
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,

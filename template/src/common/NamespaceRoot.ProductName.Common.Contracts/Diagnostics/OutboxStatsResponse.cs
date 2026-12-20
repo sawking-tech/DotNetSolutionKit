@@ -8,16 +8,16 @@ namespace NamespaceRoot.ProductName.Common.Contracts.Diagnostics;
 /// </summary>
 public sealed class OutboxStatsResponse
 {
-    /// <summary>Rows where <c>sent_time IS NULL</c> — pending delivery.</summary>
+    /// <summary>Rows where <c>SentTime</c> is at or before the unset cutoff (<c>1900-01-01</c>) — pending delivery.</summary>
     public long Pending { get; set; }
 
-    /// <summary>Rows where <c>sent_time IS NOT NULL</c> — already delivered.</summary>
+    /// <summary>Rows where <c>SentTime</c> is past the unset cutoff (<c>1900-01-01</c>) — already delivered.</summary>
     public long Sent { get; set; }
 
     /// <summary>Enqueue timestamp of the oldest pending row, if any. Helps spot a stuck worker.</summary>
     public DateTime? OldestPendingAt { get; set; }
 
-    /// <summary>Enqueue timestamp of the most recently delivered row.</summary>
+    /// <summary>Sent timestamp of the most recently delivered row, if any.</summary>
     public DateTime? LastSentAt { get; set; }
 
     /// <summary>

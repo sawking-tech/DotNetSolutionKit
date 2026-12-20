@@ -18,8 +18,16 @@ public sealed class SqlServerMigrationLock : IMigrationLock
     public DbConnection Connect(string connectionString)
     {
         var connection = new SqlConnection(connectionString);
-        connection.Open();
-        return connection;
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public void Acquire(DbConnection connection, long key)

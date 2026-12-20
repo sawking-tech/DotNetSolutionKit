@@ -152,7 +152,7 @@ public static class DependencyInjection
 
             bus.UsingRabbitMq((context, rabbit) =>
             {
-                rabbit.Host(rabbitSettings.Host, host =>
+                rabbit.Host(rabbitSettings.Host, rabbitSettings.Port, rabbitSettings.VirtualHost, host =>
                 {
                     host.Username(rabbitSettings.UserName);
                     host.Password(rabbitSettings.Password);
@@ -227,6 +227,10 @@ public static class DependencyInjection
     private static void ConfigureOutboxGeneric<TDbContext>(IBusRegistrationConfigurator bus)
         where TDbContext : DbContext
     {
+        // Receive endpoints intentionally do not call UseEntityFrameworkOutbox<TDbContext>: consumers
+        // manage transactions via DbContextBase / IIdempotentExecutor (preventing nested-transaction
+        // conflicts with MassTransit's filter), while UseBusOutbox() still routes consumer-published
+        // messages through the outbox when saved.
         bus.AddEntityFrameworkOutbox<TDbContext>(outbox =>
         {
             outbox.UseDatabaseLocks();

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using NamespaceRoot.ProductName.Common.Domain;
 using NamespaceRoot.ProductName.Common.Domain.Context;
 using NamespaceRoot.ProductName.Common.Domain.Events;
@@ -46,6 +46,13 @@ internal abstract class RealDbDomainEventPhasesTests
             Version = Guid.NewGuid();
             AddDomainEvent(new Created(context, Id));
         }
+
+        public static TrackedThing CreateCompanion(string code) => new()
+        {
+            Id = Guid.NewGuid(),
+            Code = code,
+            Version = Guid.NewGuid(),
+        };
     }
 
     public sealed class RealDbThingsDb(DbContextOptions<RealDbThingsDb> options) : DbContextBase(options)
@@ -68,20 +75,26 @@ internal abstract class RealDbDomainEventPhasesTests
     {
         public List<string> Seen { get; } = [];
         public List<Exception?> Exceptions { get; } = [];
+        public Func<RealDbThingsDb, Created, CancellationToken, Task>? OnPreSave { get; set; }
+        public Action<Created>? OnPostCommit { get; set; }
+        public CapturingLoggerProvider LoggerProvider { get; } = new();
 
         public void Clear()
         {
             Seen.Clear();
             Exceptions.Clear();
+            lock (LoggerProvider.Entries)
+                LoggerProvider.Entries.Clear();
         }
     }
 
-    public sealed class BeforeSave(Phases phases) : IDomainPreSaveHandler<Created>
+    public sealed class BeforeSave(Phases phases, RealDbThingsDb db) : IDomainPreSaveHandler<Created>
     {
-        public Task Handle(Created e, CancellationToken ct, object? data = null)
+        public async Task Handle(Created e, CancellationToken ct, object? data = null)
         {
             phases.Seen.Add("pre-save");
-            return Task.CompletedTask;
+            if (phases.OnPreSave is not null)
+                await phases.OnPreSave(db, e, ct);
         }
     }
 
@@ -90,7 +103,35 @@ internal abstract class RealDbDomainEventPhasesTests
         public Task Handle(Created e, CancellationToken ct, object? data = null)
         {
             phases.Seen.Add("post-commit");
+            phases.OnPostCommit?.Invoke(e);
             return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public List<(LogLevel Level, Exception? Exception, string Message)> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(Entries);
+
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLogger(List<(LogLevel Level, Exception? Exception, string Message)> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            lock (entries)
+                entries.Add((logLevel, exception, formatter(state, exception)));
         }
     }
 
@@ -190,7 +231,7 @@ internal abstract class RealDbDomainEventPhasesTests
 
         ex.InnerException.ShouldBeOfType<DbUpdateException>();
         phases.Seen.ShouldBe(["pre-save", "rollback"]);
-        phases.Exceptions.ShouldHaveSingleItem().ShouldNotBeNull();
+        phases.Exceptions.ShouldHaveSingleItem().ShouldBeOfType<DbUpdateException>();
         (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(1);
     }
 
@@ -224,7 +265,7 @@ internal abstract class RealDbDomainEventPhasesTests
 
         ex.InnerException.ShouldBeOfType<DbUpdateException>();
         phases.Seen.ShouldBe(["pre-save", "rollback"]);
-        phases.Exceptions.ShouldHaveSingleItem().ShouldNotBeNull();
+        phases.Exceptions.ShouldHaveSingleItem().ShouldBeAssignableTo<System.Data.Common.DbException>();
         (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(1);
     }
 
@@ -299,7 +340,85 @@ internal abstract class RealDbDomainEventPhasesTests
             w.Db.HasActiveTransaction.ShouldBeTrue();
         });
 
+        phases.Seen.ShouldBe(["pre-save"]);
         (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(0);
+    }
+
+    [Test(Description = "PreSave mutations commit atomically with the triggering entity and roll back together on failure")]
+    public async Task Should_PersistPreSaveMutationsAtomically_AndRollBackWithTransaction()
+    {
+        var phases = new Phases
+        {
+            OnPreSave = (db, e, _) =>
+            {
+                db.Things.Add(TrackedThing.CreateCompanion($"companion-{e.Id:N}"));
+                return Task.CompletedTask;
+            },
+        };
+        await using var ctx = await CreateContextAsync(phases);
+
+        await ctx.ActAsync(async w =>
+        {
+            await w.Db.BeginTransactionAsync();
+            w.Db.Things.Add(new TrackedThing(Writes.Actor, "primary-commit"));
+            await w.Db.CommitTransactionAsync();
+        });
+
+        (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(2);
+
+        phases.Clear();
+        await Should.ThrowAsync<UniqueViolationException>(() => ctx.ActAsync(async w =>
+        {
+            await w.Db.BeginTransactionAsync();
+            w.Db.Things.Add(new TrackedThing(Writes.Actor, "primary-commit"));
+            await w.Db.CommitTransactionAsync();
+        }));
+
+        phases.Seen.ShouldBe(["pre-save", "rollback"]);
+        (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(2);
+    }
+
+    [Test(Description = "Throwing in IDomainPreSaveHandler rolls back the database write and does not run PostCommit")]
+    public async Task Should_RollBackDatabaseWrite_When_PreSaveHandlerThrows()
+    {
+        var phases = new Phases
+        {
+            OnPreSave = (_, _, _) => throw new InvalidOperationException("pre-save boom"),
+        };
+        await using var ctx = await CreateContextAsync(phases);
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() => ctx.ActAsync(async w =>
+        {
+            await w.Db.BeginTransactionAsync();
+            w.Db.Things.Add(new TrackedThing(Writes.Actor, "presave-throw"));
+            await w.Db.CommitTransactionAsync();
+        }));
+
+        ex.Message.ShouldBe("pre-save boom");
+        phases.Seen.ShouldNotContain("post-commit");
+        (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(0);
+    }
+
+    [Test(Description = "Throwing in IDomainPostCommitHandler is logged at Error level and swallowed while the committed row remains persisted")]
+    public async Task Should_KeepCommittedRow_When_PostCommitHandlerThrows()
+    {
+        var phases = new Phases
+        {
+            OnPostCommit = _ => throw new InvalidOperationException("post-commit boom"),
+        };
+        await using var ctx = await CreateContextAsync(phases);
+
+        await ctx.ActAsync(async w =>
+        {
+            await w.Db.BeginTransactionAsync();
+            w.Db.Things.Add(new TrackedThing(Writes.Actor, "postcommit-throw"));
+            await w.Db.CommitTransactionAsync();
+        });
+
+        phases.Seen.ShouldBe(["pre-save", "post-commit"]);
+        phases.LoggerProvider.Entries
+            .ShouldContain(e => e.Level == LogLevel.Error && e.Exception != null && e.Exception.Message == "post-commit boom");
+        (await ctx.ActAsync(w => w.Db.Things.CountAsync())).ShouldBe(1);
     }
 
     [Test(Description = "Three-arg MigrationRunner.RunMigrations resolves IMigrationLock from DI, runs the hook, and releases the lock cleanly")]
@@ -311,11 +430,13 @@ internal abstract class RealDbDomainEventPhasesTests
         await ctx.ActAsync(w =>
         {
             var hookCalls = 0;
+            var logger = phases.LoggerProvider.CreateLogger("migrations");
 
-            MigrationRunner.RunMigrations(w.Db, NullLogger.Instance, _ => hookCalls++);
-            MigrationRunner.RunMigrations(w.Db, NullLogger.Instance, _ => hookCalls++);
+            MigrationRunner.RunMigrations(w.Db, logger, _ => hookCalls++);
+            MigrationRunner.RunMigrations(w.Db, logger, _ => hookCalls++);
 
             hookCalls.ShouldBe(2);
+            phases.LoggerProvider.Entries.Where(e => e.Level == LogLevel.Error).ShouldBeEmpty();
             return Task.CompletedTask;
         });
     }
