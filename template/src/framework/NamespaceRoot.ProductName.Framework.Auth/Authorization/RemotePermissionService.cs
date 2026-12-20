@@ -60,7 +60,8 @@ public sealed class RemotePermissionService(
         }
 
         var held = (answer ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        cache.Set(key, held, TimeSpan.FromSeconds(remote.CacheSeconds));
+        if (remote.CacheSeconds > 0)
+            cache.Set(key, held, TimeSpan.FromSeconds(remote.CacheSeconds));
         return held;
     }
 }

@@ -184,7 +184,8 @@ public class ActorPropagationTests
         var context = new Mock<PublishContext<TestMessage>>();
         context.SetupGet(c => c.Headers).Returns(new RecordingHeaders(written));
 
-        var filter = new ActorPropagationPublishFilter<TestMessage>(services.BuildServiceProvider());
+        await using var sp = services.BuildServiceProvider();
+        var filter = new ActorPropagationPublishFilter<TestMessage>(sp);
         await filter.Send(context.Object, new NoopPipe<PublishContext<TestMessage>>());
 
         return written;

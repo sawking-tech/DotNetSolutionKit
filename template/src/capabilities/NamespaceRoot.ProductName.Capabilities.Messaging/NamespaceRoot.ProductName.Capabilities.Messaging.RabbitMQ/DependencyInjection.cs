@@ -94,9 +94,9 @@ public static class DependencyInjection
         services.AddScoped<IMessageBus, MassTransitMessageBus>();
 
         // MassTransit's own check sees only receive endpoints; this one sees the broker.
-        services.AddHealthChecks().AddCheck(
+        services.AddSingleton(_ => new RabbitMqConnectionHealthCheck(settings));
+        services.AddHealthChecks().AddCheck<RabbitMqConnectionHealthCheck>(
             "rabbitmq",
-            new RabbitMqConnectionHealthCheck(settings),
             tags: [HealthConstants.ReadyTag]);
 
         // Diagnostic state + announcers — registered unconditionally so DI shape is stable.

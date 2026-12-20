@@ -11,18 +11,26 @@ namespace NamespaceRoot.ProductName.Capabilities.Persistence.S3;
 /// S3 SDK implementation of <see cref="IS3ObjectStorage"/>.
 /// AmazonS3Exception is translated to domain exceptions here; callers stay SDK-free.
 /// </summary>
-internal sealed class S3ObjectStorage : IS3ObjectStorage
+internal sealed class S3ObjectStorage : IS3ObjectStorage, IDisposable
 {
     private readonly IAmazonS3 _s3;
     private readonly string _bucket;
     private readonly ILogger<S3ObjectStorage> _logger;
 
     public S3ObjectStorage(IS3Settings settings, ILogger<S3ObjectStorage> logger)
+        : this(CreateClient(settings), settings.BucketName, logger)
     {
-        _bucket = settings.BucketName;
-        _logger = logger;
+    }
 
-        _s3 = new AmazonS3Client(
+    internal S3ObjectStorage(IAmazonS3 s3, string bucket, ILogger<S3ObjectStorage> logger)
+    {
+        _s3 = s3;
+        _bucket = bucket;
+        _logger = logger;
+    }
+
+    private static AmazonS3Client CreateClient(IS3Settings settings) =>
+        new(
             new BasicAWSCredentials(settings.AccessKey, settings.SecretKey),
             new AmazonS3Config
             {
@@ -34,19 +42,25 @@ internal sealed class S3ObjectStorage : IS3ObjectStorage
                 Timeout = TimeSpan.FromSeconds(2),
                 MaxErrorRetry = 1,
             });
-    }
 
     /// <inheritdoc />
     public async Task PutAsync(string key, byte[] data, string contentType, CancellationToken ct = default)
     {
+        using var stream = new MemoryStream(data, writable: false);
+        await PutAsync(key, stream, contentType, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task PutAsync(string key, Stream content, string contentType, CancellationToken ct = default)
+    {
         try
         {
-            using var stream = new MemoryStream(data);
             await _s3.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = _bucket,
                 Key = key,
-                InputStream = stream,
+                InputStream = content,
+                AutoCloseStream = false,
                 ContentType = contentType,
             }, ct);
             _logger.LogDebug("S3: PUT {Bucket}/{Key}", _bucket, key);
@@ -76,6 +90,32 @@ internal sealed class S3ObjectStorage : IS3ObjectStorage
         {
             _logger.LogError(ex, "S3: GET bytes {Bucket}/{Key} failed", _bucket, key);
             throw new StorageException($"Failed to read object '{key}'.", ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<Stream> GetStreamAsync(string key, CancellationToken ct = default)
+    {
+        GetObjectResponse? response = null;
+        try
+        {
+            response = await _s3.GetObjectAsync(_bucket, key, ct);
+            var stream = new ResponseBoundStream(response);
+            response = null;
+            return stream;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new NotFoundException($"S3 object '{key}' not found in bucket '{_bucket}'.");
+        }
+        catch (AmazonS3Exception ex)
+        {
+            _logger.LogError(ex, "S3: GET stream {Bucket}/{Key} failed", _bucket, key);
+            throw new StorageException($"Failed to read object '{key}'.", ex);
+        }
+        finally
+        {
+            response?.Dispose();
         }
     }
 
@@ -199,6 +239,80 @@ internal sealed class S3ObjectStorage : IS3ObjectStorage
         {
             _logger.LogError(ex, "S3: HEAD {Bucket}/{Key} failed", _bucket, key);
             throw new StorageException($"Failed to probe object '{key}'.", ex);
+        }
+    }
+
+    public void Dispose() => _s3.Dispose();
+
+    private sealed class ResponseBoundStream : Stream
+    {
+        private readonly GetObjectResponse _response;
+        private readonly Stream _inner;
+        private int _disposed;
+
+        public ResponseBoundStream(GetObjectResponse response)
+        {
+            _response = response;
+            _inner = response.ResponseStream ?? throw new InvalidOperationException("S3 response returned a null stream.");
+        }
+
+        public override bool CanRead => _inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override Task FlushAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+        public override int Read(Span<byte> buffer) => _inner.Read(buffer);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            _inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(buffer, cancellationToken);
+
+        public override void CopyTo(Stream destination, int bufferSize) => _inner.CopyTo(destination, bufferSize);
+
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) =>
+            _inner.CopyToAsync(destination, bufferSize, cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                _response.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                try
+                {
+                    await _inner.DisposeAsync();
+                }
+                finally
+                {
+                    _response.Dispose();
+                }
+            }
+
+            GC.SuppressFinalize(this);
         }
     }
 }

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
@@ -38,6 +40,32 @@ public static class PlatformForwardedHeaders
         var networks = section.GetSection("KnownNetworks").Get<string[]>() ?? [];
         var allowedHosts = section.GetSection("AllowedHosts").Get<string[]>() ?? [];
 
+        var parsedProxies = new List<IPAddress>(proxies.Length);
+        foreach (var proxy in proxies)
+        {
+            if (!IPAddress.TryParse(proxy, out var address))
+                throw new InvalidOperationException(
+                    $"Invalid IP address '{proxy}' in 'ForwardedHeaders:KnownProxies'.");
+
+            parsedProxies.Add(address);
+        }
+
+        var parsedNetworks = new List<System.Net.IPNetwork>(networks.Length);
+        foreach (var network in networks)
+        {
+            var parts = network.Split('/');
+            if (parts.Length != 2
+                || !IPAddress.TryParse(parts[0], out var address)
+                || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var prefixLength)
+                || prefixLength > (address.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32))
+            {
+                throw new InvalidOperationException(
+                    $"Invalid CIDR network '{network}' in 'ForwardedHeaders:KnownNetworks'. Expected '<ip>/<prefixLength>'.");
+            }
+
+            parsedNetworks.Add(new System.Net.IPNetwork(address, prefixLength));
+        }
+
         return services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
@@ -49,13 +77,10 @@ public static class PlatformForwardedHeaders
             // The defaults trust only loopback, which in a container is never the proxy.
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();
-            foreach (var proxy in proxies)
-                options.KnownProxies.Add(IPAddress.Parse(proxy));
-            foreach (var network in networks)
-            {
-                var parts = network.Split('/');
-                options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1])));
-            }
+            foreach (var proxy in parsedProxies)
+                options.KnownProxies.Add(proxy);
+            foreach (var network in parsedNetworks)
+                options.KnownIPNetworks.Add(network);
         });
     }
 

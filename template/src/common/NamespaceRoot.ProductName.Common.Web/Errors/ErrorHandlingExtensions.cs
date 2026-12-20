@@ -117,21 +117,24 @@ public static class ErrorHandlingExtensions
     /// Model validation reports fields by their C# names ("Name", "Items[0].Price"); the response body
     /// names them by the JSON naming policy. Each segment of the path is renamed so the two match.
     /// </summary>
-    private static void RenameFields(IDictionary<string, string[]> errors, JsonNamingPolicy? naming)
+    internal static void RenameFields(IDictionary<string, string[]> errors, JsonNamingPolicy? naming)
     {
         if (naming is null || errors.Count == 0)
         {
             return;
         }
 
-        var renamed = errors.ToDictionary(
-            pair => string.Join('.', pair.Key.Split('.').Select(segment => Rename(segment, naming))),
-            pair => pair.Value);
+        var renamed = new Dictionary<string, string[]>(errors.Count, StringComparer.Ordinal);
+        foreach (var (key, messages) in errors)
+        {
+            var field = string.Join('.', key.Split('.').Select(segment => Rename(segment, naming)));
+            renamed[field] = renamed.TryGetValue(field, out var existing) ? [.. existing, .. messages] : messages;
+        }
 
         errors.Clear();
         foreach (var (field, messages) in renamed)
         {
-            errors[field] = errors.TryGetValue(field, out var existing) ? [.. existing, .. messages] : messages;
+            errors[field] = messages;
         }
     }
 

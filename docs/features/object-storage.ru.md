@@ -19,6 +19,16 @@ public class InvoiceFiles(IS3ObjectStorage storage)
 выдаёт pre-signed ссылки. Сервис не зависит от SDK: отсутствующий объект - это `NotFoundException` (404),
 любой другой сбой - `StorageException`, который клиент получает как 503.
 
+Буферизующие перегрузки (`PutAsync(byte[])`, `GetBytesAsync`, `GetTextAsync`) подходят для небольших
+файлов, которые свободно помещаются в памяти. Для крупных файлов и потоковой передачи используй
+перегрузки со `Stream` (`PutAsync(Stream)`, `GetStreamAsync`), чтобы не держать объект целиком в памяти:
+
+- `PutAsync(key, content, contentType, ct)` не закрывает `content` (`AutoCloseStream = false`);
+  владельцем потока остаётся вызывающий код, он же его освобождает.
+- `GetStreamAsync(key, ct)` возвращает одноразовый поток для чтения, связанный с HTTP-ответом; вызывающий
+  код обязан освободить его (`await using` или `using`), чтобы вернуть соединение в пул. Для
+  отсутствующего объекта бросается `NotFoundException`.
+
 ## Настройки
 
 | Настройка | |

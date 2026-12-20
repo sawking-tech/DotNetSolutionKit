@@ -15,7 +15,7 @@ public class DomainEventScopeFilterTests
     [Description("Filter must set DomainEventScopeContext.Current to the injected IServiceProvider during Send()")]
     public async Task Send_SetsScopeContext_DuringExecution()
     {
-        var sp = new ServiceCollection().BuildServiceProvider();
+        await using var sp = new ServiceCollection().BuildServiceProvider();
         var filter = new DomainEventScopeFilter<TestMessage>(sp);
 
         IServiceProvider? capturedScope = null;
@@ -35,7 +35,7 @@ public class DomainEventScopeFilterTests
     [Description("Filter must clear DomainEventScopeContext.Current after Send() completes")]
     public async Task Send_ClearsScopeContext_AfterExecution()
     {
-        var sp = new ServiceCollection().BuildServiceProvider();
+        await using var sp = new ServiceCollection().BuildServiceProvider();
         var filter = new DomainEventScopeFilter<TestMessage>(sp);
 
         await filter.Send(Mock.ConsumeContext<TestMessage>(), new CallbackPipe<ConsumeContext<TestMessage>>(_ => Task.CompletedTask));
@@ -47,7 +47,7 @@ public class DomainEventScopeFilterTests
     [Description("Filter must clear scope even when the next pipe throws")]
     public async Task Send_ClearsScopeContext_WhenNextPipeThrows()
     {
-        var sp = new ServiceCollection().BuildServiceProvider();
+        await using var sp = new ServiceCollection().BuildServiceProvider();
         var filter = new DomainEventScopeFilter<TestMessage>(sp);
 
         var pipe = new CallbackPipe<ConsumeContext<TestMessage>>(_ => throw new InvalidOperationException("boom"));

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using NamespaceRoot.ProductName.Common.Exceptions;
 
 namespace NamespaceRoot.ProductName.Capabilities.Security.CredentialStore;
@@ -23,13 +24,19 @@ public sealed class ConfigurationStoreProvider : ConfigurationProvider, IDisposa
 
     private readonly ConfigurationStoreOptions _options;
     private readonly IConfigurationStore _store;
+    private readonly ILogger<ConfigurationStoreProvider>? _logger;
     private Timer? _reloadTimer;
     private int _reloading;
+    private int _disposed;
 
-    public ConfigurationStoreProvider(ConfigurationStoreOptions options, IConfigurationStore store)
+    public ConfigurationStoreProvider(
+        ConfigurationStoreOptions options,
+        IConfigurationStore store,
+        ILogger<ConfigurationStoreProvider>? logger = null)
     {
         _options = options;
         _store = store;
+        _logger = logger;
     }
 
     public override void Load()
@@ -51,7 +58,26 @@ public sealed class ConfigurationStoreProvider : ConfigurationProvider, IDisposa
             return;
 
         var period = TimeSpan.FromSeconds(_options.ReloadSeconds);
-        _reloadTimer = new Timer(_ => _ = ReloadAsync(), null, period, period);
+        _reloadTimer = new Timer(_ => _ = ReloadFromTimerAsync(), null, period, period);
+    }
+
+    internal async Task ReloadFromTimerAsync()
+    {
+        if (Volatile.Read(ref _disposed) != 0)
+            return;
+
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (Exception ex) when (Volatile.Read(ref _disposed) != 0 && ex is ObjectDisposedException or OperationCanceledException)
+        {
+            // Shutdown raced with an in-flight reload; ignore expected teardown faults.
+        }
+        catch (Exception ex)
+        {
+            ReportError("Configuration store reload failed unexpectedly.", ex);
+        }
     }
 
     /// <summary>
@@ -91,7 +117,15 @@ public sealed class ConfigurationStoreProvider : ConfigurationProvider, IDisposa
         }
     }
 
-    public void Dispose() => _reloadTimer?.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        var timer = Interlocked.Exchange(ref _reloadTimer, null);
+        timer?.Dispose();
+        (_store as IDisposable)?.Dispose();
+    }
 
     // A listener that throws, such as options whose new value fails validation, must not stop the reloads
     // that come after: the values are already in, and the next change raises the token again.
@@ -101,8 +135,21 @@ public sealed class ConfigurationStoreProvider : ConfigurationProvider, IDisposa
         {
             OnReload();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ReportError("Configuration store reload callback failed.", ex);
+        }
+    }
+
+    private void ReportError(string message, Exception ex)
+    {
+        if (_logger is not null)
+        {
+            _logger.LogError(ex, "{Message}", message);
+        }
+        else
+        {
+            Console.Error.WriteLine($"{message} {ex.GetType().Name}: {ex.Message}");
         }
     }
 

@@ -111,11 +111,12 @@ public class JobActorPropagationTests
 
     // --- plumbing -----------------------------------------------------------------------------
 
-    private static JobActorPropagationFilter Filter(IUserContext actor)
+    private static (ServiceProvider ServiceProvider, JobActorPropagationFilter Filter) Filter(IUserContext actor)
     {
         var services = new ServiceCollection();
         services.AddScoped(_ => actor);
-        return new JobActorPropagationFilter(services.BuildServiceProvider());
+        var sp = services.BuildServiceProvider();
+        return (sp, new JobActorPropagationFilter(sp));
     }
 
     private static Dictionary<string, object> Enqueue(IUserContext actor)
@@ -124,7 +125,9 @@ public class JobActorPropagationTests
         var create = new CreateContext(
             Mock.Of<JobStorage>(), Mock.Of<IStorageConnection>(), Job.FromExpression(() => Work()), null, parameters);
 
-        Filter(actor).OnCreating(new CreatingContext(create));
+        var (sp, filter) = Filter(actor);
+        using (sp)
+            filter.OnCreating(new CreatingContext(create));
 
         return parameters;
     }
@@ -146,10 +149,13 @@ public class JobActorPropagationTests
             Mock.Of<JobStorage>(), connection.Object, job, Mock.Of<IJobCancellationToken>());
 
         // Not the test's actor: the worker has none, whatever enqueued the job.
-        var filter = Filter(SystemUserContext.Instance);
-        filter.OnPerforming(new PerformingContext(perform));
-        onHandling();
-        filter.OnPerformed(new PerformedContext(perform, null, false, null));
+        var (sp, filter) = Filter(SystemUserContext.Instance);
+        using (sp)
+        {
+            filter.OnPerforming(new PerformingContext(perform));
+            onHandling();
+            filter.OnPerformed(new PerformedContext(perform, null, false, null));
+        }
     }
 
     public static void Work() { }

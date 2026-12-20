@@ -4,7 +4,7 @@ namespace NamespaceRoot.ProductName.Capabilities.Persistence.S3;
 
 /// <summary>
 /// No-op <see cref="IS3ObjectStorage"/> registered when <see cref="IS3Settings.Enabled"/> is false.
-/// Accepts writes without persisting; throws on reads (caller should handle gracefully).
+/// Accepts writes without persisting; reads return empty values (caller should handle gracefully).
 /// </summary>
 internal sealed class NullS3ObjectStorage(ILogger<NullS3ObjectStorage> logger) : IS3ObjectStorage
 {
@@ -14,10 +14,22 @@ internal sealed class NullS3ObjectStorage(ILogger<NullS3ObjectStorage> logger) :
         return Task.CompletedTask;
     }
 
+    public Task PutAsync(string key, Stream content, string contentType, CancellationToken ct = default)
+    {
+        logger.LogWarning("NullS3ObjectStorage: PUT stream {Key} ignored - S3 is disabled", key);
+        return Task.CompletedTask;
+    }
+
     public Task<byte[]> GetBytesAsync(string key, CancellationToken ct = default)
     {
         logger.LogWarning("NullS3ObjectStorage: GET {Key} - S3 is disabled, returning empty", key);
         return Task.FromResult(Array.Empty<byte>());
+    }
+
+    public Task<Stream> GetStreamAsync(string key, CancellationToken ct = default)
+    {
+        logger.LogWarning("NullS3ObjectStorage: GET stream {Key} - S3 is disabled, returning empty", key);
+        return Task.FromResult<Stream>(new MemoryStream([], writable: false));
     }
 
     public Task<string> GetTextAsync(string key, CancellationToken ct = default)

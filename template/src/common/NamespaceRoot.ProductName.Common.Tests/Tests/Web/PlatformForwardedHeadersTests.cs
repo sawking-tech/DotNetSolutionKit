@@ -67,4 +67,32 @@ internal class PlatformForwardedHeadersTests
     [Test(Description = "A forwarded host outside the allowed ones is not taken; the request keeps its own Host, the other headers still apply")]
     public async Task Should_IgnoreTheForwardedHost_When_ItIsNotAllowed() =>
         (await Send("172.18.0.5", ("ForwardedHeaders:AllowedHosts:0", "api.example.com"))).ShouldBe("https 203.0.113.7 localhost/shop");
+
+    [TestCase("10.0.0.2", "ForwardedHeaders:KnownProxies:0", "10.0.0.2", "https 203.0.113.7 shop.example/shop")]
+    [TestCase("2001:db8::1", "ForwardedHeaders:KnownProxies:0", "2001:db8::1", "https 203.0.113.7 shop.example/shop")]
+    [TestCase("2001:db8::5", "ForwardedHeaders:KnownNetworks:0", "2001:db8::/32", "https 203.0.113.7 shop.example/shop")]
+    public async Task Should_AcceptValidIPv4AndIPv6ProxiesAndNetworks(
+        string connectedFrom, string key, string value, string expected) =>
+        (await Send(connectedFrom, (key, value))).ShouldBe(expected);
+
+    [TestCase("ForwardedHeaders:KnownProxies:0", "not-an-ip", "ForwardedHeaders:KnownProxies")]
+    [TestCase("ForwardedHeaders:KnownProxies:0", "", "ForwardedHeaders:KnownProxies")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "10.0.0.0", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/16/extra", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "bad-ip/16", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/abc", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/-1", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/33", "ForwardedHeaders:KnownNetworks")]
+    [TestCase("ForwardedHeaders:KnownNetworks:0", "2001:db8::/129", "ForwardedHeaders:KnownNetworks")]
+    public void Should_ThrowClearInvalidOperationException_When_ProxyOrNetworkIsInvalid(
+        string key, string value, string expectedSectionName)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value })
+            .Build();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+
+        var ex = Should.Throw<InvalidOperationException>(() => services.AddPlatformForwardedHeaders(configuration));
+        ex.Message.ShouldContain(expectedSectionName);
+    }
 }

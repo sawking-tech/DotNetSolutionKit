@@ -31,6 +31,10 @@ public abstract class DbContextBase : DbContext, IUnitOfWork
 
     #region IUnitOfWork Implementation
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        throw new NotSupportedException(
+            "Synchronous SaveChanges is not supported on DbContextBase; use SaveChangesAsync so domain events, audit, and error translation run.");
+
     // ReSharper disable once RedundantOverriddenMember
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {

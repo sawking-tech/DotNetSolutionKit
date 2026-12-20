@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
 using RabbitMQ.Client;
@@ -44,5 +46,31 @@ internal class RabbitMqConnectionHealthCheckTests
         var result = await check.CheckHealthAsync(Context(HealthStatus.Degraded));
 
         result.Status.ShouldBe(HealthStatus.Degraded);
+    }
+
+    [Test(Description = "AddMessaging registers RabbitMqConnectionHealthCheck as singleton so DI disposes it on shutdown")]
+    public async Task Should_DisposeHealthCheck_When_ServiceProviderIsDisposed()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RabbitMq:Enabled"] = "true",
+                ["RabbitMq:Host"] = "127.0.0.1",
+                ["RabbitMq:Port"] = "1",
+                ["RabbitMq:UserName"] = "guest",
+                ["RabbitMq:Password"] = "guest",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMessaging(config, "orders");
+
+        var sp = services.BuildServiceProvider();
+        var check = sp.GetRequiredService<RabbitMqConnectionHealthCheck>();
+
+        await sp.DisposeAsync();
+
+        // After DisposeAsync, the internal SemaphoreSlim is disposed so CheckHealthAsync throws ObjectDisposedException.
+        await Should.ThrowAsync<ObjectDisposedException>(() => check.CheckHealthAsync(Context()));
     }
 }

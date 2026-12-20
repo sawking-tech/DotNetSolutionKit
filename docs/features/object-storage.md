@@ -19,6 +19,16 @@ public class InvoiceFiles(IS3ObjectStorage storage)
 pre-signed links. A service stays free of the SDK: a missing object is a `NotFoundException` (404), any
 other failure a `StorageException`, which the client receives as 503.
 
+Use the buffered overloads (`PutAsync(byte[])`, `GetBytesAsync`, `GetTextAsync`) for small payloads that
+already fit comfortably in memory. Use the streaming overloads (`PutAsync(Stream)`, `GetStreamAsync`) for
+large files or pass-through uploads and downloads so the whole object is not buffered in RAM:
+
+- `PutAsync(key, content, contentType, ct)` keeps `content` open (`AutoCloseStream = false`); the caller
+  owns its lifetime and disposes it.
+- `GetStreamAsync(key, ct)` returns a read-once stream bound to the underlying HTTP response; the caller
+  must dispose it (`await using` or `using`) to release the connection. A missing object throws
+  `NotFoundException`.
+
 ## Settings
 
 | Setting | |

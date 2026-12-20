@@ -16,6 +16,7 @@ namespace NamespaceRoot.ProductName.Capabilities.Persistence.S3.Tests.Integratio
 [Category(TestCategories.Integration)]
 internal class S3ObjectStorageTests
 {
+    private ServiceProvider? _serviceProvider;
     private IS3ObjectStorage _storage = null!;
     private string _prefix = null!;
 
@@ -42,8 +43,19 @@ internal class S3ObjectStorageTests
         services.AddSingleton<IConfiguration>(configuration);
         services.AddLogging();
         services.AddS3ObjectStorage(configuration);
-        _storage = services.BuildServiceProvider().GetRequiredService<IS3ObjectStorage>();
+        _serviceProvider = services.BuildServiceProvider();
+        _storage = _serviceProvider.GetRequiredService<IS3ObjectStorage>();
         _prefix = $"tests/{Guid.NewGuid():N}/";
+    }
+
+    [TearDown]
+    public async Task DisconnectAsync()
+    {
+        if (_serviceProvider is not null)
+        {
+            await _serviceProvider.DisposeAsync();
+            _serviceProvider = null;
+        }
     }
 
     [Test(Description = "What is put is read back, listed, copied and deleted")]
@@ -62,14 +74,36 @@ internal class S3ObjectStorageTests
         (await _storage.ExistsAsync(_prefix + "a.txt")).ShouldBeFalse();
     }
 
+    [Test(Description = "Stream uploads keep the caller's stream open and read back via stream and bytes")]
+    public async Task Should_StoreAndReadBackAsStream_WithoutClosingCallerStream()
+    {
+        var key = _prefix + "stream.txt";
+        var payload = Encoding.UTF8.GetBytes("hello stream");
+        using var upload = new MemoryStream(payload, writable: false);
+
+        await _storage.PutAsync(key, upload, "text/plain");
+        upload.CanRead.ShouldBeTrue();
+
+        await using (var download = await _storage.GetStreamAsync(key))
+        using (var copy = new MemoryStream())
+        {
+            await download.CopyToAsync(copy);
+            copy.ToArray().ShouldBe(payload);
+        }
+
+        (await _storage.GetBytesAsync(key)).ShouldBe(payload);
+        await _storage.DeleteAsync(key);
+    }
+
     [Test(Description = "An empty prefix lists nothing rather than failing")]
     public async Task Should_ListNothing_When_ThePrefixIsEmpty() =>
         (await _storage.ListKeysAsync(_prefix)).ShouldBeEmpty();
 
-    [Test(Description = "A missing object is not found; deleting it is a no-op")]
+    [Test(Description = "A missing object is not found on both byte and stream reads; deleting it is a no-op")]
     public async Task Should_ReportAMissingObject()
     {
         await Should.ThrowAsync<NotFoundException>(() => _storage.GetBytesAsync(_prefix + "missing"));
+        await Should.ThrowAsync<NotFoundException>(() => _storage.GetStreamAsync(_prefix + "missing"));
         await _storage.DeleteAsync(_prefix + "missing");
     }
 }

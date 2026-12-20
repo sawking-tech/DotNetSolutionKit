@@ -1,4 +1,3 @@
-using Azure.Identity;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
 using Microsoft.Graph.Models.ODataErrors;
@@ -21,9 +20,9 @@ internal sealed class GraphClientAdapter : IGraphClientAdapter
 {
     private readonly GraphServiceClient _client;
 
-    public GraphClientAdapter(string tenantId, string clientId, string clientSecret)
+    public GraphClientAdapter(GraphServiceClient client)
     {
-        _client = new GraphServiceClient(new ClientSecretCredential(tenantId, clientId, clientSecret));
+        _client = client;
     }
 
     public Task SendMailAsync(string senderEmail, string toEmail, string subject, string body, CancellationToken ct)

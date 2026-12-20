@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramework.Events;
 using NamespaceRoot.ProductName.Common.Tests.Fixtures;
 using NamespaceRoot.ProductName.Framework.Testing;
 
@@ -65,4 +66,46 @@ public class InMemoryTestExecutionContextTests
 
         (await second.ActAsync(r => r.CountAsync())).ShouldBe(0);
     }
+
+    [Test(Description = "A factory registered on TestExecutionContext is invoked once and cached for subsequent resolutions")]
+    public void Should_CacheInstance_When_RegisteredWithFactory()
+    {
+        using var ctx = new InMemoryTestExecutionContext<Regions, CatalogueDbContext>();
+        var calls = 0;
+        ctx.Register(() =>
+        {
+            calls++;
+            return new FactoryProbe(calls);
+        });
+
+        var first = ctx.GetRegistered<FactoryProbe>();
+        var second = ctx.GetRegistered<FactoryProbe>();
+
+        calls.ShouldBe(1);
+        second.ShouldBeSameAs(first);
+    }
+
+    [Test(Description = "Synchronous Act and Act<TResult> publish the scope to DomainEventScopeContext and clear it afterwards")]
+    public void Should_PropagateDomainEventScopeContext_OnSynchronousAct()
+    {
+        using var ctx = new InMemoryTestExecutionContext<Regions, CatalogueDbContext>();
+        IServiceProvider? seenVoid = null;
+        IServiceProvider? seenResult = null;
+
+        ctx.Act(_ => seenVoid = DomainEventScopeContext.Current);
+        DomainEventScopeContext.Current.ShouldBeNull();
+
+        var returned = ctx.Act(_ =>
+        {
+            seenResult = DomainEventScopeContext.Current;
+            return 42;
+        });
+        DomainEventScopeContext.Current.ShouldBeNull();
+
+        returned.ShouldBe(42);
+        seenVoid.ShouldNotBeNull();
+        seenResult.ShouldNotBeNull();
+    }
+
+    private sealed record FactoryProbe(int Id);
 }

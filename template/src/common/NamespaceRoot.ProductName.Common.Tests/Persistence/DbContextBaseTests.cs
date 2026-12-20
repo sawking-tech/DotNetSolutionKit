@@ -38,6 +38,28 @@ public class DbContextBaseTests
     [TearDown]
     public void TearDown() => _context.Dispose();
 
+    [TestCase("default")]
+    [TestCase("true")]
+    [TestCase("false")]
+    public void Synchronous_SaveChanges_throws_NotSupportedException(string overload)
+    {
+        Should.Throw<NotSupportedException>(() =>
+        {
+            switch (overload)
+            {
+                case "default":
+                    _context.SaveChanges();
+                    break;
+                case "true":
+                    _context.SaveChanges(true);
+                    break;
+                case "false":
+                    _context.SaveChanges(false);
+                    break;
+            }
+        }).Message.ShouldContain(nameof(DbContextBase.SaveChangesAsync));
+    }
+
     [Test]
     public void Rolling_back_with_nothing_to_roll_back_is_not_an_error()
     {

@@ -33,6 +33,9 @@ public sealed class VaultConfigurationStore : IConfigurationStore
         string path,
         CancellationToken cancellationToken = default)
     {
+        // VaultSharp 1.17.5.1 ReadSecretAsync does not accept a CancellationToken.
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
             var secret = await _client.Value.V1.Secrets.KeyValue.V2.ReadSecretAsync(path.Trim('/'), mountPoint: _options.Mount);

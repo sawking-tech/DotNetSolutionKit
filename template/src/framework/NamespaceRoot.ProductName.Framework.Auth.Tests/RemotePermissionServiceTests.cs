@@ -81,6 +81,18 @@ internal class RemotePermissionServiceTests
         stub.Calls.ShouldBe(1);
     }
 
+    [TestCase(0, 2, TestName = "CacheSeconds=0 skips caching and calls upstream each time")]
+    [TestCase(30, 1, TestName = "CacheSeconds>0 caches the upstream response")]
+    public async Task CacheSeconds_controls_whether_answers_are_cached(int cacheSeconds, int expectedCalls)
+    {
+        var (service, stub) = Create(_ => Json("""["orders.read"]"""), cacheSeconds: cacheSeconds);
+
+        await service.UserHasAllPermissionsAsync(["orders.read"], CancellationToken.None);
+        await service.UserHasAllPermissionsAsync(["orders.read"], CancellationToken.None);
+
+        stub.Calls.ShouldBe(expectedCalls);
+    }
+
     [Test]
     public async Task A_permission_service_that_fails_is_an_outage_not_a_refusal()
     {

@@ -35,7 +35,8 @@ public class FeatureGateFiltersTests
 
     private static OpenApiDocument Document(TestFeatureCatalog catalog, params string[] actions)
     {
-        var filters = new FeatureGateFilters(new ServiceCollection().AddSingleton<IFeatureCatalog>(catalog).BuildServiceProvider());
+        using var sp = new ServiceCollection().AddSingleton<IFeatureCatalog>(catalog).BuildServiceProvider();
+        var filters = new FeatureGateFilters(sp);
         var document = new OpenApiDocument { Paths = new OpenApiPaths() };
         foreach (var action in actions)
         {

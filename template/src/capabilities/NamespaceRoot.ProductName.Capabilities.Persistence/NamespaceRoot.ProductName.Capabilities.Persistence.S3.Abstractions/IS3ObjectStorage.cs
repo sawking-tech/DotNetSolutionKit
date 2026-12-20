@@ -9,8 +9,21 @@ public interface IS3ObjectStorage
     /// <summary>Uploads <paramref name="data"/> at <paramref name="key"/>.</summary>
     Task PutAsync(string key, byte[] data, string contentType, CancellationToken ct = default);
 
+    /// <summary>
+    /// Uploads <paramref name="content"/> at <paramref name="key"/> without buffering the whole object in memory.
+    /// The caller retains ownership of <paramref name="content"/> and must dispose it.
+    /// </summary>
+    Task PutAsync(string key, Stream content, string contentType, CancellationToken ct = default);
+
     /// <summary>Downloads the object at <paramref name="key"/> as raw bytes.</summary>
     Task<byte[]> GetBytesAsync(string key, CancellationToken ct = default);
+
+    /// <summary>
+    /// Opens the object at <paramref name="key"/> as a read-once stream without buffering the whole object in memory.
+    /// The caller must dispose the returned stream to release the underlying HTTP response.
+    /// A missing object throws <c>NotFoundException</c>.
+    /// </summary>
+    Task<Stream> GetStreamAsync(string key, CancellationToken ct = default);
 
     /// <summary>Downloads the object at <paramref name="key"/> as a UTF-8 string.</summary>
     Task<string> GetTextAsync(string key, CancellationToken ct = default);

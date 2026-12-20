@@ -66,7 +66,21 @@ public static class ConfigurationStoreExtensions
     {
         options.ServicePath = servicePath;
         options.Optional = optional;
-        builder.Build().GetSection(sectionName).Bind(options);
+
+        // Build only the preceding non-store sources so adding multiple stores never loads earlier
+        // stores twice, starts duplicate reload timers, or disposes caller-owned test stores early.
+        var bootstrap = new ConfigurationBuilder();
+        foreach (var (key, value) in builder.Properties)
+            bootstrap.Properties[key] = value;
+        foreach (var source in builder.Sources)
+        {
+            if (source is not ConfigurationStoreSource)
+                bootstrap.Add(source);
+        }
+
+        var config = bootstrap.Build();
+        using (config as IDisposable)
+            config.GetSection(sectionName).Bind(options);
 
         if (!options.Enabled)
         {

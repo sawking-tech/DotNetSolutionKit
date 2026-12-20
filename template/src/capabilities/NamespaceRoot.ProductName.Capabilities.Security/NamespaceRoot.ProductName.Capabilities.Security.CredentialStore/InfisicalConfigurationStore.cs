@@ -18,7 +18,7 @@ public sealed class InfisicalConfigurationStore : IConfigurationStore, IDisposab
     private readonly InfisicalOptions _options;
     private readonly SemaphoreSlim _loginGate = new(1, 1);
 
-    private InfisicalClient? _client;
+    private volatile InfisicalClient? _client;
 
     public InfisicalConfigurationStore(InfisicalOptions options)
     {
