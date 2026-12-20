@@ -660,6 +660,12 @@
           ]
         },
         {
+          "condition": "(MessagingDelivery != \"outbox\")",
+          "exclude": [
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/**"
+          ]
+        },
+        {
           "condition": "(!AuditEnabled)",
           "exclude": [
             "src/common/NamespaceRoot.ProductName.Common/Attributes/Audit*.cs",
@@ -691,6 +697,8 @@
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/SqlServerIntegrationTestBaseTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/SqlServerDomainEventPhasesTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnSqlServerTests.cs",
+            "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/SqlServerAuditPostCommitTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/SqlServerOutboxDiagnosticsTests.cs",
             "**/Integration/SqlServerDbTestExecutionContext.cs"
           ]
         },
@@ -705,6 +713,8 @@
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/PostgresIntegrationTestBaseTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/PostgresDomainEventPhasesTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Integration/IdempotentExecutorOnPostgresTests.cs",
+            "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/Integration/PostgresAuditPostCommitTests.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/Integration/PostgresOutboxDiagnosticsTests.cs",
             "src/common/NamespaceRoot.ProductName.Common.Tests/Tests/Specifications/CaseInsensitiveSearchTests.cs",
             "**/Integration/PostgresDbTestExecutionContext.cs"
           ]

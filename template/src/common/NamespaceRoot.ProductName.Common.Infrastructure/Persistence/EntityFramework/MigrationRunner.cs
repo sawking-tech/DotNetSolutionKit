@@ -42,7 +42,11 @@ public sealed class MigrationRunner
 
         var lockName = context.Model.GetDefaultSchema() ?? context.GetType().Name;
         var lockKey = MigrationLockKey.Compute(lockName);
-        var connectionString = context.Database.GetDbConnection().ConnectionString;
+        // GetConnectionString() keeps the original configured string including credentials;
+        // GetDbConnection().ConnectionString strips the password once the connection has been opened
+        // (Persist Security Info=false is the default in Npgsql and Microsoft.Data.SqlClient).
+        var connectionString = context.Database.GetConnectionString()
+            ?? context.Database.GetDbConnection().ConnectionString;
 
         logger.LogInformation(
             "Acquiring the migration lock. Scope={Scope}, Key={Key}",
