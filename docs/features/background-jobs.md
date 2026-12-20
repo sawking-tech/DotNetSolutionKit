@@ -10,12 +10,14 @@ next to the service's schema and guarded the same way.
 "HangfireSettings": {
   "DashboardUser": "admin",
   "DashboardPassword": "",
-  "WorkerCount": 10
+  "_note_Defaults": "OPTIONAL keys, set only to override topology defaults: WorkerCount (4 with Database:Pool:Topology=shared, 10 with dedicated)"
 }
 ```
 
-The password is required and has no default: the service does not start without it. The dashboard is at
-`/hangfire`, behind basic authentication with these credentials.
+The password is required and has no default: the service does not start without it. When `WorkerCount` is
+omitted, it follows `Database:Pool:Topology` (`4` in `shared`, `10` in `dedicated`), keeping background job
+database demand bounded (`MaxPoolSize = min(pool.MaxPoolSize, max(4, WorkerCount + 2))`). The dashboard is
+at `/hangfire`, behind basic authentication with these credentials.
 
 ## Write and enqueue a job
 

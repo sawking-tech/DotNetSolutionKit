@@ -61,6 +61,30 @@ public sealed class PlatformExceptionMapper
     }
 
     /// <summary>
+    /// Returns the HTTP <c>Retry-After</c> delay (seconds) associated with <paramref name="exception"/>,
+    /// checking built-in retryable exceptions and <see cref="IRetryAfterExceptionMapping"/> rules.
+    /// </summary>
+    public int? GetRetryAfterSeconds(Exception exception)
+    {
+        if (exception is RateLimitException { RetryAfterSeconds: { } rateSeconds })
+            return rateSeconds;
+
+        if (exception is ServiceUnavailableException { RetryAfterSeconds: { } unavailableSeconds })
+            return unavailableSeconds;
+
+        foreach (var mapping in _serviceMappings)
+        {
+            if (mapping is IRetryAfterExceptionMapping retryMapping
+                && retryMapping.GetRetryAfterSeconds(exception) is { } mappedSeconds)
+            {
+                return mappedSeconds;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// A problem with the given status, detail and code. The title is the reason phrase of the status.
     /// </summary>
     public static ProblemDetails Problem(int status, string? detail, string code)

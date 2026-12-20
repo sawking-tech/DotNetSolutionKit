@@ -179,6 +179,40 @@ What a team notices:
 - The migrations of a service generated for PostgreSQL do not apply to SQL Server: a service is generated
   for one database from the start, and its migrations are added against it.
 
+## Connection pooling and backpressure
+
+Each service bounds its database connections from `Database:Pool` (validated on startup):
+
+| Topology | `MaxPoolSize` | `MinPoolSize` | `ConnectionTimeoutSeconds` | `CommandTimeoutSeconds` | `ConnectionIdleLifetimeSeconds` | `RetryAfterSeconds` |
+|---|---|---|---|---|---|---|
+| `shared` (default) | 20 | 0 | 5 | 30 | 60 | 5 |
+| `dedicated` | 100 | 5 | 15 | 30 | 60 | 5 |
+
+- Options are applied only when the raw connection string does not already specify that key (checked via
+  `DbConnectionStringBuilder.ShouldSerialize`, preserving all provider aliases).
+- `ApplicationName` defaults to the service name (truncated to 63 chars on PostgreSQL, 128 on SQL Server)
+  so sessions are visible in `pg_stat_activity` and `sys.dm_exec_sessions`.
+- Hangfire uses a separate shaped connection string with `ApplicationName = <service>.hangfire` and
+  `MaxPoolSize = min(pool.MaxPoolSize, max(4, WorkerCount + 2))`.
+- On startup, `DatabasePoolStartupCheck` runs the fail-open `IDatabasePoolAdvisor` against server
+  metadata (`SHOW max_connections`, `pg_roles.rolconnlimit`, sibling `_service_metadata` schemas excluding
+  `%_hangfire`, `pg_stat_activity` on PostgreSQL; `sys.configurations` / `@@MAX_CONNECTIONS`, `sys.tables`,
+  `sys.dm_exec_sessions` on SQL Server) and logs warnings when:
+  1. `Topology` is `dedicated` while more than one service schema exists on the server;
+  2. estimated demand exceeds the 80% sizing rule: `sum(replicas * (DbPool + HangfirePool)) < 0.8 * max_connections`;
+  3. `Topology` is `shared` with multiple services and the PostgreSQL role has no limit (`rolconnlimit = -1`).
+- Pool exhaustion and connection timeouts fail fast with HTTP `503 Service Unavailable`, a `Retry-After`
+  header, RFC 9457 code `SERVICE_UNAVAILABLE`, and a `LogWarning` entry. Both `DatabaseBackpressureInterceptor`
+  (EF connection opens) and `DatabaseBackpressureExceptionMapping` (raw non-EF provider exceptions) enforce
+  this contract without double-counting.
+- `DatabasePoolMetrics` publishes OpenTelemetry-compatible metrics on meter
+  `<NamespaceRoot>.<ProductName>.Database.Pool`: `db.pool.configured_max_size` and `db.pool.exhausted.count`.
+  Combine them with driver meters (`Npgsql` and `Microsoft.Data.SqlClient`).
+- For shared PostgreSQL servers in production, give each service its own database role with
+  `ALTER ROLE <svc> CONNECTION LIMIT <N>`. When deploying behind PgBouncer in transaction pooling mode,
+  point startup migrations at a direct or session-pooled connection because `PostgresMigrationLock` uses
+  session-scoped `pg_advisory_lock`.
+
 ## Tests
 
 `Common.Tests` covers the base repository, specifications, sorting, `DbContextBase` and the lock key of

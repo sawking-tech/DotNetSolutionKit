@@ -1,8 +1,12 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NamespaceRoot.ProductName.Capabilities.Persistence;
 using NamespaceRoot.ProductName.Common.Application.Configuration;
 using NamespaceRoot.ProductName.Common.Domain.Persistence;
 using NamespaceRoot.ProductName.Common.Infrastructure.Configuration;
@@ -65,25 +69,51 @@ public static partial class DependencyInjection
         var switches = DependencySwitches.Read(configuration);
 
         // Database
+        string rawConnectionString = string.Empty;
         string connectionString;
+        string serviceName = typeof(DomainMarker).Namespace!;
+        ResolvedDatabasePoolOptions? resolvedPool = null;
         if (switches.Database)
         {
-            connectionString = configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
-            if (string.IsNullOrEmpty(connectionString))
+            rawConnectionString = configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
+            if (string.IsNullOrEmpty(rawConnectionString))
                 throw new InvalidOperationException(
                     "Connection string 'DefaultConnection' not found. Set ConnectionStrings__DefaultConnection, " +
                     $"or run without a database: {DependencySwitches.DatabaseKey}=false.");
 
-            // Unique name for this microservice (used for schema ownership)
-            var serviceName = typeof(DomainMarker).Namespace!;
+            services.AddOptions<DatabasePoolOptions>()
+                .BindConfiguration(DatabasePoolOptions.SectionName)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddSingleton(sp => sp.GetRequiredService<IOptions<DatabasePoolOptions>>().Value.Resolve());
 
-            // 1. Guard for Main Database Schema
+            var poolOptions = configuration
+                .GetSection(DatabasePoolOptions.SectionName)
+                .Get<DatabasePoolOptions>() ?? new DatabasePoolOptions();
+            Validator.ValidateObject(poolOptions, new ValidationContext(poolOptions), validateAllProperties: true);
+            resolvedPool = poolOptions.Resolve();
+
+            DatabasePoolMetrics.RecordConfiguredMaxPoolSize(
+                serviceName, resolvedPool.Topology, resolvedPool.MaxPoolSize);
+
 //#if (Database != "mssql")
-            PostgresPersistence.EnsureExclusiveSchema(connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName);
+            connectionString = PostgresPersistence.ApplyPoolOptions(rawConnectionString, resolvedPool, serviceName);
+            // 1. Guard for Main Database Schema
+            PostgresPersistence.EnsureExclusiveSchema(
+                connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName, resolvedPool);
 //#endif
 //#if (Database == "mssql")
-            SqlServerPersistence.EnsureExclusiveSchema(connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName);
+            connectionString = SqlServerPersistence.ApplyPoolOptions(rawConnectionString, resolvedPool, serviceName);
+            // 1. Guard for Main Database Schema
+            SqlServerPersistence.EnsureExclusiveSchema(
+                connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName, resolvedPool);
 //#endif
+
+            services.AddSingleton(sp => new DatabaseBackpressureInterceptor(
+                sp.GetServices<IDbErrorClassifier>(),
+                DatabaseProviderName,
+                serviceName,
+                resolvedPool.RetryAfterSeconds));
         }
         else
         {
@@ -106,7 +136,9 @@ public static partial class DependencyInjection
 //#if (Database == "mssql")
             options.UseSqlServerDatabase(connectionString, ServiceIdentifierDbContext.DefaultSchemaName);
 //#endif
-            if (!switches.Database)
+            if (switches.Database)
+                options.AddInterceptors(sp.GetRequiredService<DatabaseBackpressureInterceptor>());
+            else
                 options.UseSwitchedOffDatabase();
             options.ApplyDomainEventInterceptors(sp);
             //#if (AuditEnabled)
@@ -142,10 +174,22 @@ public static partial class DependencyInjection
         // case-insensitive search and short-id sequence generator
 //#if (Database != "mssql")
         services.AddPostgresPersistence<ServiceIdentifierDbContext>();
+        if (switches.Database)
+            services.AddPostgresPoolAdvisor(connectionString);
 //#endif
 //#if (Database == "mssql")
         services.AddSqlServerPersistence<ServiceIdentifierDbContext>();
+        if (switches.Database)
+            services.AddSqlServerPoolAdvisor(connectionString);
 //#endif
+        if (switches.Database)
+        {
+            services.AddSingleton<IHostedService>(sp => new DatabasePoolStartupCheck(
+                sp.GetRequiredService<IDatabasePoolAdvisor>(),
+                sp.GetRequiredService<IOptions<DatabasePoolOptions>>(),
+                serviceName,
+                sp.GetRequiredService<ILogger<DatabasePoolStartupCheck>>()));
+        }
 
         //#if (ClickHouse)
         // ClickHouse, the ClickHouse section: connections, the schema check, readiness
@@ -173,12 +217,35 @@ public static partial class DependencyInjection
         //#if (Hangfire)
         // Background jobs, with their settings validated only when the job server runs. Off together
         // with the database: the database is their storage.
-        if (switches.Jobs)
+        if (switches.Jobs && resolvedPool is not null)
         {
+            var effectiveTopology = resolvedPool.Topology;
             services.AddValidatedOptions<IHangfireSettings, HangfireSettings>(HangfireSettings.SectionName);
+            services.PostConfigure<HangfireSettings>(settings =>
+                settings.WorkerCount ??= HangfireSettings.DefaultWorkerCount(effectiveTopology));
+
+            var configuredWorkers = configuration
+                .GetSection(HangfireSettings.SectionName)
+                .Get<HangfireSettings>()?.WorkerCount;
+            var effectiveWorkers = HangfireSettings.ResolveWorkerCount(configuredWorkers, effectiveTopology);
+            var hangfireMaxPool = HangfireSettings.ComputeMaxPoolSize(resolvedPool.MaxPoolSize, effectiveWorkers);
+            var hangfirePool = resolvedPool with
+            {
+                MaxPoolSize = hangfireMaxPool,
+                MinPoolSize = Math.Min(resolvedPool.MinPoolSize, hangfireMaxPool),
+            };
+//#if (Database != "mssql")
+            var hangfireConnectionString = PostgresPersistence.ApplyPoolOptions(
+                rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+//#endif
+//#if (Database == "mssql")
+            var hangfireConnectionString = SqlServerPersistence.ApplyPoolOptions(
+                rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+//#endif
+
             services.AddHangfireJobs(
-                connectionString,
-                typeof(DomainMarker).Namespace!,
+                hangfireConnectionString,
+                serviceName,
                 $"{ServiceIdentifierDbContext.DefaultSchemaName}_hangfire");
         }
 

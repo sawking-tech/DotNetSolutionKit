@@ -53,6 +53,13 @@ public sealed class PublishOrderPlaced(IMessageBus bus) : IDomainPreSaveHandler<
 шину, которая ничего не делает, и при старте пишет в лог строку уровня critical. С шиной `/ready`
 проверяет брокер.
 
+Необязательные ограничения конкурентности не дают консьюмерам перегружать пул подключений к БД:
+
+- `ConcurrentMessageLimit` (1..256): по умолчанию `8` при `Database:Pool:Topology=shared` и `32` при
+  `dedicated`. Применяется через `UseConcurrencyLimit` MassTransit **на каждый receive endpoint**, а не
+  суммарно на весь процесс.
+- `PrefetchCount` (1..1000): по умолчанию не задан (используется значение MassTransit).
+
 С outbox `GET /api/v1/diagnostics/outbox-stats` показывает, сколько сообщений ждёт и сколько отправлено,
 и последние из них; `?filter=` ищет по телу сообщения, например по id заказа. Эндпоинт есть везде, кроме
 Production.

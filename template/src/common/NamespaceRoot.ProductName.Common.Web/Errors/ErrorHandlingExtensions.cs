@@ -44,6 +44,7 @@ public static class ErrorHandlingExtensions
         services.AddHttpContextAccessor();
         services.TryAddSingleton<ICorrelationContext, HttpCorrelationContext>();
 
+        services.AddSingleton<IExceptionMapping, DatabaseBackpressureExceptionMapping>();
         services.AddSingleton(provider => new PlatformExceptionMapper(
             provider.GetServices<IExceptionMapping>(),
             revealTechnicalDetail: !environment.IsProduction()));

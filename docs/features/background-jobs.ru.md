@@ -10,12 +10,14 @@
 "HangfireSettings": {
   "DashboardUser": "admin",
   "DashboardPassword": "",
-  "WorkerCount": 10
+  "_note_Defaults": "OPTIONAL keys, set only to override topology defaults: WorkerCount (4 with Database:Pool:Topology=shared, 10 with dedicated)"
 }
 ```
 
-Пароль обязателен и не имеет значения по умолчанию: без него сервис не стартует. Дашборд доступен по
-`/hangfire`, за basic-аутентификацией с этими учётными данными.
+Пароль обязателен и не имеет значения по умолчанию: без него сервис не стартует. Если `WorkerCount` не
+задан, он берётся из `Database:Pool:Topology` (`4` в `shared`, `10` в `dedicated`), ограничивая нагрузку
+фоновых задач на пул БД (`MaxPoolSize = min(pool.MaxPoolSize, max(4, WorkerCount + 2))`). Дашборд
+доступен по `/hangfire`, за basic-аутентификацией с этими учётными данными.
 
 ## Написать и поставить задачу
 

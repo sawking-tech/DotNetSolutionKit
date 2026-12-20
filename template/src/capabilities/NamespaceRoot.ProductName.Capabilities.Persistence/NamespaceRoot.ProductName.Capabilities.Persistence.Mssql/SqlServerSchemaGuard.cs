@@ -1,6 +1,7 @@
 // Part of DotNetSolutionKit (https://dotskit.sawking.tech/). MIT License, Copyright (c) 2025 Vladimir Savkin.
 
 using System.Data;
+using System.Globalization;
 using Microsoft.Data.SqlClient;
 
 namespace NamespaceRoot.ProductName.Capabilities.Persistence.Mssql;
@@ -21,7 +22,18 @@ public static class SqlServerSchemaGuard
     /// creating and claiming it when it is new. Retries while the server is still starting.
     /// </summary>
     /// <exception cref="InvalidOperationException">The schema is owned by another service.</exception>
-    public static void EnsureExclusiveSchema(string connectionString, string schemaName, string serviceName)
+    public static void EnsureExclusiveSchema(string connectionString, string schemaName, string serviceName) =>
+        EnsureExclusiveSchema(connectionString, schemaName, serviceName, pool: null);
+
+    /// <summary>
+    /// Ensures exclusive schema ownership and, when <paramref name="pool"/> is provided, upserts this
+    /// service's connection pool metadata into <c>_service_metadata</c>.
+    /// </summary>
+    public static void EnsureExclusiveSchema(
+        string connectionString,
+        string schemaName,
+        string serviceName,
+        ResolvedDatabasePoolOptions? pool)
     {
         EnsureDatabase(connectionString);
         using var connection = OpenWithRetry(connectionString);
@@ -72,6 +84,13 @@ public static class SqlServerSchemaGuard
                     $"Service '{serviceName}' is not allowed to use it to avoid data contamination.");
             }
 
+            if (pool is not null)
+            {
+                UpsertMetadata(connection, transaction, schema, "pool_topology", pool.Topology.ToString().ToLowerInvariant());
+                UpsertMetadata(connection, transaction, schema, "pool_max_size", pool.MaxPoolSize.ToString(CultureInfo.InvariantCulture));
+                UpsertMetadata(connection, transaction, schema, "last_started_utc", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            }
+
             transaction.Commit();
         }
         catch
@@ -79,6 +98,19 @@ public static class SqlServerSchemaGuard
             transaction.Rollback();
             throw;
         }
+    }
+
+    private static void UpsertMetadata(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        string quotedSchema,
+        string key,
+        string value)
+    {
+        Execute(connection, transaction,
+            $@"UPDATE {quotedSchema}.[_service_metadata] SET [value] = @value WHERE [key] = @key;
+               IF @@ROWCOUNT = 0 INSERT INTO {quotedSchema}.[_service_metadata] ([key], [value]) VALUES (@key, @value);",
+            ("@key", key), ("@value", value));
     }
 
     /// <summary>

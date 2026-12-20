@@ -177,6 +177,40 @@ capability-модуле, `Capabilities.Persistence.Postgres` или `.Mssql`, к
 - Миграции сервиса, сгенерированного под PostgreSQL, к SQL Server не применяются: сервис генерируется под
   одну СУБД с самого начала, и миграции добавляются уже под неё.
 
+## Пул подключений и backpressure
+
+Каждый сервис ограничивает свои подключения к базе через секцию `Database:Pool` (валидируется при старте):
+
+| Топология | `MaxPoolSize` | `MinPoolSize` | `ConnectionTimeoutSeconds` | `CommandTimeoutSeconds` | `ConnectionIdleLifetimeSeconds` | `RetryAfterSeconds` |
+|---|---|---|---|---|---|---|
+| `shared` (по умолчанию) | 20 | 0 | 5 | 30 | 60 | 5 |
+| `dedicated` | 100 | 5 | 15 | 30 | 60 | 5 |
+
+- Параметры применяются только если исходная строка подключения ещё не задала соответствующий ключ
+  (проверка через `DbConnectionStringBuilder.ShouldSerialize` с учётом всех алиасов провайдера).
+- `ApplicationName` по умолчанию равен имени сервиса (усекается до 63 символов на PostgreSQL и 128 на
+  SQL Server), чтобы сессии было видно в `pg_stat_activity` и `sys.dm_exec_sessions`.
+- Hangfire получает отдельную строку подключения с `ApplicationName = <service>.hangfire` и
+  `MaxPoolSize = min(pool.MaxPoolSize, max(4, WorkerCount + 2))`.
+- При старте `DatabasePoolStartupCheck` запускает fail-open `IDatabasePoolAdvisor` по метаданным сервера
+  (`SHOW max_connections`, `pg_roles.rolconnlimit`, соседние схемы `_service_metadata` без `%_hangfire`,
+  `pg_stat_activity` на PostgreSQL; `sys.configurations` / `@@MAX_CONNECTIONS`, `sys.tables`,
+  `sys.dm_exec_sessions` на SQL Server) и пишет предупреждение, если:
+  1. задана топология `dedicated`, но на сервере обнаружено больше одной схемы сервиса;
+  2. оценка превышает правило 80%: `sum(replicas * (DbPool + HangfirePool)) < 0.8 * max_connections`;
+  3. в топологии `shared` с несколькими сервисами у роли PostgreSQL нет лимита (`rolconnlimit = -1`).
+- Исчерпание пула и таймауты подключения отвечают быстрым HTTP `503 Service Unavailable`, заголовком
+  `Retry-After`, кодом RFC 9457 `SERVICE_UNAVAILABLE` и записью `LogWarning`. За контракт отвечают
+  `DatabaseBackpressureInterceptor` (подключения EF) и `DatabaseBackpressureExceptionMapping` (сырые
+  не-EF исключения провайдера) без двойного учёта метрик.
+- `DatabasePoolMetrics` публикует OpenTelemetry-совместимые метрики в метре
+  `<NamespaceRoot>.<ProductName>.Database.Pool`: `db.pool.configured_max_size` и `db.pool.exhausted.count`.
+  Используйте их вместе с метрами драйверов (`Npgsql` и `Microsoft.Data.SqlClient`).
+- На общем сервере PostgreSQL в production заводите отдельную роль на сервис с
+  `ALTER ROLE <svc> CONNECTION LIMIT <N>`. За PgBouncer в режиме transaction pooling направляйте
+  стартовые миграции на прямое или session-pooled подключение, потому что `PostgresMigrationLock`
+  использует сессионный `pg_advisory_lock`.
+
 ## Тесты
 
 `Common.Tests` покрывает базовый репозиторий, спецификации, сортировку, `DbContextBase` и ключ блокировки

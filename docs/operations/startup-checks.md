@@ -8,6 +8,7 @@ request that needs the missing piece.
 | Options validated on start | a required setting is empty or out of range: the internal API key, the Hangfire dashboard password, the CORS preflight age |
 | Connection string | `ConnectionStrings:DefaultConnection` is missing |
 | Schema guard | the service's schema belongs to another service; see [persistence](../architecture/persistence.md) |
+| Database pool budget | fail-open warning (never blocks startup) when `dedicated` shares a server, demand exceeds `0.8 * max_connections`, or a shared PG role has `rolconnlimit = -1`; see [persistence](../architecture/persistence.md#connection-pooling-and-backpressure) |
 | DI validation | a registration is missing, or a scoped service is taken from the root; done when the container is built, in every environment |
 | Secret store, with `-I` | the store is unreachable outside `Local` |
 

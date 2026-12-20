@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
+using NamespaceRoot.ProductName.Capabilities.Persistence;
 
 namespace NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests;
 
@@ -66,6 +67,38 @@ internal sealed class RabbitMqSettingsTests
         factory.VirtualHost.ShouldBe(virtualHost);
         factory.UserName.ShouldBe(userName);
         factory.Password.ShouldBe(password);
+    }
+
+    [TestCase(null, DatabaseTopology.Shared, 8)]
+    [TestCase(null, DatabaseTopology.Dedicated, 32)]
+    [TestCase(12, DatabaseTopology.Shared, 12)]
+    [TestCase(4, DatabaseTopology.Dedicated, 4)]
+    public void Should_ResolveConcurrentMessageLimit_FromTopologyOrOverride(
+        int? configured, DatabaseTopology topology, int expected)
+    {
+        RabbitMqSettings.ResolveConcurrentMessageLimit(configured, topology).ShouldBe(expected);
+    }
+
+    [TestCase(null, true)]
+    [TestCase(1, true)]
+    [TestCase(256, true)]
+    [TestCase(0, false)]
+    [TestCase(257, false)]
+    public void Should_ValidateConcurrentMessageLimitRange(int? limit, bool expectedValid)
+    {
+        var settings = new RabbitMqSettings { ConcurrentMessageLimit = limit };
+        (Validate(settings).Count == 0).ShouldBe(expectedValid);
+    }
+
+    [TestCase(null, true)]
+    [TestCase(1, true)]
+    [TestCase(1000, true)]
+    [TestCase(0, false)]
+    [TestCase(1001, false)]
+    public void Should_ValidatePrefetchCountRange(int? prefetch, bool expectedValid)
+    {
+        var settings = new RabbitMqSettings { PrefetchCount = prefetch };
+        (Validate(settings).Count == 0).ShouldBe(expectedValid);
     }
 
     private static List<ValidationResult> Validate(RabbitMqSettings settings)

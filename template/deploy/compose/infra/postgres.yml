@@ -1,6 +1,10 @@
 # PostgreSQL, the database with --Database postgres.
 # Started by deploy/compose/compose.sh with every file in this folder and every service's
 # src/services/*/deploy/compose.yml.
+# Production sizing: create one role per service with ALTER ROLE <svc> CONNECTION LIMIT <N>,
+# keep sum(replicas * (DbPool + HangfirePool)) < 0.8 * max_connections, and when running behind
+# PgBouncer in transaction pooling mode point startup migrations (pg_advisory_lock) at a direct
+# or session-pooled connection.
 services:
   postgres:
     image: postgres:16-alpine

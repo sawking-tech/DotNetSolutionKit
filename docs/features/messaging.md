@@ -52,6 +52,13 @@ Host, credentials and retries have defaults (`localhost`, `guest`, 3 retries); p
 `RabbitMq__UserName` and `RabbitMq__Password`. `Enabled: false` registers a bus that does nothing and logs
 a critical line at startup. With a bus, `/ready` checks the broker.
 
+Optional concurrency bounds prevent consumers from saturating the database pool:
+
+- `ConcurrentMessageLimit` (1..256): defaults to `8` when `Database:Pool:Topology` is `shared` and `32`
+  when `dedicated`. Applied via MassTransit's bus-level `UseConcurrencyLimit` **per receive endpoint**,
+  not as a process-wide total across all consumers.
+- `PrefetchCount` (1..1000): unset by default (uses MassTransit's default prefetch count).
+
 With the outbox, `GET /api/v1/diagnostics/outbox-stats` shows how many messages wait and were sent, and the
 latest ones; `?filter=` matches a message body, an order id for instance. The endpoint exists outside
 Production only.

@@ -17,3 +17,15 @@ public interface IExceptionMapping
     /// </summary>
     ProblemDetails? TryMap(Exception exception);
 }
+
+/// <summary>
+/// Optional extension for <see cref="IExceptionMapping"/> implementations that also provide
+/// an HTTP <c>Retry-After</c> delay (in seconds) without adding extra fields to the JSON body.
+/// </summary>
+public interface IRetryAfterExceptionMapping : IExceptionMapping
+{
+    /// <summary>
+    /// Returns the <c>Retry-After</c> delay in seconds for this exception, or <c>null</c>.
+    /// </summary>
+    int? GetRetryAfterSeconds(Exception exception);
+}

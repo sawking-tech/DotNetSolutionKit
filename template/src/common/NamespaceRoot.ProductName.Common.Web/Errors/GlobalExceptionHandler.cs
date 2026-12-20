@@ -24,12 +24,13 @@ internal sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        Log(exception);
-
         var problem = mapper.Map(exception);
-        httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
+        var status = problem.Status ?? StatusCodes.Status500InternalServerError;
+        Log(exception, status);
 
-        if (exception is RateLimitException { RetryAfterSeconds: { } seconds })
+        httpContext.Response.StatusCode = status;
+
+        if (mapper.GetRetryAfterSeconds(exception) is { } seconds)
         {
             httpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
         }
@@ -49,7 +50,7 @@ internal sealed class GlobalExceptionHandler(
     /// Severity follows who is at fault: a rejected request is not an incident, and logging it as one
     /// teaches everybody to ignore the error log.
     /// </summary>
-    private void Log(Exception exception)
+    private void Log(Exception exception, int status)
     {
         switch (exception)
         {
@@ -58,7 +59,7 @@ internal sealed class GlobalExceptionHandler(
                 break;
 
             case BusinessLogicException or NotFoundException or RateLimitException or BadRequestException
-                or FluentValidation.ValidationException:
+                or ServiceUnavailableException or FluentValidation.ValidationException:
                 logger.LogWarning(exception, "The request was rejected");
                 break;
 
@@ -72,7 +73,10 @@ internal sealed class GlobalExceptionHandler(
                 break;
 
             default:
-                logger.LogError(exception, "An unhandled technical error occurred");
+                if (status == StatusCodes.Status503ServiceUnavailable)
+                    logger.LogWarning(exception, "The request was rejected due to transient service unavailability");
+                else
+                    logger.LogError(exception, "An unhandled technical error occurred");
                 break;
         }
     }

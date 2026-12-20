@@ -5,6 +5,7 @@ using NamespaceRoot.ProductName.Common.Application.Messaging;
 using NamespaceRoot.ProductName.Common.Contracts;
 using NamespaceRoot.ProductName.Common.Contracts.Health;
 using NamespaceRoot.ProductName.Common.Domain.Messaging;
+using NamespaceRoot.ProductName.Capabilities.Persistence;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -110,7 +111,10 @@ public static class DependencyInjection
             services.AddSingleton(typeof(IHostedService),
                 typeof(OutboxStartupAnnouncer<>).MakeGenericType(dbContextType));
 
-        services.AddRabbitMqTransport(settings, servicePrefix, dbContextType, consumerAssemblies);
+        var databaseTopology = DatabasePoolOptions.ParseTopology(
+            configuration[DatabasePoolOptions.TopologyKey]);
+
+        services.AddRabbitMqTransport(settings, databaseTopology, servicePrefix, dbContextType, consumerAssemblies);
 
         return services;
     }
@@ -118,6 +122,7 @@ public static class DependencyInjection
     private static IServiceCollection AddRabbitMqTransport(
         this IServiceCollection services,
         IRabbitMqSettings rabbitSettings,
+        DatabaseTopology databaseTopology,
         string servicePrefix,
         Type? dbContextType,
         Assembly[] consumerAssemblies)
@@ -159,6 +164,14 @@ public static class DependencyInjection
                 });
 
                 rabbit.PurgeOnStartup = rabbitSettings.PurgeOnStartup;
+
+                var effectiveConcurrency = RabbitMqSettings.ResolveConcurrentMessageLimit(
+                    rabbitSettings.ConcurrentMessageLimit, databaseTopology);
+                rabbit.UseConcurrencyLimit(effectiveConcurrency);
+                if (rabbitSettings.PrefetchCount is { } prefetchCount)
+                {
+                    rabbit.PrefetchCount = prefetchCount;
+                }
 
                 rabbit.UseConsumeFilter(typeof(DomainEventScopeFilter<>), context);
 
