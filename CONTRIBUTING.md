@@ -2,11 +2,11 @@
 
 ## Branches
 
-- `dev` is where the work goes. Every change reaches it through a pull request; it takes no direct pushes.
-- `master` is the last release. It takes only the release pull request from `dev`, and a patch for the
+- `dev` is the buffer branch where pull requests land first; it takes no direct pushes.
+- `trunk` is the verified sprint line, fast-forwarded from `dev` after `full-dev` sample CI passes.
+- `master` is the last release. It takes only the release fast-forward from `trunk`, and a patch for the
   release when one cannot wait for the next.
-- `2.x` is the .NET 8 line once 3.0 is out: its fixes go there through pull requests, until support for
-  .NET 8 ends on 10 November 2026.
+- `3.x` is the .NET 8 maintenance line once 4.0 is out: its fixes go there through pull requests.
 
 ## Changes
 
@@ -84,12 +84,14 @@ site shows no labelled version. The minor version grows by exactly one from rele
 have a headline naming the change a user of the template gains most from, and lines checked against the commits
 since the last release. After the release, `dev` takes the next minor with the label.
 
-The release is then one pull request from `dev` into `master`.
+The release is then fast-forwarded from `trunk` into `master` (typically via `promote.yml`, or a pull
+request from `trunk` into `master` labelled `release`).
 
 Merged into `master`, it makes [release.yml](.github/workflows/release.yml) tag `v<version>`, wait for
 `template.yml` on that commit and publish: the GitHub release with the version's notes
 (`scripts/release-notes.sh <version>` prints the same text), the package
-`DotsKit.Template.csproj` packs, on nuget.org as `SawKing.DotNetSolutionKit`, and the tool
+`DotsKit.Template.csproj` packs, on nuget.org as `SawKing.DotsKit.Template` (the `3.x` line also packs under
+the legacy id `SawKing.DotNetSolutionKit` as the rename bridge), and the tool
 `dotskit` of the same version, packed from `tool/DotsKit` as `SawKing.DotsKit.Tool`; both are attached to the
 release and published on nuget.org, the tool first, and in GitHub Packages. nuget.org takes them by
 Trusted Publishing, with no stored key: the policy of the profile `sawking.tech` names this repository and
@@ -107,5 +109,5 @@ The template's own packages move by this policy: a patch after
 7 days, a minor version after 30 days, a fix of a vulnerability at once, a major version only with a major
 version of the template, and never a version under a licence the template cannot ship.
 
-A fix of the .NET 8 line is a pull request into `2.x`; `2.x` releases `2.*` versions only, and their GitHub
+A fix of the .NET 8 line is a pull request into `3.x`; `3.x` releases `3.*` versions only, and their GitHub
 release is not marked latest.

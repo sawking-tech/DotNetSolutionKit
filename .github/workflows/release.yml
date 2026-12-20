@@ -2,7 +2,7 @@ name: Release
 
 # Publishes a version of the template: the tag v<version>, a GitHub release with that version's notes from
 # version.json, and its package on nuget.org and in GitHub Packages. promote.yml calls it right after it
-# fast-forwards master, or 2.x for a fix of the .NET 8 line: whatever reaches them is a release. A push of a
+# fast-forwards master, or 3.x for a fix of the .NET 8 line: whatever reaches them is a release. A push of a
 # tag v<version> starts it too, to publish again what a failed run left out.
 #
 # A version is published once. Its tag already on another commit means the version was not raised since,
@@ -75,9 +75,9 @@ jobs:
           fi
           echo "releasing $tag from ${sha:0:7}, publish=$PUBLISH"
 
-      # 2.x carries the .NET 8 line after 3.0: only a 2.* version goes out from it, and its release does
+      # 3.x carries the .NET 8 line after 4.0: only a 3.* version goes out from it, and its release does
       # not become the repository's latest, which stays the newest major. A rehearsal is not on either.
-      - name: The commit is on master or 2.x and the template's checks passed on it
+      - name: The commit is on master or 3.x and the template's checks passed on it
         id: line
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,13 +90,13 @@ jobs:
             echo "latest=false" >> "$GITHUB_OUTPUT"
           elif git merge-base --is-ancestor "$SHA" origin/master; then
             echo "latest=true" >> "$GITHUB_OUTPUT"
-          elif git rev-parse -q --verify origin/2.x >/dev/null && git merge-base --is-ancestor "$SHA" origin/2.x; then
+          elif git rev-parse -q --verify origin/3.x >/dev/null && git merge-base --is-ancestor "$SHA" origin/3.x; then
             case "$TAG" in
-              v2.*) echo "latest=false" >> "$GITHUB_OUTPUT" ;;
-              *) echo "::error::$TAG is on 2.x, which releases 2.* only"; exit 1 ;;
+              v3.*) echo "latest=false" >> "$GITHUB_OUTPUT" ;;
+              *) echo "::error::$TAG is on 3.x, which releases 3.* only"; exit 1 ;;
             esac
           else
-            echo "::error::${SHA:0:7} is neither on master nor on 2.x; a release is made from what reached them"
+            echo "::error::${SHA:0:7} is neither on master nor on 3.x; a release is made from what reached them"
             exit 1
           fi
           for minute in $(seq 1 "$CHECKS_WAIT_MIN"); do

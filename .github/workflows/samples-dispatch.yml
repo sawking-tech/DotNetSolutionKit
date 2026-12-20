@@ -5,7 +5,7 @@ name: Samples dispatch
 #
 # It listens on Promote, not on Release: a release is published by promote.yml calling release.yml as a
 # reusable workflow, whose job name in the API is "Publish / release" (not "Publish"). Both a real release
-# (publish=true on master/2.x) and a fast-forward of dev wake DotNetSolutionKit.Samples via repository_dispatch.
+# (publish=true on master/3.x) and a fast-forward of dev wake DotNetSolutionKit.Samples via repository_dispatch.
 
 on:
   workflow_run:

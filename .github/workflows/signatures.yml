@@ -1,6 +1,6 @@
 name: Signatures
 
-# Watches a branch that commits land on and says whether they kept their signature (CLAUDE.md: a pull request
+# Watches a branch that commits land on and says whether they kept their signature (AGENTS.md: a pull request
 # reaches dev by fast-forward, never by rebase). A rebase recreates every commit, so its signature and the checks
 # that ran on it go with the old SHA while the diff stays the same - and nothing that looks at a pull request sees
 # it, because the loss happens when the button is pressed. A pull request rule cannot refuse the button either:
@@ -12,7 +12,7 @@ name: Signatures
 
 on:
   push:
-    branches: [dev, master]
+    branches: [dev, trunk, master, '3.x']
   workflow_dispatch:
     inputs:
       before:
