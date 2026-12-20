@@ -1,5 +1,7 @@
 using NamespaceRoot.ProductName.Common.Web.Setup;
+//#if (DiffApi)
 using NamespaceRoot.ProductName.Framework.OpenApi;
+//#endif
 
 namespace NamespaceRoot.ProductName.ServiceNameOrCustom.API.Setup;
 

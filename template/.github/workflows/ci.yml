@@ -153,6 +153,7 @@ jobs:
           [ -n "$MIN" ] || { echo "COVERAGE_MIN_BRANCH is not set: nothing is held to a threshold"; exit 0; }
           failed=0
           for summary in coverage/report/*/Summary.json; do
+            [ -f "$summary" ] || continue
             name=$(basename "$(dirname "$summary")")
             if [ "$(jq '.summary.totalbranches // 0' "$summary")" = 0 ]; then
               echo "$name: no branches, nothing to hold"

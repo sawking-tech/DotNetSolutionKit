@@ -5,7 +5,9 @@ using NamespaceRoot.ProductName.Common.Infrastructure.Persistence.EntityFramewor
 using NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ;
 //#endif
 using NamespaceRoot.ProductName.Common.Web.Setup;
+//#if (DiffApi)
 using NamespaceRoot.ProductName.Framework.OpenApi;
+//#endif
 //#if (Hangfire)
 using NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 //#endif

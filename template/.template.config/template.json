@@ -655,6 +655,7 @@
         },        {
           "condition": "(MessagingTransport == \"none\")",
           "exclude": [
+            "src/common/NamespaceRoot.ProductName.Common.Contracts/Diagnostics/OutboxStatsResponse.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ/**",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Messaging/NamespaceRoot.ProductName.Capabilities.Messaging.RabbitMQ.Tests/**"
           ]
@@ -677,8 +678,7 @@
             "src/common/NamespaceRoot.ProductName.Common/Attributes/SetBasedWriteAttribute.cs",
             "src/common/NamespaceRoot.ProductName.Common.Contracts/Messaging/Audit/**",
             "src/framework/NamespaceRoot.ProductName.Framework.Audit/**",
-            "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/**",
-            "src/framework/NamespaceRoot.ProductName.Framework.Testing/Stubs/NoOpAuditCapture.cs"
+            "src/framework/NamespaceRoot.ProductName.Framework.Audit.Tests/**"
           ]
         },
         {
@@ -741,6 +741,7 @@
           "condition": "(!Infisical)",
           "exclude": [
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore/Infisical*.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore.Abstractions/InfisicalOptions.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore.Tests/Configuration/ConfigurationStoreTests.cs"
           ]
         },
@@ -748,6 +749,7 @@
           "condition": "(!Vault)",
           "exclude": [
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore/Vault*.cs",
+            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore.Abstractions/VaultOptions.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore.Tests/Configuration/VaultConfigurationTests.cs",
             "src/capabilities/NamespaceRoot.ProductName.Capabilities.Security/NamespaceRoot.ProductName.Capabilities.Security.CredentialStore.Tests/VaultConfigurationStoreTests.cs"
           ]
@@ -932,13 +934,6 @@
         {
           "condition": "IsSolution",
           "exclude": ["**/*"]
-        },
-        {
-          "condition": "(!Hangfire)",
-          "exclude": [
-            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Background/NamespaceRoot.ProductName.Capabilities.Background.Hangfire/**",
-            "src/capabilities/NamespaceRoot.ProductName.Capabilities.Background/NamespaceRoot.ProductName.Capabilities.Background.Hangfire.Tests/**"
-          ]
         },
         {
           "condition": "(!AuditEnabled)",

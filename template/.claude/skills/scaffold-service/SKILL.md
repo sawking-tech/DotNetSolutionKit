@@ -57,7 +57,7 @@ Others add files to `Common` or a project to `src/capabilities` (`--mongodb`, `-
 `--notify`), and were chosen when the shared code was generated. A service that should use
 them passes them again: `-I`, `--vault`, `--diff-api`, `--feature-flags`, `--storage`, `--clickhouse`,
 `--mongodb`, `--notify`, `--audit`. A service generated without them leaves them out. Pass only the flags whose part the solution
-already has, in `src/common` or `src/capabilities`. With `--messaging`, `--notify email` also gives the service the consumer of `SendEmailCommandV1`;
+already has, in `src/common`, `src/framework` or `src/capabilities`. With `--messaging`, `--notify email` also gives the service the consumer of `SendEmailCommandV1`;
 keep it in the one service that owns notifications.
 
 Per service, freely: `-H` (Hangfire), `--messaging` (`none`, `rabbitmq:outbox`, `rabbitmq:direct`), `--test-framework`
@@ -66,10 +66,9 @@ Per service, freely: `-H` (Hangfire), `--messaging` (`none`, `rabbitmq:outbox`, 
 Read what the solution has before choosing:
 
 ```bash
-ls src/capabilities                                                   # Capabilities.Messaging.Notifications -> --notify email; Capabilities.Persistence.Mongo -> --mongodb; Capabilities.Analytics.ClickHouse -> --clickhouse; Capabilities.Security.CredentialStore -> --infisical or --vault
-ls src/common/NamespaceRoot.ProductName.Common.Infrastructure        # Persistence/SqlServer -> mssql; Storage
-ls src/common/NamespaceRoot.ProductName.Common.Web/FeatureManagement  # present -> --feature-flags
-ls deploy                                                             # compose or k8s
+ls src/capabilities/*                                                  # Capabilities.Persistence.Mssql -> --database mssql; Capabilities.Persistence.Mongo -> --mongodb; Capabilities.Persistence.S3 -> --storage; Capabilities.Analytics.ClickHouse -> --clickhouse; Capabilities.Background.Hangfire -> -H; Capabilities.Messaging.Notifications -> --notify email; Capabilities.Messaging.RabbitMQ -> --messaging; Capabilities.Security.CredentialStore -> --infisical or --vault
+ls src/framework                                                       # Framework.FeatureFlags -> --feature-flags; Framework.Audit -> --audit
+ls deploy                                                              # compose or k8s
 ```
 
 All parameters: [generating a solution](https://dotskit.sawking.tech/docs.html#generating).

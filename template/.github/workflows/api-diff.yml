@@ -38,9 +38,10 @@ jobs:
           bash scripts/generate-api-schemas.sh
           mkdir -p /tmp/api-head
           for file in src/services/*/*.API/api-schema/*.json; do
+            [ -f "$file" ] || continue
             cp "$file" "/tmp/api-head/$(basename "$file")"
           done
-          ls /tmp/api-head
+          ls -la /tmp/api-head
 
       - name: Generate the contract on the base branch
         run: |
@@ -67,6 +68,7 @@ jobs:
           fi
 
           for head in /tmp/api-head/*.json; do
+            [ -f "$head" ] || continue
             service=$(basename "$head" .json)
             base=$(ls /tmp/base-tree/src/services/*/*.API/api-schema/"$service".json 2>/dev/null | head -1)
             if [ -n "$base" ]; then
@@ -86,6 +88,7 @@ jobs:
           : > "$report"
 
           for file in /tmp/api-head/*.json; do
+            [ -f "$file" ] || continue
             service=$(basename "$file" .json)
             baseline="/tmp/api-baseline/$service.json"
             [ -f "$baseline" ] || continue
@@ -94,7 +97,7 @@ jobs:
             # report with its own H1; keep the body from "## API Changes" onward, one level lower.
             changelog=$(docker run --rm \
               -v "$baseline:/base.json:ro" -v "$file:/head.json:ro" \
-              tufin/oasdiff changelog /base.json /head.json -f markdown 2>/dev/null \
+              tufin/oasdiff:v1.46.0 changelog /base.json /head.json -f markdown 2>/dev/null \
               | sed -n '/^## API Changes/,$p' | tail -n +2 | sed 's/^###/####/; s/^##/###/' || true)
 
             if [ -n "$(echo "$changelog" | tr -d '[:space:]')" ]; then
@@ -119,6 +122,7 @@ jobs:
           version=$(jq -r .version version.json)
 
           for file in /tmp/api-head/*.json; do
+            [ -f "$file" ] || continue
             service=$(basename "$file" .json)
             baseline="/tmp/api-baseline/$service.json"
             [ -f "$baseline" ] || continue
@@ -163,7 +167,7 @@ jobs:
 
             docker run --rm \
               -v "$baseline:/base.json:ro" -v "$file:/head.json:ro" \
-              tufin/oasdiff breaking /base.json /head.json -f json > "/tmp/api-diff/$service.errors" 2>"/tmp/api-diff/$service.stderr" || true
+              tufin/oasdiff:v1.46.0 breaking /base.json /head.json -f json > "/tmp/api-diff/$service.errors" 2>"/tmp/api-diff/$service.stderr" || true
 
             # Findings still write a report; a run that wrote none failed. Failing with it, not past it:
             # a broken run must not read as "no breaking changes".
