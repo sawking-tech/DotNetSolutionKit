@@ -163,17 +163,11 @@ jobs:
       # its tool, dotskit, of the same version. A rehearsal packs them too: that they build is part of what it shows.
       # The 3.x line is the bridge of the template's rename: the same template packs under the old id as well, so a
       # solution whose tool still asks for SawKing.DotNetSolutionKit gets 3.x too; from 4.0 only the new id packs.
-      # ADR-011: the same bytes reach nuget.org and this release, and the release carries the SHA-256 of each
-      # package, so dotskit can tell a poisoned package on one channel from the other.
-      #
-      # A package enters this release from the channel that already holds it; only a version no channel holds is
-      # built. dotnet pack stamps the build into the file, so a rerun's build is a different file with a different
-      # hash - and a release carrying one set of bytes beside a nuget.org serving another is exactly the
-      # disagreement dotskit refuses to install. The order is nuget.org first: a version published there cannot be
-      # replaced, so its bytes are the ones every channel must carry. The release page is next, for a run that
-      # uploaded the asset and then failed before the push. A rehearsal (PUBLISH=false) always builds, since that
-      # the packages build is part of what it shows.
-      - name: Pack and attach the template and the tool
+      # ADR-011: nuget.org adds its repository counter-signature (.signature.p7s) on ingestion, which changes the
+      # archive's SHA-256. So a publishing run pushes to nuget.org first, waits for the indexed signed bytes,
+      # verifies byte-for-byte that every packed entry is unchanged and only .signature.p7s was added, and then
+      # computes .sha256 and uploads those exact signed bytes to GitHub Releases and GitHub Packages.
+      - name: Pack the template and the tool
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.what.outputs.tag }}
@@ -211,19 +205,7 @@ jobs:
             3.*) published SawKing.DotNetSolutionKit || dotnet pack DotsKit.Template.csproj --configuration Release -o package \
               -p:PackageId=SawKing.DotNetSolutionKit -p:ReleaseNotesFile="$RUNNER_TEMP/release-notes.txt" ;;
           esac
-          ls package
-          [ "$PUBLISH" = true ] || exit 0
-          on_release=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          for package in package/*.nupkg; do
-            name=$(basename "$package")
-            if grep -qxF "$name" <<< "$on_release"; then
-              echo "$name is on $TAG already: it is not replaced, and the hash it carries stands"
-              continue
-            fi
-            (cd package && sha256sum "$name" > "$name.sha256")
-            gh release upload "$TAG" "$package" "$package.sha256"
-          done
-          cat package/*.sha256 2>/dev/null || true
+          ls -la package
 
       # A version published on nuget.org cannot be deleted, only unlisted, so it goes out only from what passed
       # the template checks. The tool goes first: a push that fails stops the step before the template is out,
@@ -238,13 +220,67 @@ jobs:
             dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
 
-      # The same package in the organization's GitHub Packages, which the repository page lists beside its
-      # releases. Installing is meant from nuget.org; GitHub's registry asks for a sign-in even when public.
+      # Wait for nuget.org to index and repository-sign each pushed package, prove every packed entry is untouched
+      # (only .signature.p7s may be added), and attach those signed bytes plus their .sha256 to the GitHub release
+      # so dotskit's ADR-011 check sees identical bytes across channels on the first try.
+      - name: Verify NuGet-signed bytes and attach to release
+        if: steps.what.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.what.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          mkdir -p signed
+          for packed in package/*.nupkg; do
+            name=$(basename "$packed")
+            id="${name%.$version.nupkg}"
+            flat=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')
+            url="https://api.nuget.org/v3-flatcontainer/$flat/$version/$flat.$version.nupkg"
+            echo "Waiting for nuget.org repository-signed $name..."
+            ok=0
+            for attempt in $(seq 1 75); do
+              if curl -fsSL -o "signed/$name" "$url" 2>/dev/null; then
+                ok=1
+                break
+              fi
+              rm -f "signed/$name"
+              sleep 20
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "::error::timed out waiting for $url after 25 minutes"
+              exit 1
+            fi
+            python3 - "$packed" "signed/$name" <<'PY'
+          import hashlib, sys, zipfile
+          packed_path, signed_path = sys.argv[1], sys.argv[2]
+          def entries(path):
+              with zipfile.ZipFile(path) as z:
+                  return {i.filename: hashlib.sha256(z.read(i.filename)).hexdigest() for i in z.infolist()}
+          p, s = entries(packed_path), entries(signed_path)
+          missing = [k for k in p if k not in s]
+          changed = [k for k in p if k in s and p[k] != s[k]]
+          extra = [k for k in s if k not in p]
+          bad_extra = [k for k in extra if k != ".signature.p7s"]
+          if missing or changed or bad_extra:
+              sys.exit(f"Package content mismatch for {signed_path}: missing={missing} changed={changed} extra={bad_extra}")
+          if ".signature.p7s" not in s:
+              sys.exit(f"Signed package {signed_path} does not carry .signature.p7s")
+          print(f"Verified {len(p)} entries byte-for-byte identical in {signed_path} (+ .signature.p7s)")
+          PY
+            dotnet nuget verify "signed/$name" || true
+            (cd signed && sha256sum "$name" > "$name.sha256")
+            gh release upload "$TAG" --clobber "signed/$name" "signed/$name.sha256"
+          done
+          cat signed/*.sha256
+
+      # The same NuGet-signed package in the organization's GitHub Packages, which the repository page lists beside
+      # its releases. Installing is meant from nuget.org; GitHub's registry asks for a sign-in even when public.
       - name: Publish to GitHub Packages
         if: steps.what.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dotnet nuget push package/*.nupkg --api-key "$GH_TOKEN" \
+          dotnet nuget push signed/*.nupkg --api-key "$GH_TOKEN" \
             --source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER}/index.json" --skip-duplicate
 

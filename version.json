@@ -1,6 +1,14 @@
 {
-  "version": "4.0.0",
+  "version": "4.1.0-alpha.1",
   "releaseNotes": {
+    "4.1.0-alpha.1": {
+      "headline": "",
+      "highlights": [],
+      "ru": {
+        "headline": "",
+        "highlights": []
+      }
+    },
     "4.0.0": {
       "headline": ".NET 10 across every project and dotskit, with optional startup migrations, database pool backpressure, streaming S3, and faster upgrades.",
       "highlights": [

@@ -18,23 +18,25 @@ several pull requests going at once and work on one while the checks of another 
   combination of flags, builds it, runs its tests and scans it for secrets. It has to be green before the
   merge.
 - What the change generates has to be green too, and template.yml checks that as well. In the
-  combinations with `--GitHubCiCd` it runs the workflows the solution ships - `ci.yml` with its test
+  combinations with `--github-cicd` it runs the workflows the solution ships - `ci.yml` with its test
   servers, integration tests and coverage threshold, `secret-scan.yml`, `api-diff.yml` - with
   [scripts/run-workflow.py](scripts/run-workflow.py), on the runner and nothing published. That their
   `uses:` steps run on GitHub itself is what the `full-dev` branch of
   [DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples) shows: it is
-  regenerated from `dev` the day after `dev` moves, and its CI runs then.
+  regenerated from `dev` as soon as `dev` moves, and its CI runs then.
 - A change in what a generated solution does comes with a test of that behaviour in the template's tests.
 - A change to a workflow of this repository is run on a temporary branch first, for each case it
   handles - the one that succeeds and each one that refuses - before its pull request: a workflow that
   does not work never reaches `dev`, let alone `master`. A rehearsal publishes nothing.
-- `dev` carries the next minor version with the label `-rc` in [version.json](version.json), as `2.8.0-rc`,
-  and one entry of release notes for it. A change a user of the template sees adds a line to that entry, in
-  the same commit, and leaves the number alone; a change that breaks solutions of the current major version
-  and comes without a short way to update them makes it the next major, `3.0.0-rc`, with the update
-  described in [upgrading](docs/getting-started/upgrading.md). The release notes name what the version is
-  about, for whoever decides to update, in a sentence each; they are not a log of every change. The details
-  are in the commits and the documentation, the steps to update in upgrading.
+- `dev` carries the next minor version with a pre-release label in [version.json](version.json), starting
+  at `-alpha.1` (for example `4.1.0-alpha.1`) and progressing through `alpha.1` -> `alpha.2` -> `beta.1` ->
+  `beta.2` -> `rc` stabilization before release, with one entry of release notes for it. A change a user of
+  the template sees adds a line to that entry, in the same commit, and leaves the number alone; a change
+  that breaks solutions of the current major version and comes without a short way to update them makes it
+  the next major, `5.0.0-alpha.1`, with the update described in [upgrading](docs/getting-started/upgrading.md).
+  The release notes name what the version is about, for whoever decides to update, in a sentence each; they
+  are not a log of every change. The details are in the commits and the documentation, the steps to update
+  in upgrading.
 - Documentation and the site (`docs/`, `index.html`, `docs.html`, `site/`) change in the same pull request
   as what they describe. The site is published from `master` by [site.yml](.github/workflows/site.yml),
   which promote.yml starts once master has moved; it writes the notes of the released versions from
@@ -52,8 +54,8 @@ A task is done when its issue's own "Done when" holds and so does every line her
 - A change to the template is checked on a generated solution: the flags it touches generated on and off,
   the solution built with `-warnaserror`, its tests passed.
 - A change a user of the template sees is in the docs, in English and in Russian (`<name>.ru.md`, listed in
-  `site/config.js`), in the README and in `docs/roadmap.md`, and adds a line to the `-rc` entry of
-  `version.json`. A breaking one waits for the next major version and is described in
+  `site/config.js`), in the README and in `docs/roadmap.md`, and adds a line to the current pre-release
+  entry of `version.json`. A breaking one waits for the next major version and is described in
   [upgrading](docs/getting-started/upgrading.md).
 - A change in what a generated solution gets, or in how it is generated, is in the skills the solution
   ships, `scaffold-service` first.
@@ -78,11 +80,12 @@ then:
   with the template alone two minors back, then described, upgraded and grown by `dotskit` - and its CI is green;
 - the batch is finished: nothing begun and left undone is in `dev`.
 
-Before the release, one commit on `dev` takes the label off: `2.8.0-rc` becomes `2.8.0`, and so does its
-entry of notes; [promote.yml](.github/workflows/promote.yml) refuses a version that still has it, and the
-site shows no labelled version. The minor version grows by exactly one from release to release. The notes
-have a headline naming the change a user of the template gains most from, and lines checked against the commits
-since the last release. After the release, `dev` takes the next minor with the label.
+Before the release, one commit on `dev` takes the label off: `4.1.0-rc` becomes `4.1.0`, and so does its
+entry of notes; [promote.yml](.github/workflows/promote.yml) refuses a version that still has a pre-release
+label, and the site keeps JSON-LD on the latest released version. The minor version grows by exactly one
+from release to release. The notes have a headline naming the change a user of the template gains most from,
+and lines checked against the commits since the last release. After the release, `dev` takes the next minor
+starting at `-alpha.1` (`4.2.0-alpha.1`) with an empty release-notes entry.
 
 The release is then fast-forwarded from `trunk` into `master` (typically via `promote.yml`, or a pull
 request from `trunk` into `master` labelled `release`).
@@ -92,10 +95,14 @@ Merged into `master`, it makes [release.yml](.github/workflows/release.yml) tag 
 (`scripts/release-notes.sh <version>` prints the same text), the package
 `DotsKit.Template.csproj` packs, on nuget.org as `SawKing.DotsKit.Template` (the `3.x` line also packs under
 the legacy id `SawKing.DotNetSolutionKit` as the rename bridge), and the tool
-`dotskit` of the same version, packed from `tool/DotsKit` as `SawKing.DotsKit.Tool`; both are attached to the
-release and published on nuget.org, the tool first, and in GitHub Packages. nuget.org takes them by
-Trusted Publishing, with no stored key: the policy of the profile `sawking.tech` names this repository and
-`release.yml` and covers `SawKing.*`. A version on nuget.org cannot be deleted, only unlisted. DotNetSolutionKit.Samples regenerates its release branches from the new tag within a day.
+`dotskit` of the same version, packed from `tool/DotsKit` as `SawKing.DotsKit.Tool`. `release.yml` pushes
+to nuget.org first (the tool before the template), waits for nuget.org to index and add its repository
+counter-signature (`.signature.p7s`), verifies every packed entry byte-for-byte, and uploads those exact
+signed `.nupkg` files and their `.sha256` hashes to the GitHub release and GitHub Packages so every
+channel serves identical bytes (ADR-011). nuget.org takes them by Trusted Publishing, with no stored key:
+the policy of the profile `sawking.tech` names this repository and `release.yml` and covers `SawKing.*`. A
+version on nuget.org cannot be deleted, only unlisted. Once `promote.yml` completes, `samples-dispatch.yml`
+triggers `regenerate.yml` and `lifecycle.yml` in DotNetSolutionKit.Samples immediately.
 
 A patch version is only for a fix that cannot wait for the next release. If `dev` can be released as it is -
 what is new in it is finished or behind a flag - the fix goes into `dev` and `dev` is released. If it
@@ -110,4 +117,6 @@ The template's own packages move by this policy: a patch after
 version of the template, and never a version under a licence the template cannot ship.
 
 A fix of the .NET 8 line is a pull request into `3.x`; `3.x` releases `3.*` versions only, and their GitHub
-release is not marked latest.
+release is not marked latest. Every release on a maintenance line (`3.x`) must preserve a conflict-free
+`dotskit upgrade --all-at-once` path onto the current major line (`master`, `4.x`): any `template/` change
+shipped on `3.x` must already exist on `4.x` and be verified end to end on a real stand before tagging.

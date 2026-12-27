@@ -17,9 +17,9 @@ description: Выпуск версии шаблона DotNetSolutionKit - про
 | Где | Версия | Заметки |
 |---|---|---|
 | `master` | последний выпуск | запись версии |
-| `trunk` | следующий минор с меткой, `X.Y.0-rc` | одна запись `-rc`, каждое видимое изменение дописывает в неё пункт |
+| `trunk` | следующий минор с меткой: `X.Y.0-alpha.1` -> `alpha.2` -> `beta.1` -> `beta.2` -> `rc` (стабилизация) | одна пре-релизная запись, каждое видимое изменение дописывает в неё пункт |
 | выпуск | снять метку в `trunk`, перемотка `master := trunk` | запись переименовывается, сводить нечего |
-| ломающее изменение | `X.0.0-rc` | путь в upgrading |
+| ломающее изменение | `X.0.0-alpha.1` (далее та же лестница до `rc`) | путь в upgrading |
 | хотфикс, линию можно выпускать | фикс в `dev`, ff в `trunk`, выпуск | в запись линии |
 | хотфикс, линию выпускать нельзя | фикс в `master`, патч, выпуск, затем `master` -> `trunk` (reconcile) | своя запись патча |
 
@@ -38,7 +38,7 @@ description: Выпуск версии шаблона DotNetSolutionKit - про
 
 PR выпуска не принимать, пока не все пункты отмечены. Каждый пропуск здесь - опубликованная ошибка.
 
-- [ ] **version.json**: `"version"` без `-rc`; запись `releaseNotes` с этой версией есть; `headline` и `highlights` на английском; `ru` с тем же числом пунктов.
+- [ ] **version.json**: `"version"` без суффикса (`-alpha`/`-beta`/`-rc`); запись `releaseNotes` с этой версией есть; `headline` и `highlights` на английском; `ru` с тем же числом пунктов.
       Проверка: `jq -r .version version.json` и `jq '.releaseNotes["X.Y.0"] | {en: (.highlights|length), ru: (.ru.highlights|length)}' version.json`.
 - [ ] **Заметки - по разделу «Заметки к выпуску» ниже.** Сверить с `git log v<прошлая>..trunk`: всё, ради чего меняется номер, есть; остальное не перечисляется. Текст через `text-edit` + `text-edit-work`, показать Володе до коммита.
 - [ ] **Все README пакетов**: пример установки называет выпуск, устаревших версий нет (`nuget/README.md` и `tool/README.md` для 4.0+; `nuget/README.legacy.md` только для 3.x): `grep -oE '::[0-9]+\.[0-9]+\.[0-9]+' nuget/README.md tool/README.md | sort -u` показывает только `::X.Y.Z` этой версии. (2.9.0 вышла со строкой `::2.8.0`; 3.0.0 вышла со строкой `::2.9.2` в legacy.)
@@ -63,8 +63,9 @@ PR выпуска не принимать, пока не все пункты о�
 - Перед первым выпуском новой мажорной версии зафиксировать ветку поддержки предыдущей линии (например `3.x` от `origin/master` для `.NET 8`).
 - Перемотка `master := tip trunk` через promote, fast-forward'ом, по слову Володи:
   `gh workflow run promote.yml -f source=trunk -f target=master`. `promote.yml` сам вызывает `release.yml` (который ставит тег `vX.Y.0`, создаёт GitHub Release и публикует пакеты) и `site.yml`. Прямой push не пройдёт: на `master` стоят `required_signatures` и обязательные проверки.
-- После выпуска - коммит в `dev` и ff в `trunk`: следующий `-rc` (или `-beta.1`) и пустая запись под него.
+- После выпуска - коммит в `dev` и ff в `trunk`: следующий `-alpha.1` (`X.Y.0-alpha.1`) и пустая запись под него (далее лестница `alpha.1` -> `alpha.2` -> `beta.1` -> `beta.2` -> `rc` стабилизация -> релиз).
 - Линии: `master` - текущая мажорная (`.NET 10`); `3.x` - линия поддержки `.NET 8` (релизы `3.*`, не помечаются `latest`).
+- **Инвариант ветки поддержки (`3.x` -> `4.x`):** любой патч или минор на линии поддержки (`3.0.1`, `3.1.0` и т.д.) обязан сохранять бесконфликтный путь `dotskit upgrade` на текущую мажорную линию (`master`, `4.x`). Если правка затрагивает `template/`, те же изменения должны уже быть в `4.x`, а до тега обязателен живой прогон `dotskit upgrade --all-at-once` со стенда новой `3.x`-версии на актуальный `4.x` с `0` конфликтов и зелёной сборкой.
 - Утверждение в заметках о поведении (обновление, совместимость) проверить делом до коммита: в том числе на стендах в отдельном каталоге шаблонов (`--debug:custom-hive`).
 
 ## 3. Проверка по существу, не по зелёному значку
@@ -72,7 +73,7 @@ PR выпуска не принимать, пока не все пункты о�
 Выпуск не закончен, пока всё ниже не подтверждено командами.
 
 - [ ] `gh run list --workflow promote.yml --limit 1` (вызывает `release.yml`) - success; шаги «A short-lived key for nuget.org» и «Publish to nuget.org» выполнены.
-- [ ] GitHub-релиз: заголовок `vX.Y.0: <headline>`; приложены ОБА `.nupkg` (`SawKing.DotsKit.Template`, `SawKing.DotsKit.Tool`) и их `.sha256` (`gh release view vX.Y.0 --json assets`).
+- [ ] GitHub-релиз: заголовок `vX.Y.0: <headline>`; приложены ОБА `.nupkg` (`SawKing.DotsKit.Template`, `SawKing.DotsKit.Tool`) и их `.sha256` (`gh release view vX.Y.0 --json assets`), причём `.sha256` совпадает с подписанным байтами `nuget.org` (`.signature.p7s`, ADR-011).
 - [ ] GitHub Packages: `gh api "orgs/sawking-tech/packages?package_type=nuget"` - оба пакета, видимость Public. Версия выпуска среди версий ОБОИХ пакетов: `gh api "orgs/sawking-tech/packages/nuget/SawKing.DotsKit.Template/versions" --jq '.[].name'` и `SawKing.DotsKit.Tool` содержат `X.Y.0`. (Страница пакетов орга врёт: «Published on» там — дата создания пакета, не последняя версия.) Если 403 у релиза: настройки пакета -> Manage Actions access -> DotNetSolutionKit с ролью Write (только UI).
 - [ ] nuget.org после индексации (до получаса): `curl -s https://api.nuget.org/v3-flatcontainer/sawking.dotskit.template/index.json` и `.../sawking.dotskit.tool/index.json` содержат версию; `.../X.Y.0/readme` и `.../X.Y.0/icon` - 200; страница пакета показывает README и Release Notes с новым текстом.
 - [ ] **Samples - идеальная чистота (витрина)**: в `DotNetSolutionKit.Samples` только ветки семплов (`full`, `single`, `gateway`, `full-alt`, `full-dev`, `lifecycle`) - ни одной влитой фиче-ветки: `gh api repos/sawking-tech/DotNetSolutionKit.Samples/branches --paginate -q '.[].name'`.
