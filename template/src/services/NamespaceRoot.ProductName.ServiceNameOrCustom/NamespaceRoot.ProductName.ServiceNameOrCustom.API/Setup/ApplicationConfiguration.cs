@@ -79,6 +79,10 @@ internal static class ApplicationConfiguration
         builder.AddDependencyOverrides(busNeedsDatabase: false);
         //#endif
 
+        // A migrate-only run captures whether Hangfire was enabled, then disables background workers,
+        // the bus and unrelated stores so a migration job needs only database access.
+        builder.AddMigrateOnlyOverrides(args);
+
         //#if (DiffApi)
         // A schema-only run turns every infrastructure switch off, last so it wins over the files and
         // the environment.

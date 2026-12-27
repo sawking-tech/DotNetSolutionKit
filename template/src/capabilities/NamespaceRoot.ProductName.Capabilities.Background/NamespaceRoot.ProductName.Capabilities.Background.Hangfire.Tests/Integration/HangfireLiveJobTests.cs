@@ -226,4 +226,48 @@ internal abstract class HangfireLiveJobTests
             }
         }
     }
+
+    [Test]
+    public void EnsureSchemaInstalled_is_idempotent_and_allows_startup_without_ddl()
+    {
+        const string isolatedSchema = "hangfire_preinstall";
+
+        HangfireSchemaInitializer.EnsureSchemaInstalled(_connection, "orders", isolatedSchema);
+        HangfireSchemaInitializer.EnsureSchemaInstalled(_connection, "orders", isolatedSchema);
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHangfireSettings>(new HangfireSettings
+        {
+            DashboardUser = "admin",
+            DashboardPassword = "test-password-1234",
+            WorkerCount = 1,
+        });
+
+        // Must pass read-only schema guard with zero DDL after EnsureSchemaInstalled.
+        Should.NotThrow(() =>
+            services.AddHangfireJobs(
+                _connection,
+                "orders",
+                isolatedSchema,
+                applyMigrationsOnStartup: false));
+
+        // Foreign service name must still fail loudly in read-only mode.
+        var foreignServices = new ServiceCollection();
+        foreignServices.AddLogging();
+        foreignServices.AddSingleton<IHangfireSettings>(new HangfireSettings
+        {
+            DashboardUser = "admin",
+            DashboardPassword = "test-password-1234",
+            WorkerCount = 1,
+        });
+
+        Should.Throw<InvalidOperationException>(() =>
+            foreignServices.AddHangfireJobs(
+                _connection,
+                "billing",
+                isolatedSchema,
+                applyMigrationsOnStartup: false))
+            .Message.ShouldContain("already owned by 'orders'");
+    }
 }

@@ -36,6 +36,34 @@ schema twice; the second waits for the first and finds nothing to do.
 A service with no migrations at all logs a fatal line naming the command that adds the first one; see
 [generating a solution](../getting-started/template.md#add-the-first-migration).
 
+### Running without startup DDL (`--migrate-only`)
+
+By default the service creates its schema, claims ownership, applies EF Core migrations, installs
+Hangfire tables and runs `DataSeeder` at startup. For least-privilege DML-only runtime roles (or
+PgBouncer in transaction pooling mode), split migrations from serving via `Database:Migrations`:
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `Database:Migrations:ApplyOnStartup` | `true` | `false` disables startup DDL, EF migrations, Hangfire object creation, and advisory/application locks; `SchemaGuard` performs a read-only ownership check |
+| `Database:Migrations:VerifyApplied` | `false` | When `ApplyOnStartup` is `false`, runs a read-only `GetPendingMigrations` check and fails startup if any migration is unapplied |
+| `Database:Migrations:SeedOnStartup` | `true` | `false` skips `DataSeeder` after initialization |
+| `Database:Migrations:ConnectionString` | empty | Separate connection string used for schema DDL, locks, Hangfire installation, and EF migrations (tagged with `ApplicationName = <service>.migrations` / `.hangfire.migrations` when unset; credentials are scrubbed from logs) |
+
+Run the service binary with `--migrate-only` from a pre-deploy job or `initContainer`:
+
+- Applies schema guard metadata, EF Core migrations, Hangfire schema objects (if Hangfire was enabled
+  in base config, without starting a Hangfire server), and seeding (when `SeedOnStartup` is `true`).
+- Works even when `Database:Migrations:ApplyOnStartup=false` is set in shared config.
+- Disables `HangfireSettings`, `RabbitMq`, `ClickHouse`, `MongoDB` and `S3` so the job needs no broker,
+  object store or dashboard password (while secret stores `Infisical` and `Vault` remain active).
+- Exits `0` without binding HTTP; fails with exit code `1` if `Database:Enabled` is `false`.
+
+When `ApplyOnStartup` is `false`, the runtime role still needs `GRANT SELECT` on
+`<schema>._service_metadata` (and `<schema>.__EFMigrationsHistory` when `VerifyApplied` is `true`).
+If the schema, `_service_metadata`, or `owner` row is missing, the read-only guard stops startup with
+an error pointing to `--migrate-only` or `Database:Migrations:ApplyOnStartup=true`. See
+[deployment](../operations/deployment.md#kubernetes) for a Kubernetes `initContainer` and `Job` example.
+
 ## Repositories
 
 A repository takes a query as a specification, and filtering, paging, sorting and includes are written

@@ -37,6 +37,35 @@ EF Core на PostgreSQL или, с `--database mssql`, на SQL Server. У ка�
 Сервис без единой миграции пишет в лог fatal-строку с командой, которая добавляет первую; см.
 [генерацию решения](../getting-started/template.ru.md#первая-миграция).
 
+### Запуск без DDL на старте (`--migrate-only`)
+
+По умолчанию сервис при старте создаёт схему, фиксирует владельца, применяет миграции EF Core, ставит
+таблицы Hangfire и запускает `DataSeeder`. Для рантайм-ролей с правами только на DML (или за PgBouncer
+в режиме transaction pooling) отделите миграции от запуска через `Database:Migrations`:
+
+| Настройка | По умолчанию | Назначение |
+|---|---|---|
+| `Database:Migrations:ApplyOnStartup` | `true` | `false` отключает DDL, миграции EF, создание объектов Hangfire и advisory/application lock на старте; `SchemaGuard` делает read-only проверку владельца |
+| `Database:Migrations:VerifyApplied` | `false` | при `ApplyOnStartup=false` выполняет read-only проверку `GetPendingMigrations` и останавливает старт, если остались неприменённые миграции |
+| `Database:Migrations:SeedOnStartup` | `true` | `false` пропускает `DataSeeder` после инициализации БД |
+| `Database:Migrations:ConnectionString` | пусто | отдельная строка подключения для DDL схемы, блокировок, установки Hangfire и миграций EF (помечается `ApplicationName = <service>.migrations` / `.hangfire.migrations`, если он не задан; пароли в логи не попадают) |
+
+Запустите бинарь сервиса с `--migrate-only` из pre-deploy `Job` или `initContainer`:
+
+- Обновляет метаданные владельца схемы, применяет миграции EF Core, ставит схему Hangfire (если Hangfire
+  был включён в базовой конфигурации, без запуска сервера воркеров) и выполняет сидинг (если
+  `SeedOnStartup=true`).
+- Срабатывает даже если в общей конфигурации выставлено `Database:Migrations:ApplyOnStartup=false`.
+- Отключает `HangfireSettings`, `RabbitMq`, `ClickHouse`, `MongoDB` и `S3`, чтобы джобу не требовались
+  брокер, хранилище объектов и пароль дашборда (`Infisical` и `Vault` при этом остаются активными).
+- Завершается с кодом `0`, не открывая HTTP-порт; при `Database:Enabled=false` падает с кодом `1`.
+
+При `ApplyOnStartup=false` рантайм-роли по-прежнему нужен `GRANT SELECT` на
+`<schema>._service_metadata` (и на `<schema>.__EFMigrationsHistory` при `VerifyApplied=true`). Если
+схема, таблица `_service_metadata` или строка `owner` отсутствуют, read-only guard останавливает старт
+с подсказкой запустить `--migrate-only` или включить `Database:Migrations:ApplyOnStartup=true`. Пример
+`initContainer` и `Job` для Kubernetes — в [развёртывании](../operations/deployment.ru.md#kubernetes).
+
 ## Репозитории
 
 Репозиторий принимает запрос в виде спецификации, а фильтрация, пагинация, сортировка и include написаны

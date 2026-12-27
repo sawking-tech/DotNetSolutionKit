@@ -1,5 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using NamespaceRoot.ProductName.Common.Domain;
 using NamespaceRoot.ProductName.Common.Domain.Context;
@@ -439,5 +442,89 @@ internal abstract class RealDbDomainEventPhasesTests
             phases.LoggerProvider.Entries.Where(e => e.Level == LogLevel.Error).ShouldBeEmpty();
             return Task.CompletedTask;
         });
+    }
+
+    [Test(Description = "MigrationRunner.RunMigrations uses a separate migration connection string, scrubs credentials in logs, and restores the original connection string")]
+    public async Task Should_UseSeparateMigrationConnectionAndRestoreOriginal_When_OverrideProvided()
+    {
+        var phases = new Phases();
+        await using var ctx = await CreateContextAsync(phases);
+
+        await ctx.ActAsync(w =>
+        {
+            var original = w.Db.Database.GetConnectionString()!;
+            var separate = original.Contains(';')
+                ? $"{original};Application Name=dsk_mig_override"
+                : original;
+            string? observedInsideHook = null;
+            var logger = phases.LoggerProvider.CreateLogger("migrations");
+
+            MigrationRunner.RunMigrations(
+                w.Db,
+                logger,
+                db => observedInsideHook = db.Database.GetConnectionString(),
+                migrationConnectionString: separate);
+
+            observedInsideHook.ShouldBe(separate);
+            w.Db.Database.GetConnectionString().ShouldBe(original);
+            phases.LoggerProvider.Entries
+                .ShouldContain(e => e.Message.Contains("separate migration connection target", StringComparison.OrdinalIgnoreCase));
+            phases.LoggerProvider.Entries
+                .ShouldNotContain(e => e.Message.Contains("Password=", StringComparison.OrdinalIgnoreCase)
+                    || e.Message.Contains("Pwd=", StringComparison.OrdinalIgnoreCase));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Test(Description = "MigrationRunner.VerifyNoPendingMigrations succeeds when no migrations are pending and throws listing pending migrations otherwise")]
+    public async Task Should_VerifyNoPendingMigrations_When_CheckingDatabaseState()
+    {
+        var phases = new Phases();
+        await using var ctx = await CreateContextAsync(phases);
+
+        await ctx.ActAsync(w =>
+        {
+            var logger = phases.LoggerProvider.CreateLogger("migrations");
+            Should.NotThrow(() => MigrationRunner.VerifyNoPendingMigrations(w.Db, logger));
+            return Task.CompletedTask;
+        });
+
+        await ctx.ActAsync(w =>
+        {
+            var logger = phases.LoggerProvider.CreateLogger("migrations");
+            var options = new DbContextOptionsBuilder<RealDbThingsDb>()
+                .UseSolutionDatabase(w.Db.Database.GetConnectionString()!)
+                .ReplaceService<IMigrationsAssembly, SinglePendingMigrationAssembly>()
+                .Options;
+            using var pendingDb = new RealDbThingsDb(options);
+
+            var ex = Should.Throw<InvalidOperationException>(() =>
+                MigrationRunner.VerifyNoPendingMigrations(pendingDb, logger));
+            ex.Message.ShouldContain("20260101000000_FakePending");
+            ex.Message.ShouldContain("--migrate-only");
+            return Task.CompletedTask;
+        });
+    }
+
+    private sealed class SinglePendingMigrationAssembly : IMigrationsAssembly
+    {
+        private readonly Dictionary<string, TypeInfo> _migrations = new()
+        {
+            ["20260101000000_FakePending"] = typeof(FakePendingMigration).GetTypeInfo(),
+        };
+
+        public IReadOnlyDictionary<string, TypeInfo> Migrations => _migrations;
+        public ModelSnapshot? ModelSnapshot => null;
+        public Assembly Assembly => typeof(SinglePendingMigrationAssembly).Assembly;
+
+        public string? FindMigrationId(string nameOrId) =>
+            _migrations.Keys.FirstOrDefault(k => string.Equals(k, nameOrId, StringComparison.OrdinalIgnoreCase));
+
+        public Migration CreateMigration(TypeInfo migrationClass, string activeProvider) => new FakePendingMigration();
+    }
+
+    private sealed class FakePendingMigration : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder) { }
     }
 }

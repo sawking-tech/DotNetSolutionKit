@@ -16,44 +16,52 @@ namespace NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 // composition know which database the solution uses.
 public static class DependencyInjection
 {
-    //#if (Database == "mssql")
-    // "Hangfire" in ASCII: one key for every service of the database.
-    private const long HangfireInstallLockKey = 0x48616E6766697265;
-
-    //#endif
     /// <summary>Register Hangfire, its storage in the service's schema, and the job filters.</summary>
     /// <param name="serviceName">The service that owns the schema, named in the guard's message.</param>
     /// <param name="schemaName">The schema of the job storage, the service's own name and a suffix.</param>
+    /// <param name="applyMigrationsOnStartup">
+    /// When <c>true</c> (default), ensures schema ownership with DDL and installs Hangfire storage objects.
+    /// When <c>false</c>, runs a read-only ownership check and disables Hangfire automatic schema preparation.
+    /// </param>
+    /// <param name="migrationConnectionString">
+    /// Optional separate connection string used for schema guard DDL and Hangfire object installation when
+    /// <paramref name="applyMigrationsOnStartup"/> is <c>true</c>.
+    /// </param>
     public static IServiceCollection AddHangfireJobs(
         this IServiceCollection services,
         string connectionString,
         string serviceName,
-        string schemaName)
+        string schemaName,
+        bool applyMigrationsOnStartup = true,
+        string? migrationConnectionString = null)
     {
-        // Guard for Hangfire Schema
-//#if (Database != "mssql")
-        PostgresPersistence.EnsureExclusiveSchema(connectionString, schemaName, serviceName);
-//#endif
-//#if (Database == "mssql")
-        SqlServerPersistence.EnsureExclusiveSchema(connectionString, schemaName, serviceName);
-//#endif
-        //#if (Database == "mssql")
+        var hasSeparateMigrationConnection = !string.IsNullOrWhiteSpace(migrationConnectionString)
+            && !string.Equals(migrationConnectionString, connectionString, StringComparison.Ordinal);
+        var schemaConnectionString = applyMigrationsOnStartup && hasSeparateMigrationConnection
+            ? migrationConnectionString!
+            : connectionString;
 
-        // Hangfire.SqlServer installs its tables in a transaction that deadlocks with another service
-        // installing into the same database at the same moment, and gives up after three attempts, leaving
-        // the service without a job server. The installs take turns under one lock for the whole database.
-        var installLock = new SqlServerMigrationLock();
-        using (var connection = installLock.Connect(connectionString))
+        //#if (Database != "mssql")
+        var prepareSchemaInStorage = applyMigrationsOnStartup;
+        if (applyMigrationsOnStartup && hasSeparateMigrationConnection)
         {
-            installLock.Acquire(connection, HangfireInstallLockKey);
-            try
-            {
-                SqlServerObjectsInstaller.Install(connection, schemaName);
-            }
-            finally
-            {
-                installLock.Release(connection, HangfireInstallLockKey);
-            }
+            HangfireSchemaInitializer.EnsureSchemaInstalled(schemaConnectionString, serviceName, schemaName);
+            prepareSchemaInStorage = false;
+        }
+        else
+        {
+            PostgresPersistence.EnsureExclusiveSchema(
+                schemaConnectionString, schemaName, serviceName, allowDdl: applyMigrationsOnStartup);
+        }
+        //#endif
+        //#if (Database == "mssql")
+        if (applyMigrationsOnStartup)
+        {
+            HangfireSchemaInitializer.EnsureSchemaInstalled(schemaConnectionString, serviceName, schemaName);
+        }
+        else
+        {
+            SqlServerPersistence.EnsureExclusiveSchema(connectionString, schemaName, serviceName, allowDdl: false);
         }
         //#endif
 
@@ -68,14 +76,14 @@ public static class DependencyInjection
                 c.UseNpgsqlConnection(connectionString), new PostgreSqlStorageOptions
                 {
                     SchemaName = schemaName,
-                    PrepareSchemaIfNecessary = true
+                    PrepareSchemaIfNecessary = prepareSchemaInStorage
                 });
             //#endif
             //#if (Database == "mssql")
             config.UseSqlServerStorage(connectionString, new SqlServerStorageOptions
             {
                 SchemaName = schemaName,
-                // Installed above, under the lock.
+                // Installed above, under the lock, or ahead of time via --migrate-only.
                 PrepareSchemaIfNecessary = false
             });
             //#endif

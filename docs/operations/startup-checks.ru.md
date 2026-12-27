@@ -7,7 +7,8 @@
 |---|---|
 | Валидация настроек при старте | обязательная настройка пуста или вне допустимого диапазона: внутренний API-ключ, пароль дашборда Hangfire, время кэширования CORS preflight |
 | Строка подключения | нет `ConnectionStrings:DefaultConnection` |
-| Защита схемы | схема сервиса принадлежит другому сервису; см. [хранение данных](../architecture/persistence.md) |
+| Защита схемы | схема сервиса принадлежит другому сервису либо отсутствует или не имеет владельца при `Database:Migrations:ApplyOnStartup=false`; см. [хранение данных](../architecture/persistence.ru.md) |
+| Неприменённые миграции | заданы `Database:Migrations:ApplyOnStartup=false` и `Database:Migrations:VerifyApplied=true`, а EF Core видит неприменённые миграции; см. [запуск без DDL на старте](../architecture/persistence.ru.md#запуск-без-ddl-на-старте---migrate-only) |
 | Бюджет пула БД | fail-open предупреждение (не блокирует старт), если `dedicated` делит сервер, оценка превышает `0.8 * max_connections` или у общей роли PG `rolconnlimit = -1`; см. [хранение данных](../architecture/persistence.ru.md#пул-подключений-и-backpressure) |
 | Валидация DI | нет регистрации или scoped-сервис берётся из корневого контейнера; выполняется при сборке контейнера в каждом окружении |
 | Хранилище секретов, с `-I` | хранилище недоступно вне `Local` |

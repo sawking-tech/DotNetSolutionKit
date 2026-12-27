@@ -12,6 +12,7 @@ using NamespaceRoot.ProductName.Framework.OpenApi;
 using NamespaceRoot.ProductName.Capabilities.Background.Hangfire;
 //#endif
 using NamespaceRoot.ProductName.ServiceNameOrCustom.API.Setup;
+using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure;
 using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure.EntityFramework;
 using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure.EntityFramework.DataSeeding;
 using Serilog;
@@ -22,6 +23,8 @@ try
     var schemaOnly = SchemaOnlyMode.IsEnabled(args);
 
     //#endif
+    var migrateOnly = MigrateOnlyMode.IsEnabled(args);
+
     // Services and configuration live in SchemaHost, which the schema generator builds without
     // starting: one description of the application, whether it is about to serve traffic or only to
     // say what its API looks like.
@@ -39,27 +42,76 @@ try
     if (switches.SwitchedOff.Count > 0)
         app.Logger.LogWarning("Running without: {SwitchedOff}", string.Join(", ", switches.SwitchedOff.Select(key => $"{key}=false")));
 
+    if (migrateOnly && !switches.Database)
+        throw new InvalidOperationException(
+            $"Cannot run {MigrateOnlyMode.Flag} when {DependencySwitches.DatabaseKey} is false.");
+
     // --- Database Initialization ---
     if (switches.Database)
     {
-        using var scope = app.Services.CreateScope();
-        var services = scope.ServiceProvider;
-        var dbContext = services.GetRequiredService<ServiceIdentifierDbContext>();
-        var logger = services.GetRequiredService<ILogger<MigrationRunner>>();
-
-        // Run Migrations
-        MigrationRunner.RunMigrations(dbContext, logger);
-
-        // Data Seeding
-        try
+        using (var scope = app.Services.CreateScope())
         {
-            var dataSeeder = services.GetRequiredService<DataSeeder>();
-            await dataSeeder.SeedAsync();
+            var services = scope.ServiceProvider;
+            var dbContext = services.GetRequiredService<ServiceIdentifierDbContext>();
+            var logger = services.GetRequiredService<ILogger<MigrationRunner>>();
+            var migrationPlan = services.GetRequiredService<DatabaseMigrationPlan>();
+
+            if (migrateOnly || migrationPlan.ApplyOnStartup)
+            {
+                // Run Migrations
+                MigrationRunner.RunMigrations(
+                    dbContext,
+                    logger,
+                    migrationConnectionString: migrationPlan.MigrationConnectionString);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Skipping startup migrations because Database:Migrations:ApplyOnStartup=false.");
+                if (migrationPlan.VerifyApplied)
+                    MigrationRunner.VerifyNoPendingMigrations(dbContext, logger);
+            }
+
+            //#if (Hangfire)
+            if (migrateOnly
+                && MigrateOnlyMode.ShouldInstallHangfireSchema(app.Configuration)
+                && !string.IsNullOrEmpty(migrationPlan.HangfireMigrationConnectionString))
+            {
+                var hangfireSchema = $"{ServiceIdentifierDbContext.DefaultSchemaName}_hangfire";
+                HangfireSchemaInitializer.EnsureSchemaInstalled(
+                    migrationPlan.HangfireMigrationConnectionString,
+                    migrationPlan.ServiceName,
+                    hangfireSchema);
+                logger.LogInformation("Hangfire schema '{Schema}' ensured.", hangfireSchema);
+            }
+
+            //#endif
+            // Data Seeding
+            if (migrationPlan.SeedOnStartup)
+            {
+                try
+                {
+                    var dataSeeder = services.GetRequiredService<DataSeeder>();
+                    await dataSeeder.SeedAsync();
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "An error occurred while seeding the database");
+                    throw;
+                }
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Skipping startup seeding because Database:Migrations:SeedOnStartup=false.");
+            }
         }
-        catch (Exception ex)
+
+        if (migrateOnly)
         {
-            logger.LogError(ex, "An error occurred while seeding the database");
-            throw;
+            app.Logger.LogInformation("{Flag} completed successfully. Exiting.", MigrateOnlyMode.Flag);
+            await app.DisposeAsync();
+            return;
         }
     }
 

@@ -46,6 +46,17 @@ using NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure.EntityFramewo
 namespace NamespaceRoot.ProductName.ServiceNameOrCustom.Infrastructure;
 
 /// <summary>
+/// Resolved migration execution settings for startup initialization and <c>--migrate-only</c>.
+/// </summary>
+public sealed record DatabaseMigrationPlan(
+    bool ApplyOnStartup,
+    bool VerifyApplied,
+    bool SeedOnStartup,
+    string ServiceName,
+    string? MigrationConnectionString,
+    string? HangfireMigrationConnectionString);
+
+/// <summary>
 /// Extensions for registering infrastructure services in DI container.
 /// </summary>
 [SuppressMessage("ReSharper", "UnusedMethodReturnValue.Local")]
@@ -67,15 +78,28 @@ public static partial class DependencyInjection
     {
         // What this run uses: Database, HangfireSettings and RabbitMq each have an Enabled switch.
         var switches = DependencySwitches.Read(configuration);
+        var migrateOnly = MigrateOnlyMode.IsActive(configuration);
+
+        services.AddOptions<DatabaseMigrationOptions>()
+            .BindConfiguration(DatabaseMigrationOptions.SectionName);
+        var migrations = configuration
+            .GetSection(DatabaseMigrationOptions.SectionName)
+            .Get<DatabaseMigrationOptions>() ?? new DatabaseMigrationOptions();
+        var effectiveApplyOnStartup = migrateOnly || migrations.ApplyOnStartup;
 
         // Database
         string rawConnectionString = string.Empty;
         string connectionString;
+        string? migrationConnectionString = null;
+        string? hangfireMigrationConnectionString = null;
+        string migrationRawConnectionString = string.Empty;
         string serviceName = typeof(DomainMarker).Namespace!;
         ResolvedDatabasePoolOptions? resolvedPool = null;
         if (switches.Database)
         {
             rawConnectionString = configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
+            if (string.IsNullOrEmpty(rawConnectionString) && migrateOnly && !string.IsNullOrWhiteSpace(migrations.ConnectionString))
+                rawConnectionString = migrations.ConnectionString;
             if (string.IsNullOrEmpty(rawConnectionString))
                 throw new InvalidOperationException(
                     "Connection string 'DefaultConnection' not found. Set ConnectionStrings__DefaultConnection, " +
@@ -96,17 +120,45 @@ public static partial class DependencyInjection
             DatabasePoolMetrics.RecordConfiguredMaxPoolSize(
                 serviceName, resolvedPool.Topology, resolvedPool.MaxPoolSize);
 
+            migrationRawConnectionString = migrations.ResolveConnectionString(rawConnectionString);
+            // One-shot startup migration connections keep MinPoolSize=0 so a separate ApplicationName
+            // pool never pins idle connections for the lifetime of the process.
+            var oneShotMigrationPool = resolvedPool with
+            {
+                MinPoolSize = 0,
+                MaxPoolSize = Math.Min(resolvedPool.MaxPoolSize, 4),
+            };
 //#if (Database != "mssql")
             connectionString = PostgresPersistence.ApplyPoolOptions(rawConnectionString, resolvedPool, serviceName);
+            if (effectiveApplyOnStartup)
+            {
+                migrationConnectionString = PostgresPersistence.ApplyPoolOptions(
+                    migrationRawConnectionString, oneShotMigrationPool, $"{serviceName}.migrations");
+            }
+
             // 1. Guard for Main Database Schema
             PostgresPersistence.EnsureExclusiveSchema(
-                connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName, resolvedPool);
+                effectiveApplyOnStartup ? migrationConnectionString! : connectionString,
+                ServiceIdentifierDbContext.DefaultSchemaName,
+                serviceName,
+                resolvedPool,
+                allowDdl: effectiveApplyOnStartup);
 //#endif
 //#if (Database == "mssql")
             connectionString = SqlServerPersistence.ApplyPoolOptions(rawConnectionString, resolvedPool, serviceName);
+            if (effectiveApplyOnStartup)
+            {
+                migrationConnectionString = SqlServerPersistence.ApplyPoolOptions(
+                    migrationRawConnectionString, oneShotMigrationPool, $"{serviceName}.migrations");
+            }
+
             // 1. Guard for Main Database Schema
             SqlServerPersistence.EnsureExclusiveSchema(
-                connectionString, ServiceIdentifierDbContext.DefaultSchemaName, serviceName, resolvedPool);
+                effectiveApplyOnStartup ? migrationConnectionString! : connectionString,
+                ServiceIdentifierDbContext.DefaultSchemaName,
+                serviceName,
+                resolvedPool,
+                allowDdl: effectiveApplyOnStartup);
 //#endif
 
             services.AddSingleton(sp => new DatabaseBackpressureInterceptor(
@@ -217,13 +269,10 @@ public static partial class DependencyInjection
         //#if (Hangfire)
         // Background jobs, with their settings validated only when the job server runs. Off together
         // with the database: the database is their storage.
-        if (switches.Jobs && resolvedPool is not null)
+        var installHangfireInMigrateOnly = migrateOnly && MigrateOnlyMode.ShouldInstallHangfireSchema(configuration);
+        if (resolvedPool is not null && (switches.Jobs || installHangfireInMigrateOnly))
         {
             var effectiveTopology = resolvedPool.Topology;
-            services.AddValidatedOptions<IHangfireSettings, HangfireSettings>(HangfireSettings.SectionName);
-            services.PostConfigure<HangfireSettings>(settings =>
-                settings.WorkerCount ??= HangfireSettings.DefaultWorkerCount(effectiveTopology));
-
             var configuredWorkers = configuration
                 .GetSection(HangfireSettings.SectionName)
                 .Get<HangfireSettings>()?.WorkerCount;
@@ -234,22 +283,67 @@ public static partial class DependencyInjection
                 MaxPoolSize = hangfireMaxPool,
                 MinPoolSize = Math.Min(resolvedPool.MinPoolSize, hangfireMaxPool),
             };
+
+            var hangfireOneShotPool = hangfirePool with
+            {
+                MinPoolSize = 0,
+                MaxPoolSize = Math.Min(hangfirePool.MaxPoolSize, 4),
+            };
+
+            if (installHangfireInMigrateOnly)
+            {
 //#if (Database != "mssql")
-            var hangfireConnectionString = PostgresPersistence.ApplyPoolOptions(
-                rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+                hangfireMigrationConnectionString = PostgresPersistence.ApplyPoolOptions(
+                    migrationRawConnectionString, hangfireOneShotPool, $"{serviceName}.hangfire.migrations");
 //#endif
 //#if (Database == "mssql")
-            var hangfireConnectionString = SqlServerPersistence.ApplyPoolOptions(
-                rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+                hangfireMigrationConnectionString = SqlServerPersistence.ApplyPoolOptions(
+                    migrationRawConnectionString, hangfireOneShotPool, $"{serviceName}.hangfire.migrations");
+//#endif
+            }
+            else if (switches.Jobs)
+            {
+                services.AddValidatedOptions<IHangfireSettings, HangfireSettings>(HangfireSettings.SectionName);
+                services.PostConfigure<HangfireSettings>(settings =>
+                    settings.WorkerCount ??= HangfireSettings.DefaultWorkerCount(effectiveTopology));
+
+//#if (Database != "mssql")
+                var hangfireConnectionString = PostgresPersistence.ApplyPoolOptions(
+                    rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+                string? hangfireStartupMigrationConn = migrations.ApplyOnStartup
+                    && !string.IsNullOrWhiteSpace(migrations.ConnectionString)
+                    ? PostgresPersistence.ApplyPoolOptions(
+                        migrationRawConnectionString, hangfireOneShotPool, $"{serviceName}.hangfire.migrations")
+                    : null;
+//#endif
+//#if (Database == "mssql")
+                var hangfireConnectionString = SqlServerPersistence.ApplyPoolOptions(
+                    rawConnectionString, hangfirePool, $"{serviceName}.hangfire");
+                string? hangfireStartupMigrationConn = migrations.ApplyOnStartup
+                    && !string.IsNullOrWhiteSpace(migrations.ConnectionString)
+                    ? SqlServerPersistence.ApplyPoolOptions(
+                        migrationRawConnectionString, hangfireOneShotPool, $"{serviceName}.hangfire.migrations")
+                    : null;
 //#endif
 
-            services.AddHangfireJobs(
-                hangfireConnectionString,
-                serviceName,
-                $"{ServiceIdentifierDbContext.DefaultSchemaName}_hangfire");
+                services.AddHangfireJobs(
+                    hangfireConnectionString,
+                    serviceName,
+                    $"{ServiceIdentifierDbContext.DefaultSchemaName}_hangfire",
+                    applyMigrationsOnStartup: migrations.ApplyOnStartup,
+                    migrationConnectionString: hangfireStartupMigrationConn);
+            }
         }
 
         //#endif
+        services.AddSingleton(new DatabaseMigrationPlan(
+            migrations.ApplyOnStartup,
+            migrations.VerifyApplied,
+            migrations.SeedOnStartup,
+            serviceName,
+            effectiveApplyOnStartup ? migrationConnectionString : null,
+            hangfireMigrationConnectionString));
+
         // Data Seeding
         services.AddScoped<DataSeeder>();
 

@@ -94,21 +94,27 @@ public static class SqlServerPersistence
 
     /// <summary>
     /// Ensures that <paramref name="schema"/> is either empty or owned by <paramref name="serviceName"/>,
-    /// so two services never share one; throws otherwise.
-    /// </summary>
-    public static void EnsureExclusiveSchema(string connectionString, string schema, string serviceName) =>
-        SqlServerSchemaGuard.EnsureExclusiveSchema(connectionString, schema, serviceName);
-
-    /// <summary>
-    /// Ensures exclusive schema ownership and records this service's pool metadata in
-    /// <c>_service_metadata</c> for zero-coupling startup pool checks.
+    /// so two services never share one; throws otherwise. When <paramref name="allowDdl"/> is <c>false</c>,
+    /// performs a read-only ownership check with no database creation, DDL, or application lock.
     /// </summary>
     public static void EnsureExclusiveSchema(
         string connectionString,
         string schema,
         string serviceName,
-        ResolvedDatabasePoolOptions pool) =>
-        SqlServerSchemaGuard.EnsureExclusiveSchema(connectionString, schema, serviceName, pool);
+        bool allowDdl = true) =>
+        SqlServerSchemaGuard.EnsureExclusiveSchema(connectionString, schema, serviceName, allowDdl);
+
+    /// <summary>
+    /// Ensures exclusive schema ownership and, when <paramref name="allowDdl"/> is <c>true</c>, records
+    /// this service's pool metadata in <c>_service_metadata</c> for zero-coupling startup pool checks.
+    /// </summary>
+    public static void EnsureExclusiveSchema(
+        string connectionString,
+        string schema,
+        string serviceName,
+        ResolvedDatabasePoolOptions pool,
+        bool allowDdl = true) =>
+        SqlServerSchemaGuard.EnsureExclusiveSchema(connectionString, schema, serviceName, pool, allowDdl);
 
     /// <summary>
     /// Registers the SQL Server persistence services for <typeparamref name="TContext"/>: error

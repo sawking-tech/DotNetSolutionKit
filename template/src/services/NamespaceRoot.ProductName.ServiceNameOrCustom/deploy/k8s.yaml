@@ -26,6 +26,10 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+      # To run migrations with a privileged role before starting DML-only pods, add an initContainer
+      # (or a pre-deploy Job) that runs the same image with args: ["--migrate-only"] and the migration
+      # credentials, then set Database__Migrations__ApplyOnStartup=false (and optionally
+      # Database__Migrations__VerifyApplied=true) on the main container below.
       containers:
         - name: service-name-kebab
           image: __REGISTRY__/productnamelower-servicenameorcustom:__TAG__

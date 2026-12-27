@@ -22,19 +22,33 @@ public static class SqlServerSchemaGuard
     /// creating and claiming it when it is new. Retries while the server is still starting.
     /// </summary>
     /// <exception cref="InvalidOperationException">The schema is owned by another service.</exception>
-    public static void EnsureExclusiveSchema(string connectionString, string schemaName, string serviceName) =>
-        EnsureExclusiveSchema(connectionString, schemaName, serviceName, pool: null);
+    public static void EnsureExclusiveSchema(
+        string connectionString,
+        string schemaName,
+        string serviceName,
+        bool allowDdl = true) =>
+        EnsureExclusiveSchema(connectionString, schemaName, serviceName, pool: null, allowDdl);
 
     /// <summary>
-    /// Ensures exclusive schema ownership and, when <paramref name="pool"/> is provided, upserts this
-    /// service's connection pool metadata into <c>_service_metadata</c>.
+    /// Ensures exclusive schema ownership and, when <paramref name="pool"/> is provided and
+    /// <paramref name="allowDdl"/> is <c>true</c>, upserts this service's connection pool metadata
+    /// into <c>_service_metadata</c>. When <paramref name="allowDdl"/> is <c>false</c>, executes a
+    /// read-only ownership check with no database creation, DDL, or application lock.
     /// </summary>
     public static void EnsureExclusiveSchema(
         string connectionString,
         string schemaName,
         string serviceName,
-        ResolvedDatabasePoolOptions? pool)
+        ResolvedDatabasePoolOptions? pool,
+        bool allowDdl = true)
     {
+        if (!allowDdl)
+        {
+            using var readOnlyConnection = OpenWithRetry(connectionString);
+            VerifyExistingOwnerReadOnly(readOnlyConnection, schemaName, serviceName);
+            return;
+        }
+
         EnsureDatabase(connectionString);
         using var connection = OpenWithRetry(connectionString);
         using var transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted);
@@ -97,6 +111,46 @@ public static class SqlServerSchemaGuard
         {
             transaction.Rollback();
             throw;
+        }
+    }
+
+    private static void VerifyExistingOwnerReadOnly(SqlConnection connection, string schemaName, string serviceName)
+    {
+        var schema = Quote(schemaName);
+        var table = $"{schema}.[_service_metadata]";
+        string? currentOwner;
+        try
+        {
+            // Query the table directly instead of checking SCHEMA_ID/OBJECT_ID: under SQL Server
+            // metadata visibility rules, OBJECT_ID returns NULL when SELECT permission is denied
+            // (Error 229), which would mask a permission failure as a missing schema.
+            using var command = new SqlCommand(
+                $"SELECT [value] FROM {table} WHERE [key] = 'owner'",
+                connection);
+            currentOwner = command.ExecuteScalar() as string;
+        }
+        catch (SqlException ex) when (ex.Number == 208)
+        {
+            throw new InvalidOperationException(
+                $"CRITICAL: SQL Server schema '{schemaName}' or its '_service_metadata' table does not exist, " +
+                $"and startup DDL is disabled. Run the service with '--migrate-only' before starting it, " +
+                $"or set Database:Migrations:ApplyOnStartup=true.",
+                ex);
+        }
+
+        if (currentOwner is null)
+        {
+            throw new InvalidOperationException(
+                $"CRITICAL: SQL Server schema '{schemaName}' has no recorded owner in '_service_metadata', " +
+                $"and startup DDL is disabled. Run the service with '--migrate-only' before starting it, " +
+                $"or set Database:Migrations:ApplyOnStartup=true.");
+        }
+
+        if (!string.Equals(currentOwner, serviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"CRITICAL: SQL Server schema '{schemaName}' is already owned by '{currentOwner}'. " +
+                $"Service '{serviceName}' is not allowed to use it to avoid data contamination.");
         }
     }
 

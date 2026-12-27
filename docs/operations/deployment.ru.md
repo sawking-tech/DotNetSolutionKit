@@ -141,6 +141,38 @@ REGISTRY=registry.example.com TAG=1.4.0 deploy/k8s/apply.sh
 - Реплики безопасно стартуют одновременно: миграции выполняются под блокировкой, как и
   [защита схемы](startup-checks.md).
 
+Чтобы запускать поды под DML-only ролью с минимальными правами, вынесите DDL в `initContainer` (или
+pre-deploy `Job`) с тем же образом и флагом `--migrate-only`:
+
+```yaml
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: orders-migrate
+          image: registry.example.com/product-orders:1.4.0
+          args: ["--migrate-only"]
+          envFrom:
+            - secretRef:
+                name: orders-migrator   # привилегированный ConnectionStrings__DefaultConnection
+      containers:
+        - name: orders
+          image: registry.example.com/product-orders:1.4.0
+          env:
+            - name: Database__Migrations__ApplyOnStartup
+              value: "false"
+            - name: Database__Migrations__VerifyApplied
+              value: "true"
+            - name: Database__Migrations__SeedOnStartup
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: orders            # DML-only ConnectionStrings__DefaultConnection
+```
+
+Подробности про `SeedOnStartup`, `ConnectionString` и установку схемы Hangfire есть в разделе
+[запуск без DDL на старте](../architecture/persistence.ru.md#запуск-без-ddl-на-старте---migrate-only).
+
 ## Проверено
 
 Оба варианта прогнаны целиком на сгенерированном решении: compose с двумя сервисами, один из которых

@@ -167,6 +167,95 @@ internal class SqlServerPersistenceTests
     }
 
     [Test]
+    public async Task The_read_only_schema_guard_validates_owner_without_ddl_or_metadata_writes()
+    {
+        var missingSchema = $"ro_miss_{Guid.NewGuid():N}"[..20];
+        var missingEx = Should.Throw<InvalidOperationException>(() =>
+            SqlServerSchemaGuard.EnsureExclusiveSchema(_connectionString, missingSchema, "Orders", allowDdl: false));
+        missingEx.Message.ShouldContain("--migrate-only");
+        missingEx.Message.ShouldContain("Database:Migrations:ApplyOnStartup=true");
+
+        var ownedSchema = $"ro_own_{Guid.NewGuid():N}"[..20];
+        var pool = new DatabasePoolOptions { MaxPoolSize = 10 }.Resolve();
+        SqlServerPersistence.EnsureExclusiveSchema(_connectionString, ownedSchema, "Orders", pool, allowDdl: true);
+
+        SqlServerPersistence.EnsureExclusiveSchema(
+            _connectionString, ownedSchema, "Orders", pool with { MaxPoolSize = 42 }, allowDdl: false);
+
+        var conflictEx = Should.Throw<InvalidOperationException>(() =>
+            SqlServerPersistence.EnsureExclusiveSchema(_connectionString, ownedSchema, "Billing", allowDdl: false));
+        conflictEx.Message.ShouldContain("CRITICAL");
+        conflictEx.Message.ShouldContain("already owned by 'Orders'");
+
+        await using var verify = new SqlConnection(_connectionString);
+        await verify.OpenAsync();
+        await using var maxCmd = new SqlCommand(
+            $"SELECT [value] FROM [{ownedSchema}].[_service_metadata] WHERE [key] = 'pool_max_size';", verify);
+        (await maxCmd.ExecuteScalarAsync()).ShouldBe("10");
+
+        await using var delCmd = new SqlCommand(
+            $"DELETE FROM [{ownedSchema}].[_service_metadata] WHERE [key] = 'owner';", verify);
+        await delCmd.ExecuteNonQueryAsync();
+        Should.Throw<InvalidOperationException>(() =>
+            SqlServerPersistence.EnsureExclusiveSchema(_connectionString, ownedSchema, "Orders", allowDdl: false))
+            .Message.ShouldContain("--migrate-only");
+    }
+
+    [Test]
+    public async Task The_read_only_schema_guard_works_under_dml_only_login_and_surfaces_select_denial()
+    {
+        var schema = $"ro_dml_{Guid.NewGuid():N}"[..20];
+        var login = $"dml_{Guid.NewGuid():N}"[..20];
+        const string password = "DmlUser!2026#Test";
+
+        SqlServerPersistence.EnsureExclusiveSchema(_connectionString, schema, "Orders", allowDdl: true);
+
+        await using (var admin = new SqlConnection(_connectionString))
+        {
+            await admin.OpenAsync();
+            await new SqlCommand($"CREATE LOGIN [{login}] WITH PASSWORD = '{password}', CHECK_POLICY = OFF;", admin).ExecuteNonQueryAsync();
+            await new SqlCommand($"CREATE USER [{login}] FOR LOGIN [{login}];", admin).ExecuteNonQueryAsync();
+            await new SqlCommand($"GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[{schema}] TO [{login}];", admin).ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var dmlConn = new SqlConnectionStringBuilder(_connectionString)
+            {
+                UserID = login,
+                Password = password,
+                Pooling = false,
+            }.ConnectionString;
+
+            // Succeeds with zero DDL rights.
+            SqlServerPersistence.EnsureExclusiveSchema(dmlConn, schema, "Orders", allowDdl: false);
+
+            // Foreign owner fails loudly even under DML-only role.
+            Should.Throw<InvalidOperationException>(() =>
+                SqlServerPersistence.EnsureExclusiveSchema(dmlConn, schema, "Billing", allowDdl: false))
+                .Message.ShouldContain("already owned by 'Orders'");
+
+            // Revoking SELECT must surface SQL Error 229 rather than pretending the schema is missing.
+            await using (var admin = new SqlConnection(_connectionString))
+            {
+                await admin.OpenAsync();
+                await new SqlCommand($"DENY SELECT ON OBJECT::[{schema}].[_service_metadata] TO [{login}];", admin).ExecuteNonQueryAsync();
+            }
+
+            var deniedEx = Should.Throw<SqlException>(() =>
+                SqlServerPersistence.EnsureExclusiveSchema(dmlConn, schema, "Orders", allowDdl: false));
+            deniedEx.Number.ShouldBe(229);
+        }
+        finally
+        {
+            await using var admin = new SqlConnection(_connectionString);
+            await admin.OpenAsync();
+            await new SqlCommand($"IF DATABASE_PRINCIPAL_ID('{login}') IS NOT NULL DROP USER [{login}];", admin).ExecuteNonQueryAsync();
+            await new SqlCommand($"IF SUSER_ID('{login}') IS NOT NULL DROP LOGIN [{login}];", admin).ExecuteNonQueryAsync();
+        }
+    }
+
+    [Test]
     public async Task Each_short_id_is_the_next_number()
     {
         var sequence = $"dbo.seq_{Guid.NewGuid():N}";

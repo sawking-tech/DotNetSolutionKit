@@ -140,6 +140,38 @@ current `kubectl` context; further arguments go to `kubectl apply` (`--namespace
 - Replicas start together safely: migrations run under a lock, and so does the
   [schema guard](startup-checks.md).
 
+To run pods with a least-privilege DML-only database role, separate DDL into an `initContainer` (or a
+pre-deploy `Job`) running the same image with `--migrate-only`:
+
+```yaml
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: orders-migrate
+          image: registry.example.com/product-orders:1.4.0
+          args: ["--migrate-only"]
+          envFrom:
+            - secretRef:
+                name: orders-migrator   # privileged ConnectionStrings__DefaultConnection
+      containers:
+        - name: orders
+          image: registry.example.com/product-orders:1.4.0
+          env:
+            - name: Database__Migrations__ApplyOnStartup
+              value: "false"
+            - name: Database__Migrations__VerifyApplied
+              value: "true"
+            - name: Database__Migrations__SeedOnStartup
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: orders            # DML-only ConnectionStrings__DefaultConnection
+```
+
+See [running without startup DDL](../architecture/persistence.md#running-without-startup-ddl---migrate-only)
+for `SeedOnStartup`, `ConnectionString`, and Hangfire schema installation details.
+
 ## Checked
 
 Both were run end to end on a generated solution: compose with two services, one generated later without
