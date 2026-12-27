@@ -13,8 +13,8 @@ window.SITE = {
   // its CI leaves in reports/<branch>/ (read from raw.githubusercontent.com, so no GitHub API limit applies)
   samples: { repo: "sawking-tech/DotNetSolutionKit.Samples", home: "full", variants: ".samples/variants.json" },
   // the document shown when the address names none, and old anchors still out in the world
-  defaultDoc: "generating",
-  aliases: {},
+  defaultDoc: "template",
+  aliases: { generating: "template" },
   /* The documents, by the path they have in the repository without the extension. The last field
      says whether a Russian twin (<path>.ru.md) exists: switch it on when the translation is added,
      and the page shows it to a reader of Russian. */

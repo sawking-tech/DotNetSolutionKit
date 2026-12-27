@@ -41,45 +41,43 @@ PR выпуска не принимать, пока не все пункты о�
 - [ ] **version.json**: `"version"` без `-rc`; запись `releaseNotes` с этой версией есть; `headline` и `highlights` на английском; `ru` с тем же числом пунктов.
       Проверка: `jq -r .version version.json` и `jq '.releaseNotes["X.Y.0"] | {en: (.highlights|length), ru: (.ru.highlights|length)}' version.json`.
 - [ ] **Заметки - по разделу «Заметки к выпуску» ниже.** Сверить с `git log v<прошлая>..trunk`: всё, ради чего меняется номер, есть; остальное не перечисляется. Текст через `text-edit` + `text-edit-work`, показать Володе до коммита.
-- [ ] **Все README пакетов**: пример установки называет выпуск, устаревших версий нет ни в одном: `grep -oE '::[0-9]+\.[0-9]+\.[0-9]+' nuget/README.md nuget/README.legacy.md tool/README.md | sort -u` показывает только `::X.Y.Z` этой версии. (2.9.0 вышла со строкой `::2.8.0`; 3.0.0 вышла со строкой `::2.9.2` в legacy - проверка искала новую, но не искала старую.)
-- [ ] **index.html параметры**: таблица параметров соответствует `template.json` этой версии: `grep -oE '\-\-[A-Z][a-zA-Z]+' index.html | sort -u` совпадает с `grep -oE '"[A-Z][a-zA-Z]+"' template/.template.config/template.json | tr -d '"' | sort -u`. Устаревшие параметры (`-M`, старые имена флагов) отсутствуют. (3.0.0 вышла с параметрами 2.x на сайте - таблица не обновлялась.)
-- [ ] **tool/README.md**: секция Stay current (роадмап, звезда обоих репо), кросс-ссылка на пакет шаблона. Проверка: `grep -c "Stay current\|star" tool/README.md`.
-- [ ] **README.md**: прямая ссылка на `docs/roadmap.md`, призыв поставить звезду. Проверка: `grep -c "roadmap.md" README.md`.
-- [ ] **index.html**: `<meta name="description">`, og и twitter, JSON-LD и «Что вы получаете» называют то, что выпуск приносит (проверить глазами diff); роадмап и звезда - ссылками. (2.7.0 вышла с описанием «on PostgreSQL» без SQL Server и Vault.)
-- [ ] **Страница пакета**: `Description` и `PackageTags` в `DotsKit.Template.csproj` и в csproj тулзы называют выпуск.
-- [ ] **roadmap.md и roadmap.ru.md**: строка версии переведена в `:done`. Проверка: `grep ":done" docs/roadmap.md docs/roadmap.ru.md` в части этой версии.
-- [ ] **Пакет собран и прочитан изнутри ДО тега**:
-      `rm -rf /c/t/pack-check && dotnet pack DotsKit.Template.csproj -c Release -o /c/t/pack-check`
-      - в `.nuspec` `<releaseNotes>` - текст заметок, не ссылка;
-      - README внутри nupkg - новый (`unzip -p /c/t/pack-check/SawKing.DotNetSolutionKit.X.Y.0.nupkg README.md | grep -c "Stay current|strongly recommended"`);
-      - версия в примере установки внутри nupkg == выпуск (`... | grep "::X.Y.0"`).
+- [ ] **Все README пакетов**: пример установки называет выпуск, устаревших версий нет (`nuget/README.md` и `tool/README.md` для 4.0+; `nuget/README.legacy.md` только для 3.x): `grep -oE '::[0-9]+\.[0-9]+\.[0-9]+' nuget/README.md tool/README.md | sort -u` показывает только `::X.Y.Z` этой версии. (2.9.0 вышла со строкой `::2.8.0`; 3.0.0 вышла со строкой `::2.9.2` в legacy.)
+- [ ] **index.html параметры**: таблица параметров соответствует `template.json` и `dotnetcli.host.json` этой версии (с 3.0 флаги строго в нижнем регистре `--[a-z][a-z0-9-]+`). Устаревшие PascalCase-параметры и `-M` / `--Minimal` отсутствуют.
+- [ ] **tool/README.md и nuget/README.md**: актуальный `.NET` SDK (без акцента на снятые старые SDK), кросс-ссылки на `SawKing.DotsKit.Template` / `SawKing.DotsKit.Tool` и оба репозитория.
+- [ ] **README.md**: прямая ссылка на `docs/roadmap.md`, актуальный `.NET` SDK и ссылки на оба пакета `SawKing.DotsKit.*`.
+- [ ] **index.html, docs.html, samples.html, site/config.js**: `<meta name="description">`, og/twitter, JSON-LD, hero, ссылки в футере на `SawKing.DotsKit.Template`, валидный `defaultDoc` в `site/config.js` (проверить глазами и живым Playwright-смоком).
+- [ ] **Страница пакета**: `Description` и `PackageTags` в `DotsKit.Template.csproj` и `tool/DotsKit/DotsKit.csproj` актуальны (сохраняют поисковые теги `DotNetSolutionKit`, `SawKing.DotNetSolutionKit`, `dotskit`, `net10`, `microservices`, `scaffold`, `project-template`).
+- [ ] **roadmap.md и roadmap.ru.md**: строка версии переведена в `:done`, Mermaid валиден, таблица версий и `docs/architecture/benchmarks{,.ru}.md` не содержат `-beta`/`-rc`.
+- [ ] **Пакеты собраны с `ReleaseNotesFile` и прочитаны изнутри ДО тега**:
+      `bash scripts/release-notes.sh X.Y.0 plain > /c/t/rn.txt && rm -rf /c/t/pack-check && dotnet pack DotsKit.Template.csproj -c Release -o /c/t/pack-check -p:ReleaseNotesFile=/c/t/rn.txt && dotnet pack tool/DotsKit/DotsKit.csproj -c Release -o /c/t/pack-check -p:ReleaseNotesFile=/c/t/rn.txt`
+      - в `.nuspec` обоих пакетов `<releaseNotes>` — текст заметок, не ссылка;
+      - `README.md` внутри `SawKing.DotsKit.Template.X.Y.0.nupkg` и `SawKing.DotsKit.Tool.X.Y.0.nupkg` актуальный и содержит `::X.Y.0` (в шаблоне).
 - [ ] **Заметки релиза прочитаны глазами**: `bash scripts/release-notes.sh X.Y.0 plain` и `... markdown` - обе строки футера на месте (upgrading и roadmap).
-- [ ] **Сайт собирается**: `python scripts/build-site.py /c/t/site-check` - без ошибок, в выводе новая версия.
-- [ ] **style и якоря**: `python scripts/check-style.py` и `python scripts/check-doc-anchors.py` - чисто.
+- [ ] **Сайт собирается и проходит смок**: `python scripts/build-site.py /c/t/site-check` без ошибок, в выводе новая версия; локальный HTTP + Playwright (desktop/mobile, dark/light, EN/RU, 0 JS-ошибок).
+- [ ] **style и якоря**: `python scripts/check-style.py` и `dotnet run --file scripts/check-doc-anchors.cs` - чисто.
+- [ ] **Samples automation готова к SDK выпуска**: `.github/workflows/{regenerate,lifecycle,canary,backfill}.yml` и `.samples/{generate.sh,lifecycle.sh}` в `DotNetSolutionKit.Samples` поддерживают нужный `.NET` SDK и `SawKing.DotsKit.Template`.
 
-## 2. Мерж и тег
+## 2. Мерж и выпуск
 
-- PR выпуска зелёный (все проверки `template.yml`), мерж squash или rebase, история линейная.
+- PR выпуска зелёный (все проверки `template.yml`), история линейная (через `promote.yml`, не `gh pr merge`).
+- Перед первым выпуском новой мажорной версии зафиксировать ветку поддержки предыдущей линии (например `3.x` от `origin/master` для `.NET 8`).
 - Перемотка `master := tip trunk` через promote, fast-forward'ом, по слову Володи:
-  `gh workflow run promote.yml -f source=trunk -f target=master`. Прямой push не пройдёт: на master стоит
-  `required_signatures` и обязательные проверки, у пуша их нет.
-- Тег сразу после перемотки: `git push origin <sha-tip-trunk>:refs/tags/vX.Y.0`. Пуш тега - триггер release.yml и больше ничем не ставится; ruleset `release-tags-are-immutable` запрещает двигать существующие теги `v*`.
-- `trunk` должен уже нести метку снятой версии; после выпуска - коммит в `dev` и ff в `trunk`: следующий `-rc`
-  и пустая запись под него.
-- Линии: `master` - текущая мажорная; `2.x` после перехода на .NET 10 - .NET 8 до 10.11.2026. Патч .NET 8 - PR в `2.x`, тег с неё.
-- Утверждение в заметках о поведении (обновление, совместимость) проверить делом до коммита: заметка про обновление 2.6.1 -> 2.6.2 оказалась неверной для установки из файла и была исправлена только после проверки в отдельном каталоге шаблонов (`--debug:custom-hive`).
+  `gh workflow run promote.yml -f source=trunk -f target=master`. `promote.yml` сам вызывает `release.yml` (который ставит тег `vX.Y.0`, создаёт GitHub Release и публикует пакеты) и `site.yml`. Прямой push не пройдёт: на `master` стоят `required_signatures` и обязательные проверки.
+- После выпуска - коммит в `dev` и ff в `trunk`: следующий `-rc` (или `-beta.1`) и пустая запись под него.
+- Линии: `master` - текущая мажорная (`.NET 10`); `3.x` - линия поддержки `.NET 8` (релизы `3.*`, не помечаются `latest`).
+- Утверждение в заметках о поведении (обновление, совместимость) проверить делом до коммита: в том числе на стендах в отдельном каталоге шаблонов (`--debug:custom-hive`).
 
 ## 3. Проверка по существу, не по зелёному значку
 
 Выпуск не закончен, пока всё ниже не подтверждено командами.
 
-- [ ] `gh run list --workflow release.yml --limit 1` - success; шаги «A short-lived key for nuget.org» и «Publish to nuget.org» выполнены.
-- [ ] GitHub-релиз: заголовок `vX.Y.0: <headline>`; приложены ОБА `.nupkg` (`gh release view vX.Y.0 --json assets`). Ты просил: пакеты в GitHub-релизе и в GitHub Packages - проверять оба.
-- [ ] GitHub Packages: `gh api "orgs/sawking-tech/packages?package_type=nuget"` - оба пакета, видимость Public. Версия выпуска среди версий ОБОИХ пакетов: `gh api "orgs/sawking-tech/packages/nuget/SawKing.DotNetSolutionKit/versions" --jq '.[].name'` и то же для `SawKing.DotsKit.Tool` содержат `X.Y.0`. (Страница пакетов орга врет: «Published on» там — дата создания пакета, не последняя версия; 2.9.0 лежала в Packages, а страница показывала октябрь.) Если 403 у релиза: настройки пакета -> Manage Actions access -> DotNetSolutionKit с ролью Write (только UI).
-- [ ] nuget.org после индексации (до получаса): `curl -s https://api.nuget.org/v3-flatcontainer/sawking.dotnetsolutionkit/index.json` содержит версию; `.../X.Y.0/readme` и `.../X.Y.0/icon` - 200; страница пакета показывает README и Release Notes с новым текстом.
-- [ ] **Samples - идеальная чистота (витрина)**: в `DotNetSolutionKit.Samples` только ветки семплов (`full`, `single`, `gateway`, `full-alt`, `full-dev`, `lifecycle`) - ни одной влитой фиче-ветки: `gh api repos/sawking-tech/DotNetSolutionKit.Samples/branches --paginate -q '.[].name'`. Влитые ветки удаляются мержем (`gh pr merge --delete-branch`); свои проверки - оркестратор держит чистым.
-- [ ] Установка по ID в отдельном каталоге шаблонов заменяет прошлую версию: `dotnet new install SawKing.DotNetSolutionKit::X.Y.0 --debug:custom-hive /c/t/hive-check` и `dotnet new list DotNetSolutionKit --debug:custom-hive /c/t/hive-check` - один шаблон.
-- [ ] Samples: `gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full`; ветки пересобраны из новой версии, их CI и отчёты зелёные, страница dnsk.sawking.tech/samples.html показывает новую версию.
+- [ ] `gh run list --workflow promote.yml --limit 1` (вызывает `release.yml`) - success; шаги «A short-lived key for nuget.org» и «Publish to nuget.org» выполнены.
+- [ ] GitHub-релиз: заголовок `vX.Y.0: <headline>`; приложены ОБА `.nupkg` (`SawKing.DotsKit.Template`, `SawKing.DotsKit.Tool`) и их `.sha256` (`gh release view vX.Y.0 --json assets`).
+- [ ] GitHub Packages: `gh api "orgs/sawking-tech/packages?package_type=nuget"` - оба пакета, видимость Public. Версия выпуска среди версий ОБОИХ пакетов: `gh api "orgs/sawking-tech/packages/nuget/SawKing.DotsKit.Template/versions" --jq '.[].name'` и `SawKing.DotsKit.Tool` содержат `X.Y.0`. (Страница пакетов орга врёт: «Published on» там — дата создания пакета, не последняя версия.) Если 403 у релиза: настройки пакета -> Manage Actions access -> DotNetSolutionKit с ролью Write (только UI).
+- [ ] nuget.org после индексации (до получаса): `curl -s https://api.nuget.org/v3-flatcontainer/sawking.dotskit.template/index.json` и `.../sawking.dotskit.tool/index.json` содержат версию; `.../X.Y.0/readme` и `.../X.Y.0/icon` - 200; страница пакета показывает README и Release Notes с новым текстом.
+- [ ] **Samples - идеальная чистота (витрина)**: в `DotNetSolutionKit.Samples` только ветки семплов (`full`, `single`, `gateway`, `full-alt`, `full-dev`, `lifecycle`) - ни одной влитой фиче-ветки: `gh api repos/sawking-tech/DotNetSolutionKit.Samples/branches --paginate -q '.[].name'`.
+- [ ] Установка по ID в отдельном каталоге шаблонов заменяет прошлую версию: `dotnet new install SawKing.DotsKit.Template::X.Y.0 --debug:custom-hive /c/t/hive-check` и `dotnet new list DotNetSolutionKit --debug:custom-hive /c/t/hive-check` - один шаблон.
+- [ ] Samples: `gh workflow run regenerate.yml -R sawking-tech/DotNetSolutionKit.Samples --ref full`; ветки пересобраны из новой версии, их CI и отчёты зелёные, страница `dotskit.sawking.tech/samples.html` показывает новую версию.
 - [ ] Сайт: `curl -s https://dotskit.sawking.tech/version.json` - новая версия; главная называет выпуск.
 
 ### Публикация сайта с `trunk` без релиза `master`

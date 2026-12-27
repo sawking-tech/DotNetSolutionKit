@@ -1,19 +1,16 @@
 # DotNetSolutionKit (`dotskit`)
 
-**A lifecycle system for .NET solutions - from initial scaffold to continuous evolution.**
+**A lifecycle system for .NET 10 solutions - from initial scaffold to continuous evolution.**
 
-**v3.x is the final major line for .NET 8.** It isolates external infrastructure into `Capabilities.*`
-modules so each service carries only the drivers and packages it actually uses. The 3.x line receives
-bug fixes, with no guarantee of new capabilities; the next major release (**v4.0**) moves to **.NET 10**.
-
-`DotNetSolutionKit` scaffolds any configuration by flag: from a modular monolith with domain events and
-DDD primitives to a set of microservices.
+`DotNetSolutionKit` v4.0 targets **.NET 10** and scaffolds any shape by flag: from a modular monolith
+with domain events and DDD primitives to a set of microservices on PostgreSQL or SQL Server with CI,
+deployment, database pool backpressure, streaming S3, and `--migrate-only` startup separation. External
+systems live in separate `Capabilities.*` projects, so each service carries only the drivers it enables.
 
 **Start with the `dotskit` CLI ([SawKing.DotsKit.Tool](https://www.nuget.org/packages/SawKing.DotsKit.Tool)).**
 `dotskit` manages your solution throughout its life: it adds new services, wires capabilities into existing
-ones on the fly, and merges template updates - the v4.0 upgrade to .NET 10 among them - into your repository
-via a 3-way git merge while keeping your team's code. The output is a standard .NET solution you own,
-with no runtime dependencies on the template.
+ones on the fly, and merges template updates into your repository via a 3-way git merge while keeping your
+team's code. The output is a standard .NET 10 solution you own, with no runtime dependencies on the template.
 
 ```bash
 dotnet tool install -g SawKing.DotsKit.Tool
@@ -60,7 +57,7 @@ git add -A && git commit -m "Gateway"
 # 9. A capability for a service that already exists, any time
 dotskit new -S Orders --mongodb true
 
-# 10. Template updates (v4.0 on .NET 10 included), keeping your team's code
+# 10. Template updates, keeping your team's code
 dotskit upgrade
 ```
 
@@ -88,21 +85,21 @@ Generated solutions, regenerated from every release with their CI running:
 
 ## Versions
 
-To install a given version:
+To install a specific version:
 
 ```bash
-dotnet new install SawKing.DotsKit.Template::3.0.0
+dotnet new install SawKing.DotsKit.Template::4.0.0
 ```
 
 What each release brings:
 [releases](https://github.com/sawking-tech/DotNetSolutionKit/releases).
-Version 2 solutions are upgraded to 3.0 by `dotskit upgrade`; do not apply a newer template over an
-older solution with `--force`. What a release asks by hand, release by release:
+Earlier 2.x and 3.x solutions are upgraded to 4.0 by `dotskit upgrade`; do not apply a newer template over
+an older solution with `--force`. Manual steps per release:
 [upgrading](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/upgrading.md).
 
-## Star the repositories - stars directly support the project and help other .NET teams discover it
+## Repositories
 
-- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the template and the `dotskit` CLI
-- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, their CI checked on every change
+- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the .NET 10 template and the `dotskit` CLI
+- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, checked by CI on every change
 
 MIT License. By Vladimir Savkin ([sawking.tech](https://sawking.tech)).

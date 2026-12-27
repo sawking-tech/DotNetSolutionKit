@@ -71,7 +71,7 @@ ls src/framework                                                       # Framewo
 ls deploy                                                              # compose or k8s
 ```
 
-All parameters: [generating a solution](https://dotskit.sawking.tech/docs.html#generating).
+All parameters: [generating a solution](https://dotskit.sawking.tech/docs.html#template).
 
 ## Step 2 - Generate
 
@@ -132,4 +132,4 @@ Then the service's own code: `/add-entity`, `/add-repository`, `/add-service-cla
 
 ---
 
-Part of [DotNetSolutionKit](https://dotskit.sawking.tech/), MIT License, Copyright (c) 2025 Vladimir Savkin.
+Part of [DotNetSolutionKit](https://dotskit.sawking.tech/), MIT License, Copyright (c) 2025-2026 Vladimir Savkin.

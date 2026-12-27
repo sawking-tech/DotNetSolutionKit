@@ -2,9 +2,9 @@
 
 [![NuGet](https://img.shields.io/nuget/v/SawKing.DotsKit.Template?label=nuget&color=1f9d4c)](https://www.nuget.org/packages/SawKing.DotsKit.Template)
 
-**A lifecycle system for .NET solutions - from initial scaffold to continuous evolution.**
+**A lifecycle system for .NET 10 solutions - from initial scaffold to continuous evolution.**
 
-`DotNetSolutionKit` generates a .NET solution to a team's needs: the frame for DDD and Clean Architecture, CI,
+`DotNetSolutionKit` generates a .NET 10 solution to a team's needs: the frame for DDD and Clean Architecture, CI,
 deployment and tests, with infrastructure turned on by flags. **Start with the `dotskit` CLI**
 ([SawKing.DotsKit.Tool](https://www.nuget.org/packages/SawKing.DotsKit.Tool)) - it manages the solution
 throughout its life: it adds services, wires capabilities into existing ones, and merges template updates into your
@@ -58,14 +58,14 @@ dotnet new install SawKing.DotsKit.Template
 dotnet new dotskit -N Shop -P Market -S Orders --solution
 ```
 
-## Where the rest is
+## Documentation and references
 
 - parameters, commands and options: [reference](docs/getting-started/reference.md)
 - generating a solution, dotted names, running locally: [template](docs/getting-started/template.md)
 - the tool and the course of an upgrade: [tool](docs/getting-started/tool.md), [upgrading](docs/getting-started/upgrading.md)
 - the architecture, each feature and the decisions behind them: [docs](docs/README.md)
 - what the template gives a solution, and what it costs: [what it gives](docs/getting-started/what-it-gives.md)
-- where it goes next: [roadmap](docs/roadmap.md) - version 4 moves to .NET 10
+- release plan and history: [roadmap](docs/roadmap.md)
 - generated solutions, rebuilt from every release with their CI running:
   [DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples), and the
   [samples page](https://dotskit.sawking.tech/samples.html) that shows their files and their CI runs
@@ -78,10 +78,10 @@ their SHA-256.
 The documentation, in English and Russian, with a menu and rendered diagrams:
 [dotskit.sawking.tech/docs.html](https://dotskit.sawking.tech/docs.html).
 
-## Star the repositories - stars directly support the project and help other .NET teams discover it
+## Repositories
 
-- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the template and the `dotskit` CLI
-- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, their CI checked on every change
+- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the .NET 10 template and the `dotskit` CLI
+- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, checked by CI on every change
 
 ## License
 

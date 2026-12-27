@@ -20,13 +20,13 @@
         <PackageId>SawKing.DotsKit.Tool</PackageId>
         <Title>dotskit</Title>
         <Authors>Vladimir Savkin</Authors>
-        <Description>The command-line tool of DotNetSolutionKit: makes a solution, adds services and flags to it, describes a solution made with the template alone, and upgrades a solution to a newer version of the template, keeping your changes by a three-way merge.</Description>
-        <PackageTags>dotnet-tool;dotnet-new;templates;microservices;solution;scaffolding;upgrade;three-way-merge</PackageTags>
+        <Description>The command-line tool of DotNetSolutionKit for .NET 10: scaffolds a solution, adds services and flags to it, describes a solution made with the template alone, and upgrades a solution to a newer version of the template while keeping your changes via a 3-way git merge.</Description>
+        <PackageTags>DotNetSolutionKit;SawKing.DotNetSolutionKit;dotskit;SawKing.DotsKit;dotnet-tool;cli;net10;dotnet10;dotnet;csharp;dotnet-new;dotnet-template;project-template;solution-template;microservice-template;templates;template;scaffold;scaffolding;code-generation;boilerplate;microservices;modular-monolith;solution;clean-architecture;ddd;aspnetcore;webapi;efcore;yarp;upgrade;three-way-merge</PackageTags>
         <PackageProjectUrl>https://dotskit.sawking.tech/</PackageProjectUrl>
         <RepositoryUrl>https://github.com/sawking-tech/DotNetSolutionKit</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
-        <Copyright>Copyright (c) 2025 Vladimir Savkin</Copyright>
+        <Copyright>Copyright (c) 2025-2026 Vladimir Savkin</Copyright>
         <!-- The package's own README (tool/README.md) and the template's icon (nuget/). -->
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>

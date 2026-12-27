@@ -1,14 +1,11 @@
 # dotskit (`SawKing.DotsKit.Tool`)
 
-**A lifecycle CLI for .NET solutions built on `DotNetSolutionKit` ([SawKing.DotsKit.Template](https://www.nuget.org/packages/SawKing.DotsKit.Template)) - from initial scaffold to continuous evolution.**
+**A lifecycle CLI for .NET 10 solutions built on `DotNetSolutionKit` ([SawKing.DotsKit.Template](https://www.nuget.org/packages/SawKing.DotsKit.Template)) - from initial scaffold to continuous evolution.**
 
-`dotskit` scaffolds a solution with the template, adds new services and infrastructure capabilities
+`dotskit` scaffolds a .NET 10 solution with the template, adds new services and infrastructure capabilities
 (`Capabilities.*`) to existing ones, and upgrades your repository to newer template versions. Where both
 the team and the template changed the same file, it merges the two the way git merges branches, keeping
 your team's code.
-
-**v3.x is the final major line for .NET 8.** It receives bug fixes, with no guarantee of new capabilities;
-the next major release (**v4.0**) moves to **.NET 10**, and `dotskit upgrade` is the path to it.
 
 **Documentation, in English and Russian: [docs](https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/tool.md)**
 
@@ -40,7 +37,7 @@ dotskit upgrade
 dotskit upgrade --continue
 ```
 
-## How it works
+## Core capabilities
 
 - **Preview before write.** Every command prints the file plan and why, and asks before writing; `--yes`
   writes without asking.
@@ -69,9 +66,9 @@ It never commits the merge, never pushes and never checks out a branch. What a r
 
 The template works without the tool, with no runtime lock-in; `dotskit` is the way a solution stays with it.
 
-## Star the repositories - stars directly support the project and help other .NET teams discover it
+## Repositories
 
-- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the template and the `dotskit` CLI
-- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, their CI checked on every change
+- **[DotNetSolutionKit](https://github.com/sawking-tech/DotNetSolutionKit)** - the .NET 10 template and the `dotskit` CLI
+- **[DotNetSolutionKit.Samples](https://github.com/sawking-tech/DotNetSolutionKit.Samples)** - live solutions rebuilt from every release, checked by CI on every change
 
 MIT License. By Vladimir Savkin ([sawking.tech](https://sawking.tech)).

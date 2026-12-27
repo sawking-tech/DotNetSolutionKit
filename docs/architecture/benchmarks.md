@@ -9,11 +9,11 @@ All runs executed on Windows 11 with .NET 10 SDK (`10.0.100`) using Release buil
 - Cold runs clear `%LOCALAPPDATA%\dotskit\outputs` beforehand; warm runs reuse cached template trees from the previous run.
 - `--no-build` measures `dotskit` alone (staging, planning, `PlanValidator`, git 3-way merge, solution membership, JSONL logging). Full runs add `dotnet build` (`ReferenceRepair`), which scales with the solution's project count (~20s for 1 service, ~55-60s for 4 services with custom projects).
 
-## Release-over-release comparison (`dotskit` 2.9.2 -> 3.0.0 -> 4.0.0-beta.1)
+## Release-over-release comparison (`dotskit` 2.9.2 -> 3.0.0 -> 4.0.0)
 
 ### Pure engine (`--no-build`, real NuGet `.nupkg`)
 
-| Scenario | Cache | `dotskit 2.9.2` | `dotskit 3.0.0` | `dotskit 4.0.0-beta.1` | vs `3.0.0` |
+| Scenario | Cache | `dotskit 2.9.2` | `dotskit 3.0.0` | `dotskit 4.0.0` | vs `3.0.0` |
 |---|---|---:|---:|---:|---|
 | `v2.7.0 -> 2.8.0` (1 service) | cold | 28.74s | 29.53s | **16.77s** | **-43% (1.76x faster)** |
 | `v2.7.0 -> 2.8.0` (1 service) | warm | 7.92s | 8.10s | **8.25s** | parity (~8s) |
@@ -22,7 +22,7 @@ All runs executed on Windows 11 with .NET 10 SDK (`10.0.100`) using Release buil
 
 ### Full upgrade with MSBuild `ReferenceRepair` (real NuGet `.nupkg`)
 
-| Scenario | Cache | `dotskit 3.0.0` | `dotskit 4.0.0-beta.1` | vs `3.0.0` |
+| Scenario | Cache | `dotskit 3.0.0` | `dotskit 4.0.0` | vs `3.0.0` |
 |---|---|---:|---:|---|
 | `v2.7.0 -> 2.9.2` (1 service) | cold | 86.11s | **43.17s** | **-50% (2.0x faster)** |
 | `v2.9.2` marketplace -> `3.0.0` (4 services + 2 custom) | cold | 116.99s | **78.88s** | **-33% (-38.1s)** |
@@ -35,7 +35,7 @@ JSONL phase telemetry on a warm `v2.7.0 -> 2.9.2` full run breaks down the total
 - `dotskit` engine subtotal: **~7.2s**
 - `dotnet build` (`ReferenceRepair`): **20.24s**
 
-## Per-module optimization breakdown in 4.0.0-beta.1
+## Per-module optimization breakdown in 4.0.0
 
 Measured on a cold 5-service (63-project, full capabilities + 2 custom projects) `v3.0.0 -> v4` upgrade (`--all-at-once`, 610 changed files, 0 merge conflicts):
 

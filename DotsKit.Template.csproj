@@ -14,8 +14,8 @@
         <PackageId>SawKing.DotsKit.Template</PackageId>
         <Title>DotNet Solution Kit</Title>
         <Authors>Vladimir Savkin</Authors>
-        <Description>A dotnet new template for a fast start on .NET 10: scaffold a solution of any shape, from a monolith with domain events and DDD primitives to microservices on PostgreSQL or SQL Server with CI, deployment and tests - everything by flag. Secrets from Infisical or HashiCorp Vault, RabbitMQ with a transactional outbox, Hangfire jobs, ClickHouse, MongoDB, email, object storage and a YARP gateway come by flag too. Its tool dotskit (SawKing.DotsKit.Tool) adds services and flags to a solution and upgrades it to a new version, keeping the team's code.</Description>
-        <PackageTags>dotnet-new;templates;dotskit;template;microservices;solution;clean-architecture;ddd;net10;aspnetcore;postgresql;sqlserver;efcore;vault;infisical;rabbitmq;masstransit;outbox;hangfire;clickhouse;mongodb;email;smtp;yarp</PackageTags>
+        <Description>DotNetSolutionKit: a dotnet new template for a fast start on .NET 10. Scaffold a solution of any shape, from a modular monolith with domain events and DDD primitives to microservices on PostgreSQL or SQL Server with CI, deployment, database pool backpressure, --migrate-only startup separation, and tests - everything by flag. Secrets from Infisical or HashiCorp Vault, RabbitMQ with a transactional outbox, Hangfire jobs, ClickHouse, MongoDB, email, streaming S3 object storage and a YARP gateway come by flag too. Its CLI tool dotskit (SawKing.DotsKit.Tool) adds services and flags and upgrades solutions via 3-way git merge while keeping your team's code.</Description>
+        <PackageTags>DotNetSolutionKit;SawKing.DotNetSolutionKit;dotskit;SawKing.DotsKit;dotnet-new;dotnet-template;project-template;solution-template;microservice-template;templates;template;scaffold;scaffolding;starter;boilerplate;net10;dotnet10;dotnet;csharp;aspnetcore;webapi;microservices;modular-monolith;solution;clean-architecture;ddd;cqrs;domain-events;postgresql;sqlserver;efcore;vault;infisical;rabbitmq;masstransit;outbox;hangfire;clickhouse;mongodb;s3;minio;email;smtp;audit;feature-flags;openapi;swagger;opentelemetry;serilog;docker;kubernetes;nunit;xunit;api-gateway;yarp</PackageTags>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://dotskit.sawking.tech/</PackageProjectUrl>
         <RepositoryUrl>https://github.com/sawking-tech/DotNetSolutionKit</RepositoryUrl>
@@ -32,7 +32,7 @@
              scripts/release-notes.sh and passes the file as ReleaseNotesFile; a pack by hand links the release -->
         <PackageReleaseNotes Condition="'$(ReleaseNotesFile)' != ''">$([System.IO.File]::ReadAllText('$(ReleaseNotesFile)'))</PackageReleaseNotes>
         <PackageReleaseNotes Condition="'$(ReleaseNotesFile)' == ''">What this version brings: https://github.com/sawking-tech/DotNetSolutionKit/releases/tag/v$(Version)</PackageReleaseNotes>
-        <Copyright>Copyright (c) 2025 Vladimir Savkin</Copyright>
+        <Copyright>Copyright (c) 2025-2026 Vladimir Savkin</Copyright>
 
         <TargetFramework>net10.0</TargetFramework>
         <IncludeContentInPack>true</IncludeContentInPack>

@@ -20,7 +20,7 @@ flowchart LR
         CB --> SF["copy src/services/SERVICE"] --> PUB[dotnet publish]
     end
     subgraph runtime_stage [stage runtime]
-        PUB --> IMG["aspnet:8.0, curl, uid 1000<br/>GIT_SHA last"]
+        PUB --> IMG["aspnet:10.0, curl, uid 1000<br/>GIT_SHA last"]
     end
 ```
 

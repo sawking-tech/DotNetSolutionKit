@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DotNetSolutionKit - documentation</title>
-<meta name="description" content="The documents of DotNetSolutionKit, a dotnet new template for .NET 8 microservices on PostgreSQL: generating a solution, the architecture, every feature switch, operations and the decisions behind them.">
+<meta name="description" content="The documents of DotNetSolutionKit, a dotnet new template for .NET 10 microservices on PostgreSQL or SQL Server: generating a solution, the architecture, every feature switch, operations and the decisions behind them.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -50,7 +50,7 @@
            Generated from the shelf in site/config.js. -->
         <h2>Getting started</h2>
         <ul>
-          <li><a href="#generating" data-id="generating">Generating a solution</a></li>
+          <li><a href="#template" data-id="template">Generating a solution</a></li>
           <li><a href="#upgrading" data-id="upgrading">Versions of the template</a></li>
           <li><a href="#overview" data-id="overview">The documentation at a glance</a></li>
           <li><a href="#roadmap" data-id="roadmap">Roadmap</a></li>
@@ -118,11 +118,11 @@
 
     <main class="doc wrap" id="doc">
       <h1>The documents of the template</h1>
-      <p>DotNetSolutionKit is a <code>dotnet new</code> template for .NET 8 microservices on PostgreSQL. These are its documents: how to generate a solution, how a service is built, what each switch adds, how it runs in production and why it is made the way it is.</p>
+      <p>DotNetSolutionKit is a <code>dotnet new</code> template for .NET 10 microservices on PostgreSQL or SQL Server. These are its documents: generating a solution, how a service is structured, what each switch adds, production operations and architectural decisions.</p>
       <p>Every document below is a markdown file in the repository, and each link goes to its source.</p>
       <h3>Getting started</h3>
       <ul>
-        <li><a href="#generating">Generating a solution</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/template.md">docs/getting-started/template.md</a></span></li>
+        <li><a href="#template">Generating a solution</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/template.md">docs/getting-started/template.md</a></span></li>
         <li><a href="#upgrading">Versions of the template</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/getting-started/upgrading.md">docs/getting-started/upgrading.md</a></span></li>
         <li><a href="#overview">The documentation at a glance</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/README.md">docs/README.md</a></span></li>
         <li><a href="#roadmap">Roadmap</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/roadmap.md">docs/roadmap.md</a></span></li>
@@ -138,7 +138,7 @@
         <li><a href="#domain-events">Domain events</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/architecture/domain-events.md">docs/architecture/domain-events.md</a></span></li>
         <li><a href="#testing">Testing</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/architecture/testing.md">docs/architecture/testing.md</a></span></li>
         <li><a href="#upgrade-engine">The upgrade engine</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/architecture/upgrade-engine.md">docs/architecture/upgrade-engine.md</a></span></li>
-        <li><a href="#upgrade-engine-ru">Движок обновления</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/architecture/upgrade-engine.ru.md">docs/architecture/upgrade-engine.ru.md</a></span></li>
+        <li><a href="#benchmarks">Upgrade engine benchmarks</a> <span class="src">· <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/docs/architecture/benchmarks.md">docs/architecture/benchmarks.md</a></span></li>
       </ul>
       <h3>Features</h3>
       <ul>
@@ -177,7 +177,7 @@
     <p lang="en">Made by <a href="https://sawking.tech/cv">Vladimir Savkin</a>, systems architect, at <a href="https://sawking.tech">sawking.tech</a>.</p>
     <p lang="ru">Сделал <a href="https://sawking.tech/cv">Владимир Савкин</a>, системный архитектор, <a href="https://sawking.tech">sawking.tech</a>.</p>
     <p><span lang="en">Source on</span><span lang="ru">Исходники на</span> <a href="https://github.com/sawking-tech/DotNetSolutionKit">GitHub</a>
-      · <span lang="en">package on</span><span lang="ru">пакет на</span> <a href="https://www.nuget.org/packages/SawKing.DotNetSolutionKit">nuget.org</a>
+      · <span lang="en">package on</span><span lang="ru">пакет на</span> <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a>
       · <a href="samples.html"><span lang="en">generated samples</span><span lang="ru">сгенерированные примеры</span></a></p>
   </div>
 </footer>

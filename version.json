@@ -1,31 +1,29 @@
 {
-  "version": "4.0.0-beta.1",
+  "version": "4.0.0",
   "releaseNotes": {
-    "4.0.0-beta.1": {
-      "headline": "The template and dotskit move to .NET 10, with a faster, DI-backed upgrade engine, SDK preflight, and structured JSONL diagnostics.",
+    "4.0.0": {
+      "headline": ".NET 10 across every project and dotskit, with optional startup migrations, database pool backpressure, streaming S3, and faster upgrades.",
       "highlights": [
-        "All generated projects, Dockerfile, CI workflows, and dotskit itself target .NET 10 (net10.0) with updated 10.x framework and EF Core packages.",
-        "Preflight .NET SDK check: before confirming or writing files, dotskit checks dotnet --list-sdks against the target global.json (honoring rollForward) and stops with an OS-specific install command if the required SDK is missing (--no-build skips it).",
-        "Structured JSONL diagnostics: inside a solution, dotskit writes JSON Lines logs to .dotskit/logs/ (auto-excluded in .git/info/exclude, rotated to 20 runs), mirrors all terminal output and global/expected exceptions, and keeps stdout/stderr clean; --verbose or DOTSKIT_LOG=debug|trace includes external git/dotnet timings.",
-        "Faster multi-service upgrades: installed template hives are cloned (~15 ms) instead of reinstalling per service, generated All.sln membership is read in memory via SolutionProjects.InTree, and base/target template trees stage concurrently (cutting a cold 5-service 63-project upgrade from 57s to 35s).",
-        "Hardened upgrade engine and DI architecture: Core/Planning separation, UpgradeSaga, stateless ReferenceRepair, typed IHttpClientFactory clients with automatic transient HTTP retries, PlanValidator pre-write invariant checks, FileAtoms 5-atom strictness lattice (schema v2 foundation), and Z3 formal specs in spec/planner/.",
-        "Over 30 edge-case fixes across merging, reference repair, and version handling: TypeIndex CS0234 multi-type namespaces and generic/async extension methods, SemVer 2.0 pre-release ordering (-rc to release), 4-number MSBuild diagnostic spans, --allow-dirty rollback on declined confirmation, .slnx and comma-named projects in SolutionProjects, relative/dangling symlinks in FileText, and legacy SolutionReader Hangfire inference.",
-        "Template layer decoupling and skeleton cleanup (#223, #228, #236): DbContextBase unhooked via IDbContextLifecycleHook with EF domain-event pipeline in Framework.DomainEvents/EntityFramework, DB providers decoupled behind IDbErrorClassifier (DatabaseProvider removed), Yarp.ReverseProxy extracted to api-gateway.props, and new Framework.DomainEvents.Tests project.",
-        "Database pool budgeting, backpressure, and runtime hardening (#245, #318): Database:Pool (shared/dedicated) with ApplicationName stamping, per-service metadata self-check, RabbitMQ/Hangfire concurrency defaults, HTTP 503 + Retry-After on pool saturation (keeping command timeouts as 500), System.Diagnostics.Metrics pool meters, S3 Stream overloads (PutAsync(Stream)/GetStreamAsync) with IDisposable, and Docker/solution/CI/resource-leak fixes.",
-        "Optional startup migrations and least-privilege runtime mode (#325): Database:Migrations (ApplyOnStartup, VerifyApplied, SeedOnStartup, separate ConnectionString with ApplicationName stamping and scrubbed logging), read-only SchemaGuard (allowDdl: false with no locks or DDL), HangfireSchemaInitializer for DDL isolation, and --migrate-only CLI mode for K8s initContainers and pre-deploy Jobs."
+        "Every generated project, Dockerfile, CI workflow, and dotskit itself now target .NET 10; 4.0 publishes under SawKing.DotsKit.Template and SawKing.DotsKit.Tool, while .NET 8 fixes continue on branch 3.x.",
+        "Startup schema DDL and migrations are now optional: run --migrate-only in a pre-deploy job or initContainer, and serve traffic under a least-privilege DML-only database role.",
+        "Database pools now budget connections across services sharing a database, report pool metrics, and answer HTTP 503 with Retry-After on pool exhaustion while keeping query timeouts as 500.",
+        "Object storage now streams uploads and downloads directly without buffering large files in memory.",
+        "Shared layers are decoupled so services without domain events, a specific database provider, or an API gateway pull fewer dependencies (breaking type moves are listed in upgrading.md).",
+        "Multi-service upgrades run up to 38% faster on a cold cache by cloning the installed template hive and staging trees in parallel.",
+        "dotskit verifies the required .NET SDK before writing files, writes structured JSONL logs under .dotskit/logs/, and retries transient NuGet and GitHub errors automatically.",
+        "Template releases are verified against GitHub Security Advisories alongside the 48-hour cooldown, stopping installation if an advisory check fails or a release is quarantined."
       ],
       "ru": {
-        "headline": "Шаблон и dotskit переходят на .NET 10: ускоренный движок обновления на DI, preflight-проверка SDK и структурированные JSONL-логи.",
+        "headline": ".NET 10 во всех проектах и в dotskit, опциональные миграции на старте, защита пулов БД, потоковый S3 и ускоренные обновления.",
         "highlights": [
-          "Все генерируемые проекты, Dockerfile, CI-воркфлоу и сам dotskit переведены на .NET 10 (net10.0) с обновлёнными пакетами 10.x.",
-          "Preflight-проверка .NET SDK: до подтверждения и записи файлов dotskit сверяет dotnet --list-sdks с целевым global.json (с учётом rollForward) и останавливается с командой установки под текущую ОС, если нужного SDK нет (--no-build пропускает проверку).",
-          "Структурированные JSONL-логи: внутри решения dotskit пишет диагностику в .dotskit/logs/ (папка автоматически исключается в .git/info/exclude, хранятся последние 20 запусков), зеркалирует весь вывод терминала и исключения, не засоряя stdout/stderr; --verbose или DOTSKIT_LOG=debug|trace добавляют тайминги вызовов git и dotnet.",
-          "Ускорение многосервисных обновлений: установленный hive шаблона клонируется за ~15 ms вместо повторного dotnet new install на каждый сервис, состав All.sln для сгенерированных деревьев читается в памяти через SolutionProjects.InTree, а базовое и целевое деревья генерируются параллельно (холодный прогон 5-сервисного решения на 63 проектах сократился с 57 с до 35 с).",
-          "Укрепление движка и DI-архитектура: выделение Core/Planning, UpgradeSaga, stateless ReferenceRepair, типизированные клиенты IHttpClientFactory с автоматическими ретраями временных сетевых сбоев, runtime-валидатор PlanValidator до первой записи, 5-атомная решётка FileAtoms (фундамент schema v2) и формальные Z3-спеки в spec/planner/.",
-          "Более 30 исправленных краевых багов в слиянии, починке ссылок и работе с версиями: автопочинка CS0234 для namespace с несколькими типами и generic/async extension-методы в TypeIndex, SemVer 2.0 сравнение pre-release (-rc -> релиз), 4-числовые спаны в BuildErrors, откат --allow-dirty при отказе n, поддержка .slnx и имён с запятой в SolutionProjects, относительные и битые симлинки в FileText, и вывод Hangfire в SolutionReader без compose.",
-          "Развязка слоёв и единый скелет шаблона (#223, #228, #236): DbContextBase отвязан через IDbContextLifecycleHook с переносом EF-конвейера событий в Framework.DomainEvents/EntityFramework, провайдеры БД вынесены за IDbErrorClassifier (DatabaseProvider удалён), Yarp.ReverseProxy вынесен в api-gateway.props, добавлен проект Framework.DomainEvents.Tests.",
-          "Бюджет пулов БД, backpressure и рантайм-укрепление (#245, #318): блок Database:Pool (shared/dedicated) с простановкой ApplicationName, self-check по метаданным БД, лимиты конкурентности RabbitMQ/Hangfire, HTTP 503 + Retry-After при исчерпании пула (таймауты запросов остаются 500), метрики System.Diagnostics.Metrics, потоковые перегрузки S3 (PutAsync(Stream)/GetStreamAsync) с IDisposable и фиксы Dockerfile, .sln, CI и утечек ресурсов.",
-          "Опциональные миграции при старте и DML-only режим рантайма (#325): секция Database:Migrations (ApplyOnStartup, VerifyApplied, SeedOnStartup, отдельная ConnectionString с простановкой ApplicationName и маскированием паролей в логах), read-only SchemaGuard (allowDdl: false без блокировок и DDL), HangfireSchemaInitializer для изоляции DDL и CLI-режим --migrate-only для K8s initContainer и pre-deploy Job."
+          "Все генерируемые проекты, Dockerfile, CI-воркфлоу и сам dotskit перешли на .NET 10; 4.0 публикуется под SawKing.DotsKit.Template и SawKing.DotsKit.Tool, а исправления для .NET 8 продолжаются в ветке 3.x.",
+          "DDL схемы и миграции на старте теперь опциональны: запускайте --migrate-only в pre-deploy Job или initContainer, а основной трафик обслуживайте под DML-only ролью БД.",
+          "Пулы БД теперь учитывают общий бюджет соединений между сервисами на одной базе, отдают метрики пула и отвечают HTTP 503 с Retry-After при исчерпании пула, оставляя таймауты запросов на 500.",
+          "Объектное хранилище теперь передаёт и читает файлы потоково без буферизации целиком в памяти.",
+          "Общие слои развязаны, чтобы сервисы без доменных событий, конкретного провайдера БД или API-шлюза не тянули лишние зависимости (несовместимые переносы типов описаны в upgrading.md).",
+          "Холодное обновление многосервисных решений ускорено до 38% за счёт клонирования установленного hive и параллельной подготовки деревьев.",
+          "dotskit проверяет нужный .NET SDK до записи файлов, пишет структурированные JSONL-логи в .dotskit/logs/ и автоматически повторяет временные сбои NuGet и GitHub.",
+          "Релизы шаблона дополнительно проверяются по GitHub Security Advisories вместе с 48-часовым карантином и блокируются при карантине или сбое проверки."
         ]
       }
     },
