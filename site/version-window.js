@@ -22,14 +22,26 @@ window.VersionWindow = (() => {
    the buttons glide a step, unless reduced motion is asked for; the field makes a smooth jump,
    however far the version is, faster than the page does: the window is small. */
 function scrollWindow(list, up, down, onMove) {
-  const inset = () => parseFloat(getComputedStyle(list).scrollPaddingTop);
+  const inset = () => parseFloat(getComputedStyle(list).scrollPaddingTop) || 0;
+  const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const fadeBottom = () => {
+    const raw = getComputedStyle(list).getPropertyValue("--fade-bottom").trim();
+    if (!raw) return 0;
+    return raw.endsWith("rem") ? parseFloat(raw) * rem() : parseFloat(raw) || 0;
+  };
   const offset = (item) => item.getBoundingClientRect().top - list.getBoundingClientRect().top - inset();
+  const maxScroll = () => Math.max(0, list.scrollHeight - list.clientHeight);
+  const halfPage = () => Math.max(80, Math.round((list.clientHeight - inset() - fadeBottom()) * 0.5));
 
-  function to(item, glide) {
-    const top = list.scrollTop + offset(item);
+  function go(targetTop, glide) {
+    const top = Math.max(0, Math.min(maxScroll(), targetTop));
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (glide) list.scrollTo({ top, behavior: still ? "instant" : "smooth" });
     else jumpTo(list, top, 200);
+  }
+
+  function to(item, glide) {
+    go(list.scrollTop + offset(item), glide);
   }
 
   // at once, with no motion: a version kept at the top when the list is drawn anew
@@ -52,15 +64,36 @@ function scrollWindow(list, up, down, onMove) {
     if (item) onMove(item.dataset.version);
   }
 
-  // newer: the top version itself when it is partly scrolled past, else the one before it
+  // newer: step up by half a window inside the current version when partly scrolled past, else step to the previous version
   up.addEventListener("click", () => {
     const item = top();
     if (!item) return;
-    to(offset(item) < -2 ? item : item.previousElementSibling ?? item, true);
+    if (offset(item) < -2) {
+      const itemTop = list.scrollTop + offset(item);
+      const step = halfPage();
+      const target = list.scrollTop - step;
+      go(target - itemTop < step * 0.25 ? itemTop : target, true);
+      return;
+    }
+    to(item.previousElementSibling ?? item, true);
   });
+
+  // older: step down by half a window through a tall version until its bottom clears the fade, then advance to the next version
   down.addEventListener("click", () => {
-    const next = top()?.nextElementSibling;
-    if (next) to(next, true);
+    const item = top();
+    if (!item) return;
+    const listRect = list.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const visibleBottom = listRect.bottom - fadeBottom();
+    if (itemRect.bottom > visibleBottom + 2) {
+      const revealEnd = list.scrollTop + (itemRect.bottom - visibleBottom);
+      const step = halfPage();
+      const target = list.scrollTop + step;
+      go(revealEnd - target < step * 0.25 ? revealEnd : target, true);
+      return;
+    }
+    if (item.nextElementSibling) to(item.nextElementSibling, true);
+    else if (list.scrollTop < maxScroll() - 1) go(maxScroll(), true);
   });
   list.addEventListener("scroll", edges, { passive: true });
   new ResizeObserver(edges).observe(list);
