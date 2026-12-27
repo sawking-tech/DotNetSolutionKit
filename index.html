@@ -34,10 +34,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="site/site.css?v=142">
-<link rel="stylesheet" href="site/hero.css?v=104">
-<script src="site/config.js?v=103"></script>
-<script src="site/boot.js?v=103"></script>
+<link rel="stylesheet" href="site/site.css?v=177">
+<link rel="stylesheet" href="site/hero.css?v=119">
+<script src="site/config.js?v=106"></script>
+<script src="site/boot.js?v=106"></script>
 <!-- Google Tag Manager -->
 <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-NXPKLLLF');</script>
 <!-- End Google Tag Manager -->
@@ -77,9 +77,9 @@
         <h2><span lang="en">On this page</span><span lang="ru">На этой странице</span></h2>
         <ul>
           <li><a href="#top"><span lang="en">DotNetSolutionKit</span><span lang="ru">DotNetSolutionKit</span></a></li>
-          <li><a href="#features"><span lang="en">What you get</span><span lang="ru">Что вы получаете</span></a></li>
-          <li><a href="#install"><span lang="en">Try it</span><span lang="ru">Попробовать</span></a></li>
-          <li><a href="#whats-new"><span lang="en">What's new</span><span lang="ru">Что нового</span></a></li>
+          <li><a href="#install"><span lang="en">Example</span><span lang="ru">Пример</span></a></li>
+          <li><a href="#features"><span lang="en">Capabilities</span><span lang="ru">Возможности</span></a></li>
+          <li><a href="#whats-new"><span lang="en">Releases</span><span lang="ru">Релизы</span></a></li>
           <li><a href="#parameters"><span lang="en">Parameters</span><span lang="ru">Параметры</span></a></li>
           <li><a href="#documentation"><span lang="en">Documentation</span><span lang="ru">Документация</span></a></li>
           <li><a href="#license"><span lang="en">License</span><span lang="ru">Лицензия</span></a></li>
@@ -134,17 +134,113 @@
           <g mask="url(#cut)"><circle class="disc-a" cx="400" cy="198" r="155"/><circle cx="400" cy="198" r="155" fill="url(#disc-b)"/><circle cx="400" cy="198" r="155" fill="url(#disc-c)"/></g>
           <text class="name" x="400" y="276.7" text-anchor="middle">DOTNET SOLUTION KIT</text>
         </svg></h1>
-        <p class="hero__line" lang="en">A configurable <code>dotnet new</code> template and lifecycle toolkit for .NET 10 solutions on PostgreSQL or SQL Server. The template generates microservices with CI, deployment and tests, wired together; flags add the rest. The tool <code>dotskit</code> adds services and flags to a solution, and <code>dotskit upgrade</code> brings the template's later improvements into it under the team's control.</p>
-        <p class="hero__line" lang="ru">Настраиваемый шаблон <code>dotnet new</code> и инструмент сопровождения решений на .NET 10 с PostgreSQL или SQL Server. Шаблон генерирует связанные между собой микросервисы с CI, деплоем и тестами, остальное включается флагами. Инструмент <code>dotskit</code> добавляет в решение сервисы и флаги, а <code>dotskit upgrade</code> приносит в него поздние улучшения шаблона под контролем команды.</p>
-        <p class="hero__line" lang="en"><b>Modular .NET 10 architecture.</b> Each outside system lives in its own project under <code>src/capabilities</code>, so a service carries only the drivers its flags turn on. Database pool backpressure, streaming S3 and <code>--migrate-only</code> startup separation come ready out of the box; <code>dotskit upgrade</code> keeps the solution current via 3-way git merge while keeping your team's code.</p>
-        <p class="hero__line" lang="ru"><b>Модульная архитектура на .NET 10.</b> Каждая внешняя система живёт в отдельном проекте в <code>src/capabilities</code>, и сервис несёт только те драйверы, которые включили его флаги. Бюджет пулов БД с 503 backpressure, потоковый S3 и режим <code>--migrate-only</code> работают из коробки; <code>dotskit upgrade</code> держит решение вровень с шаблоном через трёхсторонний git merge, сохраняя код команды.</p>
-<p class="hero__pkg"><a class="pkg" href="https://www.nuget.org/packages/SawKing.DotsKit.Template"><span class="pkg__where">NuGet</span><span class="pkg__id">SawKing.DotsKit.Template</span></a> <a class="pkg" href="https://www.nuget.org/packages/SawKing.DotsKit.Tool"><span class="pkg__where">NuGet</span><span class="pkg__id">SawKing.DotsKit.Tool</span></a></p>
-        <p class="hero__cmd"><code>dotnet tool install -g SawKing.DotsKit.Tool</code><code>dotskit new -N MyCompany -P MyProduct -S Orders</code></p>
-        <p class="hero__star"><span lang="en">If it saves you time, star it:</span><span lang="ru">Если экономит время - поставьте звезду:</span> <a href="https://github.com/sawking-tech/DotNetSolutionKit">GitHub</a> · <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">Samples</a></p>
+        <p class="hero__subtitle" lang="en">Scaffold and upgrade .NET&nbsp;10 solutions with DDD and Clean Architecture</p>
+        <p class="hero__subtitle" lang="ru">Генератор и инструмент обновления .NET&nbsp;10 решений с DDD и Clean Architecture</p>
+        <div class="hero__cards">
+          <div class="hero__card">
+            <a class="hero__card-bar" href="https://www.nuget.org/packages/SawKing.DotsKit.Template"><span class="hero__card-where">NuGet</span><span class="hero__card-pkg">SawKing.DotsKit.Template</span><span class="hero__card-ext" aria-hidden="true">↗</span></a>
+            <div class="hero__card-body">
+              <h2 class="hero__card-title" lang="en"><code>dotnet new</code> template</h2>
+              <h2 class="hero__card-title" lang="ru">Шаблон <code>dotnet new</code></h2>
+              <p lang="en">Creates a runnable solution (single service or microservices) with PostgreSQL or SQL Server, tests, Docker/Kubernetes and CI in one command. Messaging, S3, secrets, API gateway and analytics turn on with flags.</p>
+              <p lang="ru">Одной командой разворачивает готовое решение (один сервис или микросервисы) с PostgreSQL или SQL Server, тестами, Docker/Kubernetes и CI. Шина, S3, секреты, API-шлюз и аналитика подключаются флагами.</p>
+            </div>
+          </div>
+          <div class="hero__card">
+            <a class="hero__card-bar" href="https://www.nuget.org/packages/SawKing.DotsKit.Tool"><span class="hero__card-where">NuGet</span><span class="hero__card-pkg">SawKing.DotsKit.Tool</span><span class="hero__card-ext" aria-hidden="true">↗</span></a>
+            <div class="hero__card-body">
+              <h2 class="hero__card-title" lang="en"><code>dotskit</code> CLI</h2>
+              <h2 class="hero__card-title" lang="ru">Утилита <code>dotskit</code></h2>
+              <p lang="en">Adds new services and modules to a live project and upgrades an existing project to a newer template version while keeping your team's code. Stop using <code>dotskit</code> at any time - the solution keeps building and running as a plain .NET project.</p>
+              <p lang="ru">Добавляет новые сервисы и модули в живой проект и обновляет ранее созданный проект под новую версию шаблона, сохраняя код команды. Если перестанете пользоваться <code>dotskit</code> - решение продолжит собираться и работать как обычный .NET-проект.</p>
+            </div>
+          </div>
+        </div>
+        <p class="hero__cmd"><code>dotnet tool install -g SawKing.DotsKit.Tool</code></p>
+        <p class="hero__star"><a href="samples.html"><span lang="en">Generated solutions</span><span lang="ru">Примеры готовых решений</span></a><a href="docs.html"><span lang="en">Documentation</span><span lang="ru">Документация</span></a><a href="https://github.com/sawking-tech/DotNetSolutionKit"><span lang="en">Star on GitHub</span><span lang="ru">Поставить звезду на GitHub</span></a></p>
       </div>
     </header>
 
     <main>
+  <!-- ==== INSTALL ==== -->
+  <section id="install">
+    <div class="wrap">
+      <h2 lang="en">Example: a marketplace of three services and a gateway</h2>
+      <h2 lang="ru">Пример: маркетплейс из трёх сервисов и API-шлюза</h2>
+      <p lang="en">A full multi-service solution built step by step with <a href="docs.html#dotskit">dotskit</a> (<a href="https://www.nuget.org/packages/SawKing.DotsKit.Tool">nuget.org</a>):</p>
+      <p lang="ru">Полное решение из нескольких сервисов шаг за шагом с помощью <a href="docs.html#dotskit">dotskit</a> (<a href="https://www.nuget.org/packages/SawKing.DotsKit.Tool">nuget.org</a>):</p>
+      <pre class="rules" lang="en"><code><span class="c"># 0. Install the dotskit CLI once</span>
+<b>dotnet tool install</b> -g SawKing.DotsKit.Tool
+
+<span class="c"># 1. Solution + Identity (Infisical, tenant hierarchy rules, feature flags, audit, CI)</span>
+<b>dotskit new</b> -N Shop -P Market -S Identity --infisical true --hierarchy-rules true \
+  --feature-flags true --audit true --messaging rabbitmq:outbox --github-cicd true
+
+<span class="c"># git lets dotskit merge future template updates into your code</span>
+git init &amp;&amp; git add -A &amp;&amp; git commit -m "Initial scaffold"
+
+<span class="c"># 2. Catalog (S3 object storage + MongoDB beside PostgreSQL)</span>
+<b>dotskit new</b> -S Catalog --storage true --mongodb true --messaging rabbitmq:outbox --yes
+git add -A &amp;&amp; git commit -m "Catalog"
+
+<span class="c"># 3. Orders (RabbitMQ outbox + audit)</span>
+<b>dotskit new</b> -S Orders --messaging rabbitmq:outbox --audit true --yes
+git add -A &amp;&amp; git commit -m "Orders"
+
+<span class="c"># 4. YARP API gateway in front of the services</span>
+<b>dotskit new</b> -S Gateway --api-gateway true --yes
+git add -A &amp;&amp; git commit -m "Gateway"
+
+<span class="c"># 5. Wire another capability into an existing service at any time</span>
+<b>dotskit new</b> -S Orders --mongodb true
+
+<span class="c"># 6. Apply newer template releases while keeping your team's code</span>
+<b>dotskit upgrade</b></code></pre>
+      <pre class="rules" lang="ru"><code><span class="c"># 0. Установить утилиту dotskit один раз</span>
+<b>dotnet tool install</b> -g SawKing.DotsKit.Tool
+
+<span class="c"># 1. Решение + сервис Identity (Infisical, правила доступа, фича-флаги, аудит, CI)</span>
+<b>dotskit new</b> -N Shop -P Market -S Identity --infisical true --hierarchy-rules true \
+  --feature-flags true --audit true --messaging rabbitmq:outbox --github-cicd true
+
+<span class="c"># git нужен, чтобы dotskit сливал обновления шаблона с кодом команды</span>
+git init &amp;&amp; git add -A &amp;&amp; git commit -m "Initial scaffold"
+
+<span class="c"># 2. Сервис Catalog (S3-хранилище и MongoDB рядом с PostgreSQL)</span>
+<b>dotskit new</b> -S Catalog --storage true --mongodb true --messaging rabbitmq:outbox --yes
+git add -A &amp;&amp; git commit -m "Catalog"
+
+<span class="c"># 3. Сервис Orders (шина RabbitMQ с outbox и журнал аудита)</span>
+<b>dotskit new</b> -S Orders --messaging rabbitmq:outbox --audit true --yes
+git add -A &amp;&amp; git commit -m "Orders"
+
+<span class="c"># 4. API-шлюз на YARP перед сервисами</span>
+<b>dotskit new</b> -S Gateway --api-gateway true --yes
+git add -A &amp;&amp; git commit -m "Gateway"
+
+<span class="c"># 5. Новая возможность для уже существующего сервиса в любой момент</span>
+<b>dotskit new</b> -S Orders --mongodb true
+
+<span class="c"># 6. Накатить свежий релиз шаблона, сохранив код команды</span>
+<b>dotskit upgrade</b></code></pre>
+      <p lang="en">Every command previews the exact files it will write and asks before changing disk (<code>--yes</code> skips prompts). Upgrades run as a 3-way git merge: when both your team and the template edited the same file, git opens a normal merge conflict in your IDE. Configuration lives in <code>.dotskit/manifest.json</code> - commit it with the repository.</p>
+      <p lang="ru">Каждая команда сначала показывает список файлов, которые изменит, и просит подтверждение (<code>--yes</code> отключает запрос). Обновление идёт через 3-way git merge: если и команда, и шаблон правили один файл, git откроет обычный конфликт в вашей IDE. Состав решения хранится в <code>.dotskit/manifest.json</code> - храните его в репозитории.</p>
+      <details class="install__alone">
+        <summary><span lang="en">The template alone, via <code>dotnet new</code></span><span lang="ru">Только шаблон, через <code>dotnet new</code></span></summary>
+        <p lang="en">Install the template from <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a> and generate services directly:</p>
+        <p lang="ru">Установите шаблон с <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a> и создавайте сервисы напрямую:</p>
+        <pre class="rules" lang="en"><code><b>dotnet new install</b> SawKing.DotsKit.Template
+<b>dotnet new dotskit</b> -N Shop -P Market -S Orders --solution
+<b>dotnet new dotskit</b> -N Shop -P Market -S Billing</code></pre>
+        <pre class="rules" lang="ru"><code><b>dotnet new install</b> SawKing.DotsKit.Template
+<b>dotnet new dotskit</b> -N Shop -P Market -S Orders --solution
+<b>dotnet new dotskit</b> -N Shop -P Market -S Billing</code></pre>
+        <p lang="en">A solution created with <code>--solution</code> already includes <code>.dotskit/manifest.json</code> and works with <code>dotskit upgrade</code> directly without <code>dotskit init</code>. Add later services via <code>dotskit new</code> so they stay tracked in the manifest.</p>
+        <p lang="ru">Решение с <code>--solution</code> сразу создаёт <code>.dotskit/manifest.json</code> и готово к <code>dotskit upgrade</code> без <code>dotskit init</code>. Новые сервисы удобнее добавлять через <code>dotskit new</code> - они сразу попадают в манифест.</p>
+      </details>
+    </div>
+  </section>
+
   <!-- ==== WHAT YOU GET ==== -->
   <section id="features">
     <div class="wrap">
@@ -153,53 +249,19 @@
       <p class="lede" lang="en">Layers, errors, auth, logging, tests, Docker and CI are in place after the first command. The solution is an ordinary .NET project the team owns, and its first commit is about the product.</p>
       <p class="lede" lang="ru">Слои, ошибки, авторизация, логи, тесты, Docker и CI на месте после первой команды. Решение - обычный .NET-проект, которым владеет команда, и её первый коммит уже про продукт.</p>
       <div class="cols">
-        <p lang="en"><b>A new service in one command.</b> <code>dotskit new</code> adds it to the solution with its layers, references, tests and deployment files in place.</p>
-        <p lang="ru"><b>Новый сервис одной командой.</b> <code>dotskit new</code> добавляет его в решение сразу со слоями, ссылками, тестами и файлами деплоя.</p>
-        <p lang="en"><b>A solution that keeps up.</b> <code>dotskit</code> adds a service or a flag to an existing solution and upgrades it to a new version of the template, keeping the team's changes.</p>
-        <p lang="ru"><b>Решение не отстаёт.</b> <code>dotskit</code> добавляет в готовое решение сервис или флаг и обновляет его до новой версии шаблона, сохраняя правки команды.</p>
-        <p lang="en"><b>The boring part is done.</b> Errors in one format, validation, authorization, health checks, background jobs and one request ID that follows a call through every service and log.</p>
-        <p lang="ru"><b>Рутина уже сделана.</b> Ошибки в одном формате, валидация, авторизация, проверки здоровья, фоновые задачи и один ID запроса, который проходит через все сервисы и логи.</p>
-        <p lang="en"><b>Only what you need.</b> A message bus, secrets from Infisical or Vault, object storage, ClickHouse, MongoDB, email, an audit journal, an API gateway - each is a flag, switched on when you need it.</p>
-        <p lang="ru"><b>Только то, что нужно.</b> Шина сообщений, секреты из Infisical или Vault, объектное хранилище, ClickHouse, MongoDB, почта, журнал аудита, API-шлюз - каждое включается флагом, когда понадобится.</p>
-        <p lang="en"><b>Deployment included.</b> Docker images, compose or Kubernetes, blue-green deployment and CI on GitHub Actions with tests on a real database.</p>
-        <p lang="ru"><b>Деплой в комплекте.</b> Docker-образы, compose или Kubernetes, blue-green деплой и CI на GitHub Actions с тестами на настоящей базе.</p>
-        <p lang="en"><b>See it before you use it.</b> <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">DotNetSolutionKit.Samples</a> holds generated solutions to read through: the full kit, a single service and a gateway with services, generated again from every release, and <code>full-dev</code>, generated from <code>dev</code>, where the next release is built. Each runs its own CI.</p>
-        <p lang="ru"><b>Посмотрите до того, как взять.</b> В <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">DotNetSolutionKit.Samples</a> лежат сгенерированные решения: полный комплект, один сервис и шлюз с сервисами, которые пересобираются из каждого релиза, и ветка <code>full-dev</code>, собранная из <code>dev</code>, где готовится следующий релиз. В каждой работает свой CI.</p>
+        <p lang="en"><b>A new service in one command</b> <code>dotskit new</code> adds it to the solution with its layers, references, tests and deployment files in place.</p>
+        <p lang="ru"><b>Новый сервис одной командой</b> <code>dotskit new</code> добавляет его в решение сразу со слоями, ссылками, тестами и файлами деплоя.</p>
+        <p lang="en"><b>A solution that keeps up</b> <code>dotskit</code> adds a service or a flag to an existing solution and upgrades it to a new version of the template, keeping the team's changes.</p>
+        <p lang="ru"><b>Решение не отстаёт</b> <code>dotskit</code> добавляет в готовое решение сервис или флаг и обновляет его до новой версии шаблона, сохраняя правки команды.</p>
+        <p lang="en"><b>The boring part is done</b> Errors in one format, validation, authorization, health checks, background jobs and one request ID that follows a call through every service and log.</p>
+        <p lang="ru"><b>Рутина уже сделана</b> Ошибки в одном формате, валидация, авторизация, health-чеки, фоновые задачи и один ID запроса, который проходит через все сервисы и логи.</p>
+        <p lang="en"><b>Only what you need</b> A message bus, secrets from Infisical or Vault, object storage, ClickHouse, MongoDB, email, an audit journal, an API gateway - each is a flag, switched on when you need it.</p>
+        <p lang="ru"><b>Только то, что нужно</b> Шина сообщений, секреты из Infisical или Vault, объектное хранилище, ClickHouse, MongoDB, почта, журнал аудита, API-шлюз - каждое включается флагом, когда понадобится.</p>
+        <p lang="en"><b>Deployment included</b> Docker images, compose or Kubernetes, blue-green deployment and CI on GitHub Actions with integration tests against real containers.</p>
+        <p lang="ru"><b>Деплой в комплекте</b> Docker-образы, compose или Kubernetes, blue-green деплой и CI на GitHub Actions с интеграционными тестами в контейнерах.</p>
+        <p lang="en"><b>See it before you use it</b> <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">DotNetSolutionKit.Samples</a> holds generated solutions to read through: the full kit, a single service and a gateway with services, generated again from every release, and <code>full-dev</code>, generated from <code>dev</code>, where the next release is built. Each runs its own CI.</p>
+        <p lang="ru"><b>Посмотрите до того, как взять</b> В <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">DotNetSolutionKit.Samples</a> лежат сгенерированные решения: полный комплект, один сервис и шлюз с сервисами, которые пересобираются из каждого релиза, и ветка <code>full-dev</code>, собранная из <code>dev</code>, где готовится следующий релиз. В каждой работает свой CI.</p>
       </div>
-    </div>
-  </section>
-
-  <!-- ==== INSTALL ==== -->
-  <section id="install">
-    <div class="wrap">
-      <h2 lang="en">Try it in a minute</h2>
-      <h2 lang="ru">Попробуйте за минуту</h2>
-      <p lang="en">Install <a href="docs.html#dotskit">dotskit</a>, the template's tool, from <a href="https://www.nuget.org/packages/SawKing.DotsKit.Tool">nuget.org</a>:</p>
-      <p lang="ru">Установите <a href="docs.html#dotskit">dotskit</a>, инструмент шаблона, с <a href="https://www.nuget.org/packages/SawKing.DotsKit.Tool">nuget.org</a>:</p>
-      <p class="hero__cmd"><code>dotnet tool install -g SawKing.DotsKit.Tool</code></p>
-      <p lang="en">The shared libraries, the solution and the first service, in an empty folder:</p>
-      <p lang="ru">Общие библиотеки, решение и первый сервис, в пустой папке:</p>
-      <p class="hero__cmd"><code>dotskit new -N MyCompany -P MyProduct -S Orders</code></p>
-      <p lang="en">Every next service, and a flag for a service the solution has:</p>
-      <p lang="ru">Каждый следующий сервис и флаг для сервиса, который уже есть:</p>
-      <p class="hero__cmd"><code>dotskit new -S Billing</code><code>dotskit new -S Orders --mongodb true</code></p>
-      <p lang="en">A new version of the template, keeping the team's changes:</p>
-      <p lang="ru">Новая версия шаблона с сохранением правок команды:</p>
-      <p class="hero__cmd"><code>dotskit upgrade</code></p>
-      <details class="install__alone">
-        <summary><span lang="en">The template alone, by <code>dotnet new</code></span><span lang="ru">Только шаблон, через <code>dotnet new</code></span></summary>
-        <p lang="en">Install the template from <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a>:</p>
-        <p lang="ru">Установите шаблон с <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a>:</p>
-        <p class="hero__cmd"><code>dotnet new install SawKing.DotsKit.Template</code></p>
-        <p lang="en">The shared libraries, the solution and the first service:</p>
-        <p lang="ru">Общие библиотеки, решение и первый сервис:</p>
-        <p class="hero__cmd"><code>dotnet new dotskit -N MyCompany -P MyProduct -S Orders --solution</code></p>
-        <p lang="en">Every next service, by the template's short name <code>dotskit</code>:</p>
-        <p lang="ru">Каждый следующий сервис, по короткому имени шаблона <code>dotskit</code>:</p>
-        <p class="hero__cmd"><code>dotnet new dotskit -N MyCompany -P MyProduct -S Billing</code></p>
-        <p lang="en">Such a solution is upgraded by <code>dotskit</code> after <code>dotskit init</code>.</p>
-        <p lang="ru">Такое решение обновляется через <code>dotskit</code> после <code>dotskit init</code>.</p>
-      </details>
     </div>
   </section>
 
@@ -207,8 +269,8 @@
   <section id="whats-new">
     <div class="wrap">
       <div class="releases">
-        <h2 lang="en">🤗 What's new</h2>
-        <h2 lang="ru">🤗 Что нового</h2>
+        <h2 lang="en">Releases</h2>
+        <h2 lang="ru">Релизы</h2>
         <div class="releases__find" role="group" aria-label="Version">
           <p class="releases__hint" role="status"></p>
           <span aria-hidden="true">v</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Major" disabled><span aria-hidden="true">.</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Minor" disabled><span aria-hidden="true">.</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Patch" disabled>
@@ -229,7 +291,7 @@
       <h2 lang="ru">Параметры</h2>
       <div class="scroller">
         <table>
-          <thead><tr><th><span lang="en">Parameter</span><span lang="ru">Параметр</span></th><th><span lang="en">What it does</span><span lang="ru">Что делает</span></th></tr></thead>
+          <thead><tr><th><span lang="en">Parameter</span><span lang="ru">Параметр</span></th><th><span lang="en">Effect</span><span lang="ru">Назначение</span></th></tr></thead>
           <tbody>
             <tr class="top"><td><code>-N</code>, <code>--namespace-root</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>MyCompany</code></span></td><td><span lang="en">Organization name, the root namespace. May be dotted.</span><span lang="ru">Название организации, корневое пространство имён. Может быть с точками.</span></td></tr>
             <tr class="top"><td><code>-P</code>, <code>--product-name</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>Product</code></span></td><td><span lang="en">Product name. May be dotted.</span><span lang="ru">Название продукта. Может быть с точками.</span></td></tr>
@@ -240,9 +302,9 @@
             <tr><td><code>--storage</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#storage">Object storage</a>, S3-compatible.</span><span lang="ru"><a href="docs.html#storage">Объектное хранилище</a>, совместимое с S3.</span></td></tr>
             <tr class="top"><td><code>--messaging</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>none</code></span></td><td><span lang="en"><a href="docs.html#messaging">Message bus</a>: <code>rabbitmq:outbox</code> or <code>rabbitmq:direct</code>.</span><span lang="ru"><a href="docs.html#messaging">Шина сообщений</a>: <code>rabbitmq:outbox</code> или <code>rabbitmq:direct</code>.</span></td></tr>
             <tr><td><code>--api-gateway</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en">An <a href="docs.html#gateway">API gateway</a> on YARP in place of a service, into a solution already there (without <code>--solution</code>).</span><span lang="ru"><a href="docs.html#gateway">API-шлюз</a> на YARP вместо сервиса, в уже существующее решение (без <code>--solution</code>).</span></td></tr>
-            <tr><td><code>--notify</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <span lang="en">none</span><span lang="ru">нет</span></span></td><td><span lang="en">Channels of <a href="docs.html#notifications">notifications</a>: <code>email</code> - through SMTP or Graph API, with a sandbox outside Production; with <code>--messaging</code> other services ask for it by a bus command.</span><span lang="ru">Каналы <a href="docs.html#notifications">уведомлений</a>: <code>email</code> - через SMTP или Graph API, с песочницей вне Production; с <code>--messaging</code> другие сервисы просят письмо командой шины.</span></td></tr>
-            <tr><td><code>--audit</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#audit">Audit journal</a> of entity changes, through the outbox; with <code>--messaging rabbitmq:outbox</code>.</span><span lang="ru"><a href="docs.html#audit">Журнал аудита</a> изменений сущностей, через outbox; с <code>--messaging rabbitmq:outbox</code>.</span></td></tr>
-            <tr class="top"><td><code>--github-cicd</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#ci">CI on GitHub Actions</a>: build, tests on real servers, coverage on demand, secret scan.</span><span lang="ru"><a href="docs.html#ci">CI на GitHub Actions</a>: сборка, тесты на настоящих серверах, покрытие по запросу, поиск секретов.</span></td></tr>
+            <tr><td><code>--notify</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <span lang="en">none</span><span lang="ru">нет</span></span></td><td><span lang="en">Channels of <a href="docs.html#notifications">notifications</a>: <code>email</code> - through SMTP or Graph API, with a sandbox outside Production; with <code>--messaging</code> other services send emails via a bus command.</span><span lang="ru">Каналы <a href="docs.html#notifications">уведомлений</a>: <code>email</code> - через SMTP или Graph API, с песочницей вне Production; с <code>--messaging</code> другие сервисы отправляют письма командой через шину.</span></td></tr>
+            <tr><td><code>--audit</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#audit">Audit journal</a> of entity changes, through the outbox; with <code>--messaging rabbitmq:outbox</code>.</span><span lang="ru"><a href="docs.html#audit">Аудит</a> изменений сущностей через outbox; с <code>--messaging rabbitmq:outbox</code>.</span></td></tr>
+            <tr class="top"><td><code>--github-cicd</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#ci">CI on GitHub Actions</a>: build, integration tests against real containers, coverage on demand, secret scan.</span><span lang="ru"><a href="docs.html#ci">CI на GitHub Actions</a>: сборка, интеграционные тесты в контейнерах, покрытие по запросу, поиск секретов.</span></td></tr>
             <tr><td><code>--deploy</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>compose</code></span></td><td><span lang="en"><a href="docs.html#deployment">Deployment files</a>: <code>compose</code>, <code>k8s</code> or <code>none</code>.</span><span lang="ru"><a href="docs.html#deployment">Файлы развёртывания</a>: <code>compose</code>, <code>k8s</code> или <code>none</code>.</span></td></tr>
             <tr><td><code>--diff-api</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#api-diff">API contract diff</a> on pull requests.</span><span lang="ru"><a href="docs.html#api-diff">Дифф контракта API</a> в пулл-реквестах.</span></td></tr>
             <tr><td><code>--agent</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>claude</code></span></td><td><span lang="en"><a href="docs.html#agents">Rules and skills for an AI agent</a>: <code>claude</code>, <code>opencode</code> or <code>none</code>; with <code>--solution</code>.</span><span lang="ru"><a href="docs.html#agents">Правила и скиллы для ИИ-агента</a>: <code>claude</code>, <code>opencode</code> или <code>none</code>; с <code>--solution</code>.</span></td></tr>
@@ -251,10 +313,10 @@
             <tr><td><code>-H</code>, <code>--hangfire</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>true</code></span></td><td><span lang="en"><a href="docs.html#jobs">Background jobs</a> on Hangfire.</span><span lang="ru"><a href="docs.html#jobs">Фоновые задачи</a> на Hangfire.</span></td></tr>
             <tr><td><code>--feature-flags</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#feature-flags">Feature flags</a>.</span><span lang="ru"><a href="docs.html#feature-flags">Фича-флаги</a>.</span></td></tr>
             <tr><td><code>--hierarchy-rules</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en"><a href="docs.html#hierarchy-rules">Access rules over a tenant tree</a>.</span><span lang="ru"><a href="docs.html#hierarchy-rules">Правила доступа по дереву тенантов</a>.</span></td></tr>
-            <tr><td><code>--test-framework</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>nunit</code></span></td><td><span lang="en">Test framework of the service's tests: <code>nunit</code> or <code>xunit</code> (v3).</span><span lang="ru">Тестовый фреймворк тестов сервиса: <code>nunit</code> или <code>xunit</code> (v3).</span></td></tr>
+            <tr><td><code>--test-framework</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>nunit</code></span></td><td><span lang="en">Test framework: <code>nunit</code> or <code>xunit</code> (v3).</span><span lang="ru">Фреймворк тестирования: <code>nunit</code> или <code>xunit</code> (v3).</span></td></tr>
             <tr><td><code>--http-port</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <span lang="en">free port</span><span lang="ru">свободный порт</span></span></td><td><span lang="en">Port in <code>launchSettings.json</code> and on the host under compose.</span><span lang="ru">Порт в <code>launchSettings.json</code> и на хосте под compose.</span></td></tr>
             <tr><td><code>--solution</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en">Generates the solution: <code>Common</code>, <code>All.sln</code> and the root files, with the first service. Without it, only the service folder, into a solution already there.</span><span lang="ru">Генерирует решение: <code>Common</code>, <code>All.sln</code> и корневые файлы вместе с первым сервисом. Без него - только папка сервиса, в уже существующее решение.</span></td></tr>
-            <tr><td><code>--code-style</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en">The template's <code>.editorconfig</code> in the solution, at suggestion.</span><span lang="ru"><code>.editorconfig</code> шаблона в решении, как предложение.</span></td></tr>
+            <tr><td><code>--code-style</code><span class="default"><span lang="en">default</span><span lang="ru">по умолчанию</span> <code>false</code></span></td><td><span lang="en">The template's <code>.editorconfig</code> in the solution, with suggestion severity.</span><span lang="ru"><code>.editorconfig</code> шаблона в решении с уровнем строгости suggestion.</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -276,8 +338,8 @@
       <p lang="ru">Всё остальное - в <a href="docs.html">документации</a>: архитектура, каждая возможность, эксплуатация, решения по тем частям, что отходят от общепринятой практики, и <a href="docs.html#roadmap">дорожная карта</a>.</p>
       <p lang="en">A solution of an earlier 2.x or 3.x release is brought to the current one by <code>dotskit upgrade</code>: git keeps the team's changes where they merge with the template's, and the rest are conflicts to resolve. See <a href="docs.html#upgrading">upgrading</a>.</p>
       <p lang="ru">Решение более ранней версии 2.x или 3.x приводится к текущей через <code>dotskit upgrade</code>: git сохраняет правки команды там, где они сливаются с правками шаблона, остальное - конфликты, которые разрешает команда. Подробности - в <a href="docs.html#upgrading">обновлении</a>.</p>
-      <p lang="en">What each version brings: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json">version.json</a> and the <a href="https://github.com/sawking-tech/DotNetSolutionKit/releases">releases</a>. How versions are made: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/CONTRIBUTING.md">contributing</a>.</p>
-      <p lang="ru">Что приносит каждая версия: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json">version.json</a> и <a href="https://github.com/sawking-tech/DotNetSolutionKit/releases">релизы</a>. Как выпускаются версии: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/CONTRIBUTING.md">contributing</a>.</p>
+      <p lang="en">Release history: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json">version.json</a> and <a href="https://github.com/sawking-tech/DotNetSolutionKit/releases">releases</a>. Release process: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+      <p lang="ru">История версий: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/version.json">version.json</a> и <a href="https://github.com/sawking-tech/DotNetSolutionKit/releases">релизы</a>. Порядок релизов: <a href="https://github.com/sawking-tech/DotNetSolutionKit/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
       <p lang="en">If the template saves you time, star <a href="https://github.com/sawking-tech/DotNetSolutionKit">DotNetSolutionKit</a> and <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">its Samples</a>, checked by CI on every change. Plans for upcoming releases live in <a href="docs.html#roadmap">the roadmap</a>.</p>
       <p lang="ru">Если шаблон экономит время, поставьте звезду <a href="https://github.com/sawking-tech/DotNetSolutionKit">DotNetSolutionKit</a> и <a href="https://github.com/sawking-tech/DotNetSolutionKit.Samples">Samples</a>, которые проверяются CI при каждом изменении. Планы следующих выпусков - в <a href="docs.html#roadmap">дорожной карте</a>.</p>
     </div>
@@ -294,25 +356,28 @@
   </section>
 
     </main>
+  </div>
+</div>
 
 <footer>
-  <div class="wrap">
-    <p lang="en">Made by <a href="https://sawking.tech/cv">Vladimir Savkin</a>, systems architect, at <a href="https://sawking.tech">sawking.tech</a>.</p>
-    <p lang="ru">Сделал <a href="https://sawking.tech/cv">Владимир Савкин</a>, системный архитектор, <a href="https://sawking.tech">sawking.tech</a>.</p>
-    <p><span lang="en">Source on</span><span lang="ru">Исходники на</span> <a href="https://github.com/sawking-tech/DotNetSolutionKit">GitHub</a>
-      · <span lang="en">package on</span><span lang="ru">пакет на</span> <a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a>
-      · <a href="samples.html"><span lang="en">generated samples</span><span lang="ru">сгенерированные примеры</span></a></p>
+  <div class="footer__main">
+    <p class="footer__author" lang="en">Made by <a href="https://sawking.tech/cv">Vladimir Savkin</a>, systems architect.</p>
+    <p class="footer__author" lang="ru">Автор - <a href="https://sawking.tech/cv">Владимир Савкин</a>, системный архитектор.</p>
+    <p class="footer__links"><a href="https://github.com/sawking-tech/DotNetSolutionKit">GitHub</a><a href="https://www.nuget.org/packages/SawKing.DotsKit.Template">nuget.org</a><a href="samples.html"><span lang="en">Samples</span><span lang="ru">Примеры</span></a><a href="docs.html"><span lang="en">Docs</span><span lang="ru">Документы</span></a></p>
+  </div>
+  <div class="footer__bar">
+    <span lang="en">Made at <a href="https://sawking.tech">SawKing Tech</a></span><span lang="ru">Сделано в <a href="https://sawking.tech">SawKing Tech</a></span>
   </div>
 </footer>
-  </div>
-</div>
 </div>
 
-<script src="site/panel.js?v=103"></script>
+<script src="site/typography.js?v=2"></script>
+<script src="site/panel.js?v=118"></script>
+<script src="site/copy.js?v=4"></script>
 <script src="site/sections.js?v=103"></script>
-<script src="site/jump.js?v=138"></script>
-<script src="site/version-window.js?v=3"></script>
-<script src="site/releases.js?v=144"></script>
+<script src="site/jump.js?v=139"></script>
+<script src="site/version-window.js?v=5"></script>
+<script src="site/releases.js?v=145"></script>
 <script src="site/params.js?v=2"></script>
 <script>
 /* Transitions come back only once the panel and the sheet stand where storage says - two frames

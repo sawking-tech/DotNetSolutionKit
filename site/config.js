@@ -7,6 +7,8 @@ window.SITE = {
   name: "DotNetSolutionKit",
   // the prefix of what the browser remembers: theme, language, the side of the panel
   key: "dnsk",
+  // verified discrete font-scale presets shared by boot.js and typography.js
+  fontScales: [1, 1.15, 1.25],
   // where a document's source lives; a document's path is appended to it
   repo: "https://github.com/sawking-tech/DotNetSolutionKit/blob/master/",
   // the repository of generated samples for samples.html: its branches, their files and the reports
@@ -21,7 +23,7 @@ window.SITE = {
   shelf: [
     { group: ["Getting started", "С чего начать"], docs: [
       ["dotskit", "docs/getting-started/dotskit", ["dotskit at a glance", "dotskit - оглавление"], true],
-      ["gives", "docs/getting-started/what-it-gives", ["What the template gives", "Что даёт шаблон"], true],
+      ["gives", "docs/getting-started/what-it-gives", ["Included in the template", "Состав шаблона"], true],
       ["template", "docs/getting-started/template", ["Generating a solution", "Генерация решения"], true],
       ["layout", "docs/getting-started/layout", ["The layout of a solution", "Устройство решения"], true],
       ["tool", "docs/getting-started/tool", ["The dotskit tool", "Инструмент dotskit"], true],
@@ -63,7 +65,7 @@ window.SITE = {
     { group: ["Operations", "Эксплуатация"], docs: [
       ["docker", "docs/operations/docker", ["Docker", "Docker"], true],
       ["deployment", "docs/operations/deployment", ["Deployment", "Развёртывание"], true],
-      ["health", "docs/operations/health", ["Health", "Здоровье"], true],
+      ["health", "docs/operations/health", ["Health checks", "Проверки готовности (Health)"], true],
       ["startup-checks", "docs/operations/startup-checks", ["Startup checks", "Проверки при старте"], true],
       ["switching-off", "docs/operations/switching-dependencies-off", ["Switching dependencies off", "Отключение зависимостей"], true],
     ]},
@@ -72,10 +74,10 @@ window.SITE = {
       ["adr-002", "docs/adr/002-repositories-on-specifications", ["ADR-002: Repositories on specifications", "ADR-002: репозитории на спецификациях"], true],
       ["adr-003", "docs/adr/003-api-schema-generation", ["ADR-003: The API document from the built application", "ADR-003: документ API из собранного приложения"], true],
       ["adr-004", "docs/adr/004-product-version-by-hand", ["ADR-004: The product version by hand", "ADR-004: версия продукта вручную"], true],
-      ["adr-005", "docs/adr/005-testing-a-service", ["ADR-005: How a service is tested", "ADR-005: как тестируется сервис"], true],
+      ["adr-005", "docs/adr/005-testing-a-service", ["ADR-005: Service testing", "ADR-005: тестирование сервиса"], true],
       ["adr-006", "docs/adr/006-json-metadata-key-convention", ["ADR-006: JSON metadata keys", "ADR-006: ключи метаданных в JSON"], true],
       ["adr-007", "docs/adr/007-code-style", ["ADR-007: One code style, owned by the formatters", "ADR-007: единый стиль кода, за который отвечают форматтеры"], true],
-      ["adr-008", "docs/adr/008-no-ai-attribution-in-history", ["ADR-008: No AI attribution in a commit — anywhere, ever", "ADR-008: нет атрибуции ИИ в коммите — нигде и никогда"], true],
+      ["adr-008", "docs/adr/008-no-ai-attribution-in-history", ["ADR-008: No AI attribution in a commit - anywhere, ever", "ADR-008: нет атрибуции ИИ в коммите - нигде и никогда"], true],
       ["adr-009", "docs/adr/009-the-structure-of-the-template", ["ADR-009: The structure of the template - common & capabilities", "ADR-009: структура шаблона - common и capabilities"], true],
       ["adr-010", "docs/adr/010-high-blast-radius-files", ["ADR-010: Files with a wide blast radius", "ADR-010: файлы с широким радиусом действия"], true],
       ["adr-011", "docs/adr/011-supply-chain-security", ["ADR-011: Supply chain - publishing, quarantine, and what the tool trusts", "ADR-011: цепочка поставки - публикация, карантин и доверие"], true],

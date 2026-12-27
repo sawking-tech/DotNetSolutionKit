@@ -100,7 +100,10 @@ function jumpTo(scroller, top, half = JUMP.half) {
 document.addEventListener("click", (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const id = decodeURIComponent(link.hash.slice(1));
+  // Do not hijack hash-routed navigation on samples.html (branches, files, back links).
+  if (link.closest("#branches, .sample-tabs, #explorer, #inline-tree, #doc p.meta")) return;
+  let id;
+  try { id = decodeURIComponent(link.hash.slice(1)); } catch { return; }
   const target = id === "top" ? document.body : document.getElementById(id);
   if (!target) return;
   event.preventDefault();

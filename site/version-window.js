@@ -37,7 +37,8 @@ function scrollWindow(list, up, down, onMove) {
     const top = Math.max(0, Math.min(maxScroll(), targetTop));
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (glide) list.scrollTo({ top, behavior: still ? "instant" : "smooth" });
-    else jumpTo(list, top, 200);
+    else if (typeof jumpTo === "function") jumpTo(list, top, 200);
+    else list.scrollTo({ top, behavior: "instant" });
   }
 
   function to(item, glide) {
@@ -170,8 +171,8 @@ function versionField(parts, list, versions, to, options = {}) {
   }
 
   parts.forEach((part, i) => {
-    part.placeholder = cut(versions[0])[i] ?? "0";
-    part.disabled = false;
+    part.placeholder = versions.length ? (cut(versions[0])[i] ?? "0") : "0";
+    part.disabled = !versions.length;
     let kept = "";
     // a part taken in hand is selected, so what is typed replaces the key the field showed
     part.addEventListener("focus", () => { kept = part.value; part.select(); });
@@ -208,7 +209,10 @@ function versionField(parts, list, versions, to, options = {}) {
   });
   function setVersions(next) {
     split = next.map(cut);
-    if (split.length) parts.forEach((part, i) => { part.placeholder = split[0][i] ?? "0"; });
+    parts.forEach((part, i) => {
+      part.placeholder = split.length ? (split[0][i] ?? "0") : "0";
+      part.disabled = !split.length;
+    });
   }
 
   return { show, clear, setVersions };

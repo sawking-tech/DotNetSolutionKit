@@ -2,6 +2,7 @@
    One file so the pages cannot drift apart - that is what happened when each had its own copy. */
 /* ==== TOKENS ==== */
 :root {
+  color-scheme: dark;
   /* the ladder: a colour and a pixel size per rung, as in docs/visual-metaphor.md */
   --rung-2: #3d5a80;
   --rung-4: #5e8ca8;
@@ -19,6 +20,7 @@
   --line: #24314f;
   --text: #e6ecf5;
   --muted: #93a2bc;
+  --link: #7cc4fa;
   --focus: var(--rung-8);
   /* the accent as text: amber holds up on a dark ground, but on white it needs to go gold to stay
      readable - same hue, enough contrast to read at body size */
@@ -33,6 +35,7 @@
   --l-line: #ccd6e8;
   --l-text: #14203a;
   --l-muted: #5a6a8a;
+  --l-link: #1d4ed8;
   --l-focus: var(--rung-8);        /* the same amber in both themes - the accent belongs to the ladder */
   --l-focus-text: #9a6c0c;         /* gold: the amber of the ladder, deep enough to read on white */
   --l-sheen-1: #16233f; --l-sheen-2: #24645a; --l-sheen-3: #d9a11f;
@@ -46,32 +49,44 @@
   --measure: 68ch;
   --gap: 1.5rem;
   --radius: 10px;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-scale: 1;
+  --code-size: 0.84rem;
 
   /* the sheet-and-panel layout: its own set of names, kept apart from the page palette */
   --app-bg: var(--ground);
   --panel-2: #1b2540;
   --ink: var(--text);
-  --barh: 53px;
-  --panelw: 272px;
+  --barh: 54px;
+  --panelw: 320px;
   --maxw: 920px;   /* narrow enough that an open panel still leaves the sheet a margin */
   --gut: 20px;
+  /* WHG-style recessed slit shadow cast by the sheet edge onto the docked panel */
+  --slit-strong: rgb(0 0 0 / 0.45);
+  --slit-mid: rgb(0 0 0 / 0.18);
+  --slit-soft: rgb(0 0 0 / 0.04);
 }
 
 /* The theme: "auto" follows the device, "light" and "dark" are the reader's own choice. The
    attribute is set on <html> before the first paint, so the page never flashes the wrong palette.
    One block of assignments, used by both the explicit choice and the device's. */
 :root[data-theme="light"] {
+  color-scheme: light;
   --ground: var(--l-ground); --ground-deep: var(--l-ground-deep);
   --panel: var(--l-panel); --panel-2: var(--l-panel-2);
-  --line: var(--l-line); --text: var(--l-text); --muted: var(--l-muted); --focus: var(--l-focus); --focus-text: var(--l-focus-text); --done: var(--l-done); --now: var(--l-now); --wait: var(--l-wait);
+  --line: var(--l-line); --text: var(--l-text); --muted: var(--l-muted); --link: var(--l-link); --focus: var(--l-focus); --focus-text: var(--l-focus-text); --done: var(--l-done); --now: var(--l-now); --wait: var(--l-wait);
   --sheen-1: var(--l-sheen-1); --sheen-2: var(--l-sheen-2); --sheen-3: var(--l-sheen-3);
+  --slit-strong: rgb(0 0 0 / 0.14); --slit-mid: rgb(0 0 0 / 0.05); --slit-soft: rgb(0 0 0 / 0.01);
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="auto"] {
+    color-scheme: light;
     --ground: var(--l-ground); --ground-deep: var(--l-ground-deep);
     --panel: var(--l-panel); --panel-2: var(--l-panel-2);
-    --line: var(--l-line); --text: var(--l-text); --muted: var(--l-muted); --focus: var(--l-focus); --focus-text: var(--l-focus-text); --done: var(--l-done); --now: var(--l-now); --wait: var(--l-wait);
+    --line: var(--l-line); --text: var(--l-text); --muted: var(--l-muted); --link: var(--l-link); --focus: var(--l-focus); --focus-text: var(--l-focus-text); --done: var(--l-done); --now: var(--l-now); --wait: var(--l-wait);
     --sheen-1: var(--l-sheen-1); --sheen-2: var(--l-sheen-2); --sheen-3: var(--l-sheen-3);
+    --slit-strong: rgb(0 0 0 / 0.14); --slit-mid: rgb(0 0 0 / 0.05); --slit-soft: rgb(0 0 0 / 0.01);
   }
 }
 
@@ -94,13 +109,18 @@
    Both overflows sit on <html>, which hands them to the window; on <body> overflow-x would make the body
    a scroll container of its own, and the sticky bar and panel would stop sticking. No smooth scrolling
    here: a link to a place on the page jumps there (site/jump.js) instead of crawling the page through. */
-html { overflow-x: hidden; overflow-y: scroll; }
+:root[data-font-body="system"] { --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-font-body="serif"] { --font-sans: Georgia, "Times New Roman", serif; }
+:root[data-font-mono="system"] { --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace; }
+
+html { font-size: calc(17px * var(--font-scale, 1)); overflow-x: hidden; overflow-y: scroll; scrollbar-color: var(--line) var(--ground-deep); scrollbar-width: thin; }
+.side-body, .days-scroll, .scroller, pre { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 
 body {
   margin: 0;
   background: var(--ground);
   color: var(--text);
-  font: 400 17px/1.6 "IBM Plex Sans", system-ui, sans-serif;
+  font: 400 1rem/1.62 var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -110,13 +130,19 @@ body {
 h1, h2, h3 { font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 0.6em;
              text-wrap: balance; }
 p, li, td, th, figcaption { text-wrap: pretty; }
-h2 { font-size: clamp(1.4rem, 1rem + 1.4vw, 2rem); }
-h3 { font-size: 1.05rem; }
+h2 { font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.75rem); }
+h3 { font-size: 1.08rem; }
 p { margin: 0 0 1em; max-width: var(--measure); }
-a { color: var(--text); text-decoration-color: var(--line); text-underline-offset: 3px; }
-a:hover { text-decoration-color: var(--focus); }
+a { color: var(--link); text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
+    text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--link); text-decoration-color: var(--link); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
-code, .num { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.92em; }
+code, pre, .num { font-family: var(--font-mono); }
+code, .num { font-size: 0.9em; }
+:not(pre) > code { background: color-mix(in srgb, var(--line) 42%, transparent); border: 0; border-radius: 5px;
+  padding: 0.1em 0.36em; font-size: 0.87em; color: var(--text); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:is(h1, h2, h3, h4) > code { background: none; padding: 0; font-size: 0.95em; color: inherit; font-weight: inherit; }
+pre > code { font-size: inherit; }
 
 /* The measure of the content and the gutter it keeps from the edge - the padding is what stops
    the text touching the border when an open panel narrows the sheet. */
@@ -129,6 +155,7 @@ code, .num { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0
 /* The air between sections belongs inside the column, not around it: the rule down each side is
    drawn on .wrap, so padding on the section itself would fall outside it and break the line. */
 section { padding-block: 0; }
+section[id] { scroll-margin-top: var(--barh); }
 section > .wrap { padding-block: clamp(1.6rem, 3.4vw, 2.7rem); }
 section + section > .wrap { border-top: 1px solid var(--line); }
 
@@ -136,34 +163,25 @@ section + section > .wrap { border-top: 1px solid var(--line); }
 /* The bar and the panel's head are one line across the page: same height, same ground, same rule
    under them. The height belongs to --barh and nothing else may add to it - the padding lives on
    .bar-inner, so that a stray padding here cannot push the two out of step. */
-.bar { font-size: 0.95rem; }
-.bar__mark { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; text-decoration: none; }
+.bar { container-name: bar; container-type: inline-size; font-size: 15px; line-height: 1.2; }
+.bar__mark { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
 .bar__mark svg { width: 22px; height: 22px; flex: none; }
 /* The bar is navigation, not a caption: its links carry the text colour and a little weight, so
    they read as places to go. Muted grey made them look disabled, on the light theme especially. */
-.bar a { text-decoration: none; color: var(--text); font-weight: 500; padding: 0.3rem 0.55rem; border-radius: 6px; }
-.bar a:hover { color: var(--text); background: var(--panel); }
+.bar a { text-decoration: none; color: var(--text); font-weight: 500; padding: 6px 9px; border-radius: 6px; white-space: nowrap; flex-shrink: 0; line-height: 1.2; }
+.bar a:hover { color: var(--text); background: var(--panel-2); }
 .bar a[aria-current="page"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--focus); border-radius: 0; }
 .bar__mark, .bar__mark:hover { color: var(--text); background: none; }
 
 /* ==== LAYOUT: the sheet and the panel ========================================================
-   A push panel, by the rules of the site layout spec: it slides out and moves the whole frame -
-   header included - because moving only the middle would let the panel lie over the header, leaving
-   the page both shifted and covered at once. The page yields the panel's width minus the free
-   gutter, never less than zero; on a wide screen it yields nothing, there being nothing to yield.
-
-   Layer order: the sheet sits above the panel, so the panel comes out from under its edge; the bar
-   runs at the sheet's width and sits higher still; the footer is above the panel as well, or the
-   panel would land on top of it.
-
-   #below is the sheet - opaque, above the panel, so a closed panel hides exactly under its edge.
-   #sidebar is the panel: a sticky column the browser keeps in place by itself, with no recomputing
-   on scroll. Wide window (body.wide): the side gutter is wider than the panel, so the panel simply
-   stands in it and the sheet never moves. Narrow: the panel sits under the sheet with a negative
-   margin, taking no space, and opening slides the two apart to meet.
-
-   The panel pushes the content, it never covers it - no scrim, no click trap, closed by the button
-   that opened it. */
+   Push-panel layout driven by the finite-state machine in site/panel.js (aligned with WHG
+   panels.md DOCK-S1..S2, DOCK-T1..T5, DOCK-I1..I3):
+   - #below (the sheet, z-20) sits above #sidebar (z-15), opaque, with overflow-x:clip so wide
+     content inside the page can never bleed over the panel or swallow its clicks.
+   - #sidebar (position:fixed, z-15) stands flush against the sheet edge with 0px gap and 0px
+     overlap. On narrow screens (< 912px) opening shifts the whole sheet (bar included) with no
+     scrim; on medium screens (912..1191px) the sheet squeezes beside the panel; on wide screens
+     (>= 1192px) the panel stays docked beside the full-width sheet. */
 /* Nothing moves while the page is laying itself out. The panel's place comes from storage and is
    applied by a script, so without this the sheet and the panel slid apart on every refresh - the
    opening animation played for a state that was never closed. The class comes off after the first
@@ -173,88 +191,124 @@ section + section > .wrap { border-top: 1px solid var(--line); }
    is its last: no sheet sliding aside, no letters changing size. boot.js caps the wait. */
 .unlaid #main { visibility: hidden; }
 
-#main{position:relative;z-index:10}
-  #cols{display:flex;align-items:flex-start}
-  /* The sheet is the page: capped at --maxw and centred, so the rules down the sides of the content
-     are the edges of the sheet itself. Left to fill the window it grew two blank margins with no
-     edge to them, and the panel's zone showed as a third. */
-  #below{position:relative;z-index:2;width:100%;max-width:var(--maxw);margin:0 auto;min-height:100vh;
-    background:var(--app-bg);
-    transform:translateX(var(--shift,0px));transition:transform .25s}
-  /* The panel is glass: what is behind it shows through, softened. It keeps its place in the layer
-     order - under the sheet, sliding out from its edge - so it is the panel that takes the clicks
-     landing on it. */
-  #sidebar{position:sticky;top:0;height:100vh;width:var(--panelw);flex:none;order:2;z-index:1;
-    display:flex;flex-direction:column;border-left:1px solid var(--line);
-    background:color-mix(in srgb,var(--panel) 72%,transparent);backdrop-filter:blur(16px);
-    margin-left:calc(-1 * var(--panelw));
-    transform:translateX(var(--panel-shift,0px));transition:transform .25s}
-  body.side-left #sidebar{order:0;margin-left:0;margin-right:calc(-1 * var(--panelw));
-    border-left:0;border-right:1px solid var(--line)}
-  body.no-anim #sidebar,body.no-anim #below{transition:none}
-  body.wide #sidebar{margin-left:0;margin-right:0}
-  body.wide.side-left #sidebar{margin-left:var(--gapend,0px);margin-right:0}
-  /* the button lives on the side the panel comes from, so the hand goes where the panel will be */
-  /* the bar is the flex row the ordering depends on: without it `order` does nothing at all */
-  .bar{position:sticky;top:0;z-index:30;min-height:var(--barh);box-sizing:border-box;
-    background:color-mix(in srgb,var(--ground-deep) 82%,transparent);
+#main{position:relative;overflow-x:clip}
+  #cols{position:relative;min-height:100vh}
+  #below{position:relative;z-index:20;display:flex;flex-direction:column;
+    width:var(--sheet-w,min(100%,var(--maxw)));
+    margin-left:var(--sheet-x,auto);margin-right:var(--sheet-mr,auto);
+    min-width:0;min-height:100vh;background:var(--app-bg);overflow-x:clip;
+    transform:translateX(var(--shell-shift,0px));
+    transition:transform .26s cubic-bezier(.22,1,.36,1),width .26s cubic-bezier(.22,1,.36,1),margin-left .26s cubic-bezier(.22,1,.36,1)}
+  #below > main{flex:1;display:flex;flex-direction:column}
+  #below > main.wrap{width:100%}
+  #below > main > section:last-child{flex:1;display:flex;flex-direction:column}
+  #below > main > section:last-child > .wrap{flex:1;width:100%}
+  #sidebar{position:fixed;top:0;bottom:var(--panel-bottom,0px);left:var(--panel-x,0px);width:var(--panel-w,var(--panelw));
+    z-index:15;display:flex;flex-direction:column;
+    border-left:0;border-right:1px solid var(--line);
+    background:var(--panel);
+    visibility:hidden;pointer-events:none;
+    transition:left .26s cubic-bezier(.22,1,.36,1),width .26s cubic-bezier(.22,1,.36,1),visibility 0s linear .26s}
+  body[data-panel-side="left"] #sidebar{border-left:1px solid var(--line);border-right:0}
+  #sidebar::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:linear-gradient(to right,var(--slit-strong) 0px,var(--slit-mid) 14px,var(--slit-soft) 32px,transparent 56px)}
+  body[data-panel-side="left"] #sidebar::before{
+    background:linear-gradient(to left,var(--slit-strong) 0px,var(--slit-mid) 14px,var(--slit-soft) 32px,transparent 56px)}
+  body[data-panel-open="true"] #sidebar{visibility:visible;pointer-events:auto;
+    transition:left .26s cubic-bezier(.22,1,.36,1),width .26s cubic-bezier(.22,1,.36,1),visibility 0s}
+  body[data-panel-layout="wide"] #burger,body[data-panel-layout="wide"] #side-close{display:none}
+  /* WHG DOCK-T5 viewport freeze/settle during fine-pointer drag-resize */
+  body[data-viewport-frozen],body[data-viewport-settling]{width:var(--vw,100%);overflow-x:visible}
+  :root:has(body[data-viewport-frozen]){scrollbar-width:none}
+  body[data-viewport-settling]{transition:width .26s cubic-bezier(.22,1,.36,1)}
+  body.no-anim #sidebar,body.no-anim #below,body.no-anim footer,
+  body[data-resizing="true"] #sidebar,body[data-resizing="true"] #below,
+  body[data-resizing="true"] footer,body[data-resizing="true"]{transition:none !important}
+  /* the bar and the panel's head share the exact same fixed height (--barh) so their bottom rules
+     always meet pixel-for-pixel at any font preset or viewport width */
+  .bar{position:sticky;top:0;z-index:30;height:var(--barh);box-sizing:border-box;
+    background:color-mix(in srgb,var(--ground-deep) 86%,transparent);
     backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-  .bar-inner{display:flex;align-items:center;gap:10px;padding-top:9px;padding-bottom:9px;flex-wrap:nowrap}
+  .bar-inner{height:100%;display:flex;align-items:center;gap:10px;padding-top:0;padding-bottom:0;flex-wrap:nowrap}
   #burger{order:9}
-  body.side-left #burger{order:-1}
-  body.wide #below{flex:0 0 auto;width:var(--bw);max-width:none;margin:0;transform:none}
-  body.wide .wrap{width:var(--maxw);max-width:none;margin-left:var(--cl,0px);margin-right:0}
-  body.wide .bar .wrap,body.wide .doc{padding-inline:var(--gut)}
-  body.wide .ribbon .wrap{margin-left:var(--gutter,0px)}
-  body.wide .bar{width:var(--maxw);margin-left:var(--cl,0px)}
-  body.wide .bar .wrap{width:100%;margin-left:0}
-  body.wide #burger{display:none}
+  body[data-panel-side="left"] #burger{order:-1}
   .spacer{flex:1}
-  /* the head of the panel: the title takes the room, the two buttons sit against the far edge */
-  .side-head{flex:none;display:flex;align-items:center;gap:6px;padding:10px 12px;
-    min-height:var(--barh);box-sizing:border-box;
+  /* the head of the panel: exact same --barh height and 1px bottom rule as .bar */
+  .side-head{flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;
+    height:var(--barh);box-sizing:border-box;
     background:color-mix(in srgb,var(--ground-deep) 82%,transparent);backdrop-filter:blur(12px);
     border-bottom:1px solid var(--line)}
-  .side-head #side-swap{margin-left:auto}
-  #burger,#side-lang,#side-theme,#side-swap,#side-close{flex:none;width:34px;height:34px;font-size:16px;line-height:1;
-    background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:8px;
-    cursor:pointer;font-family:inherit}
-  #burger:hover,#side-lang:hover,#side-theme:hover,#side-swap:hover,#side-close:hover{background:var(--panel-2)}
-  #side-lang,#side-theme,#side-swap,#side-close{width:28px;height:28px;font-size:13px}
+  #burger,#side-settings,#side-lang,#side-theme,#side-swap,#side-close{flex:none;display:inline-flex;align-items:center;
+    justify-content:center;padding:0;width:36px;height:36px;font-size:22px;line-height:1;
+    background:var(--panel-2);border:1px solid color-mix(in srgb,var(--line) 60%,var(--muted));
+    color:var(--ink);border-radius:8px;cursor:pointer;font-family:inherit;
+    transition:border-color .15s,background .15s}
+  #burger:hover,#side-settings:hover,#side-lang:hover,#side-theme:hover,#side-swap:hover,#side-close:hover{
+    border-color:var(--focus);background:color-mix(in srgb,var(--panel-2) 82%,var(--focus))}
+  #side-settings[aria-expanded="true"]{border-color:var(--focus);background:color-mix(in srgb,var(--focus) 16%,var(--panel-2))}
+  #side-settings,#side-lang,#side-theme,#side-swap,#side-close{width:30px;height:30px;font-size:16px}
   /* two letters where the others carry one glyph: the box keeps its height and takes the width it needs */
-  #side-lang{width:auto;min-width:28px;padding:0 6px;font-size:11px;font-weight:600;letter-spacing:.03em}
+  #side-lang{width:auto;min-width:32px;padding:0 7px;font-size:12px;font-weight:600;letter-spacing:.03em}
   .side-head #side-lang{margin-left:auto}
-  body.wide #side-close{display:none}
+  .side-settings{flex:none;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--ground-deep);
+    display:grid;gap:10px;font-size:13px}
+  .side-settings[hidden]{display:none}
+  .side-settings__row{display:grid;gap:5px}
+  .side-settings__label{font-size:12px;color:var(--muted);font-weight:500}
+  .side-settings__group{display:flex;gap:5px;flex-wrap:nowrap}
+  .side-settings__btn{flex:1;min-width:0;padding:6px 6px;border-radius:6px;
+    border:1px solid var(--line);background:var(--panel);color:var(--text);
+    font-family:var(--font-sans);font-size:12.5px;line-height:1.2;cursor:pointer;white-space:nowrap}
+  .side-settings__btn:hover{border-color:var(--focus);background:var(--panel-2)}
+  .side-settings__btn[aria-pressed="true"]{border-color:var(--focus);
+    background:color-mix(in srgb,var(--focus) 16%,var(--panel-2));color:var(--focus-text);font-weight:600}
+  .side-settings__btn[data-body="plex"]{font-family:"IBM Plex Sans",system-ui,sans-serif}
+  .side-settings__btn[data-body="system"]{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .side-settings__btn[data-body="serif"]{font-family:Georgia,"Times New Roman",serif}
+  .side-settings__btn[data-mono="plex"]{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:11.5px}
+  .side-settings__btn[data-mono="system"]{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:11.5px}
   .side-title{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
-  /* The bar never wraps. What gives way on a narrow screen is, in order: the word beside the mark -
-     the magnifier still says whose site this is - then the gutter, then the link to the repository,
-     which the footer carries anyway. The links that move around the site itself always stay. */
+  /* The bar never wraps and adapts to its own inline size (working both on narrow viewports and
+     when the sheet is squeezed beside an open side panel). What gives way, in order: the word beside
+     the mark, then tighter link spacing, and only on narrow phones the repository link. */
   @media (max-width: 560px) {
     :root{--gut:12px}
+  }
+  @container bar (max-width: 660px) {
     .bar__mark{font-size:0;gap:0}
+  }
+  @container bar (max-width: 540px) {
+    .bar-inner{gap:4px}
+    .bar a:not(.bar__mark){padding:5px 6px;font-size:14px}
+  }
+  @container bar (max-width: 440px) {
     .bar a[href^="https://github.com"]{display:none}
-    /* then the room around the links, so that four of them in Russian still fit beside the burger;
-       the mark keeps its size */
-    .bar-inner{gap:2px}
-    .bar a:not(.bar__mark){padding:0.3rem 0.35rem;font-size:0.9rem}
   }
-  @media (max-width: 380px) {
-    .bar a:not(.bar__mark){padding:0.3rem 0.2rem;font-size:0.8rem;white-space:nowrap}
+  @container bar (max-width: 390px) {
+    .bar a:not(.bar__mark){padding:5px 5px;font-size:13px}
   }
-  @media (max-width: 340px) {
-    .bar a:not(.bar__mark){padding:0.3rem 0.15rem;font-size:0.74rem}
+  @container bar (max-width: 345px) {
+    .bar a:not(.bar__mark){padding:4px 3px;font-size:12px}
   }
-  .side-body{flex:1;min-height:0;overflow-y:auto;padding:10px 12px 16px}
+  .side-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 24px}
   .side-body > .side-h:first-child{margin-top:2px}
-  /* The shelf of documents inside the panel. It lives here rather than with the documentation page,
-     because both pages carry the same panel and a second copy of these rules would drift. */
-  .side-body h2 { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin: 1.6rem 0 0.5rem; }
-  .side-body h2:first-of-type { margin-top: 0; }
-  .side-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
-  .side-body a { display: block; padding: 0.32rem 0.6rem; border-radius: 6px; text-decoration: none; font-size: 0.95rem; color: var(--muted); }
-  .side-body a:hover { background: var(--panel); color: var(--text); }
-  .side-body a[aria-current="page"] { background: var(--panel); color: var(--text); box-shadow: inset 2px 0 0 var(--focus); }
+  /* WHG-style grouped navigation tree: section heading + indented group with subtle left tree guide
+     and soft tinted active pill (no left accent stripe). */
+  .side-body h2 { font-size: 0.82rem; font-weight: 600;
+    color: var(--muted); padding: 0 0.25rem; margin: 1.3rem 0 0.5rem; }
+  .side-body h2:first-of-type { margin-top: 0.15rem; }
+  .side-body h2:not(:first-of-type) { padding-top: 1.05rem;
+    border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+  .side-body ul { list-style: none; margin: 0 0 0 0.45rem; padding: 0.1rem 0 0.15rem 0.9rem;
+    border-left: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    display: grid; gap: 0.2rem; }
+  .side-body a { display: block; padding: 0.4rem 0.7rem; border-radius: 8px; text-decoration: none;
+    font-size: clamp(14px, 0.94rem, 17px); line-height: 1.4; color: var(--text); }
+  .side-body a:hover { background: var(--panel-2); color: var(--text); }
+  .side-body a[aria-current="page"] {
+    background: color-mix(in srgb, var(--focus) 16%, var(--panel-2));
+    color: var(--focus-text); font-weight: 600; }
 
 /* ==== HERO: the filter itself ==== */
 /* The field is an upright sheet, 9:16, the same shape on every screen: on a phone it takes the
@@ -308,14 +362,19 @@ section + section > .wrap { border-top: 1px solid var(--line); }
 .hero__line b { font-weight: 600; color: var(--focus-text); }
 
 /* ==== CONTENT ==== */
-.lede { font-size: clamp(1.05rem, 1rem + 0.5vw, 1.3rem); }
-/* Two balanced columns of running text: the browser fills them to the same height by itself, which
-   a grid of two boxes cannot do - there one side always ends short. One column below 640px. */
-.cols { columns: 2; column-gap: var(--gap); }
-/* A paragraph may run over the fold between the columns: forbidding it leaves whole paragraphs to
-   be shuffled about, and one side always ends short of the other. */
-.cols > p { margin-top: 0; }
-@media (max-width: 640px) { .cols { columns: 1; } }
+.lede { font-size: clamp(1.05rem, 1rem + 0.4vw, 1.24rem); max-width: none; }
+/* Two balanced columns of feature cards matching the hero/samples card system. */
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 1.2rem; }
+.cols > p {
+  margin: 0; max-width: none; padding: 1.05rem 1.2rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  font-size: 0.95rem; line-height: 1.55;
+}
+.cols > p > b:first-child {
+  display: block; margin-bottom: 0.4rem;
+  color: var(--focus-text); font-weight: 600; font-size: 1rem; line-height: 1.3;
+}
+@media (max-width: 680px) { .cols { grid-template-columns: 1fr; gap: 0.8rem; } }
 /* A table inside a cell: the numbers that prove the line stand right under it, so it is set
    smaller and without a ground of its own - it is part of the sentence, not a second table. */
 .mini { width: auto; margin: 0.6rem 0 0.8rem; border-collapse: collapse; font-size: 0.88em; }
@@ -336,8 +395,72 @@ section + section > .wrap { border-top: 1px solid var(--line); }
 .tab-panel { display: none; padding-top: 1rem; }
 .tabs:has(#variant-b:checked) .panel-b, .tabs:has(#variant-a:checked) .panel-a { display: block; }
 
-.rules { font-family: "IBM Plex Mono", monospace; font-size: 0.86rem; line-height: 1.75; margin: 0; padding: 1.2rem 1.3rem; overflow-x: auto; background: var(--ground-deep); border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); }
-.rules b { color: var(--text); font-weight: 500; }
+.rules { font-family: var(--font-mono); font-size: var(--code-size); line-height: 1.5; margin: 0; padding: 1rem 3.2rem 1rem 1.2rem; overflow-x: auto; background: #300a24; border: 1px solid #4a193a; border-radius: var(--radius); color: #eeeeec; scrollbar-color: #5c284b transparent; }
+.rules b { color: #8ae234; font-weight: 500; }
+.rules .c { color: #ad7fa8; }
+
+/* Unified single-command capsule (.cmd-pill) and multi-line code-block copy wrapper (site/copy.js) */
+.cmd-pill {
+  display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0;
+  background: #300a24; border: 1px solid #4a193a; border-radius: 8px; overflow: hidden;
+  vertical-align: top;
+}
+.cmd-pill--block { margin: 0.75rem 0 1.1rem; }
+.cmd-pill > code {
+  display: block; flex: 1; min-width: 0;
+  font: 400 clamp(12.5px, var(--code-size), 15.5px)/1.5 var(--font-mono);
+  color: #eeeeec; background: transparent; border: 0; border-radius: 0;
+  padding: 0.55rem 0.95rem; white-space: nowrap; overflow-x: auto;
+  scrollbar-color: #5c284b transparent;
+}
+.cmd-pill > code::before { content: "$ "; color: #8ae234; }
+.cmd-pill > code b { color: #8ae234; font-weight: 500; }
+.cmd-pill__copy {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; padding: 0; border: 0; border-left: 1px solid #4a193a;
+  background: rgba(255, 255, 255, 0.03); color: #c8a2c8; cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.cmd-pill__copy:hover { color: #eeeeec; background: #431434; }
+.cmd-pill__copy.is-copied { color: #8ae234; background: rgba(138, 226, 52, 0.12); }
+@media (max-width: 520px) {
+  .cmd-pill > code { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+}
+
+.code-copy { position: relative; margin: 1rem 0; }
+#install .code-copy { margin: 0.45rem 0 0.9rem; }
+.code-copy > pre { margin: 0 !important; padding-right: 4.8rem; }
+.code-copy--one > pre { padding: 0.7rem 3.4rem 0.7rem 1rem; line-height: 1.45; }
+.code-copy.is-wrapped > pre,
+.code-copy.is-wrapped > pre code { white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; }
+.code-copy__actions {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.code-copy--one .code-copy__actions { top: 50%; transform: translateY(-50%); }
+.code-copy__btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel);
+  color: var(--muted);
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.code-copy__btn:hover { color: var(--text); border-color: var(--focus); background: var(--panel-2); }
+.code-copy__btn[aria-pressed="true"] { color: var(--focus-text); border-color: var(--focus); background: color-mix(in srgb, var(--focus) 14%, var(--panel-2)); }
+.code-copy__btn.is-copied { color: #1f9d4c; border-color: #1f9d4c; }
+.code-copy.code-copy--term > pre {
+  background: #300a24; border: 1px solid #4a193a; border-radius: var(--radius);
+  color: #eeeeec; scrollbar-color: #5c284b transparent;
+}
+.code-copy.code-copy--term > pre code { color: #eeeeec; background: none; border: 0; padding: 0; }
+.code-copy.code-copy--term > pre b { color: #8ae234; font-weight: 500; }
+.code-copy.code-copy--term > pre .c { color: #ad7fa8; }
+.code-copy--term .code-copy__btn {
+  border-color: #5c284b; background: #300a24; color: #c8a2c8;
+}
+.code-copy--term .code-copy__btn:hover { color: #eeeeec; border-color: #8ae234; background: #431434; }
+.code-copy--term .code-copy__btn[aria-pressed="true"] { color: #8ae234; border-color: #8ae234; background: #431434; }
+.code-copy--term .code-copy__btn.is-copied { color: #8ae234; border-color: #8ae234; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -361,8 +484,15 @@ th { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
 /* when a roadmap item started and ended, under its status: a line of its own, so the table keeps three columns on a phone */
 /* a parameter's default, under its name: the description keeps the width, on a phone too */
 /* the columns keep their width when the rest of the parameters open, so the rows already seen do not move */
-#parameters table { table-layout: fixed; }
-#parameters th:first-child { width: 16.5rem; }
+#parameters .scroller {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  overflow-x: auto; margin-bottom: 1.2rem;
+}
+#parameters table { table-layout: auto; }
+#parameters thead th { background: var(--ground-deep); padding: 0.65rem 1.05rem; }
+#parameters td { padding: 0.72rem 1.05rem; }
+#parameters tbody tr:last-child td { border-bottom: 0; }
+#parameters th:first-child, #parameters td:first-child { width: 1%; white-space: nowrap; padding-left: 1.05rem; padding-right: 1.4rem; }
 #parameters td:first-child code { white-space: nowrap; }
 .default { display: block; margin-top: 0.3rem; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
 /* The parameters go by what they shape, the databases together, the secrets together; closed, the table
@@ -382,24 +512,50 @@ th { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
 .params__hide, .params__all:checked + .params__more .params__show { display: none; }
 .params__all:checked + .params__more .params__hide { display: inline; }
 .params__all:checked + .params__more > [aria-hidden] { transform: rotate(180deg); }
-@media (max-width: 480px) { .params__more { flex: 1; height: 2rem; } }
-/* on a phone a parameter's description goes under its name, at the full width */
-@media (max-width: 560px) {
+@media (max-width: 480px) { .params__more { flex: 1; min-height: 2.4rem; } }
+/* on a narrow screen a parameter's description goes under its name, at the full width */
+@media (max-width: 640px) {
   #parameters thead { display: none; }
-  #parameters tr { display: block; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+  #parameters tr { display: block; padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); }
+  #parameters tbody tr:last-child { border-bottom: 0; }
   #parameters td { display: block; padding: 0; border: 0; }
+  #parameters td:first-child { width: auto; white-space: normal; padding: 0; }
   #parameters td + td { margin-top: 0.4rem; }
 }
 .when { display: block; margin-top: 0.25rem; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
 
-/* The rule above the footer runs at the width of the content, not of the window: a line across
-   the whole page would cut the sheet off from the panel standing beside it. */
-footer { padding-block: 0 4rem; color: var(--muted); font-size: 0.9rem; }
-footer .wrap { border-top: 1px solid var(--line); padding-top: 2.5rem; }
-footer p { max-width: var(--measure); }
+/* Full-width footer above the docked side panel (WHG .footer-bottom pattern, z-25 > #sidebar z-15):
+   author and links sit in the main band, the bottom bar credits SawKing Tech across the full width. */
+footer {
+  position: relative; z-index: 25;
+  background: var(--app-bg); border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 0.9rem; padding: 0;
+}
+body[data-panel-layout="push"] footer {
+  transform: translateX(var(--shell-shift, 0px));
+  transition: transform .26s cubic-bezier(.22, 1, .36, 1);
+}
+.footer__main {
+  width: var(--sheet-w, min(100%, var(--maxw)));
+  margin-left: var(--sheet-x, auto); margin-right: var(--sheet-mr, auto);
+  padding: 1.8rem var(--gut);
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0.55rem 2rem;
+  transition: width .26s cubic-bezier(.22, 1, .36, 1), margin-left .26s cubic-bezier(.22, 1, .36, 1);
+}
+body.no-anim .footer__main, body[data-resizing="true"] .footer__main { transition: none !important; }
+.footer__main p { margin: 0; max-width: none; }
+.footer__links { display: inline-flex; flex-wrap: wrap; gap: 0.35rem 1.15rem; }
+.footer__author { color: var(--text); }
+.footer__bar {
+  background: var(--ground-deep); border-top: 1px solid var(--line);
+  padding: 0.85rem var(--gut); text-align: center;
+  font-size: 0.82rem; color: var(--muted);
+}
+.footer__bar a { color: var(--text); text-decoration-color: var(--line); }
 
 @media (max-width: 700px) {
-  body { font-size: 16px; }
+  html { font-size: calc(16px * var(--font-scale, 1)); }
   .logo { width: min(230px, 56vw); }
   .hero__line { font-size: 0.92rem; max-width: 30ch; }
   /* The mark stays in the middle of the field on every screen: it is the centre of the picture,
@@ -414,11 +570,15 @@ footer p { max-width: var(--measure); }
    in the wide layout .wrap is set back to --maxw, so widening only .wrap left a 2K monitor with a
    narrower column than a laptop. */
 @media (min-width: 1600px) {
-  :root { --maxw: 1240px; }
-  body { font-size: 18px; }
+  :root { --maxw: 1240px; --gut: 36px; }
+  html { font-size: calc(18.5px * var(--font-scale, 1)); }
 }
 @media (pointer: coarse) {
   .hero__inner { padding-bottom: 2rem; }
+  #burger, #side-settings, #side-theme, #side-swap, #side-close { min-width: 40px; min-height: 40px; }
+  #side-lang { min-width: 40px; min-height: 40px; }
+  .side-settings__btn { min-height: 38px; }
+  .params__more, .releases__up, .releases__down, .releases__preview-toggle { min-height: 40px; }
 }
 
 /* ==== WHAT'S NEW ============================================================================
@@ -431,19 +591,18 @@ footer p { max-width: var(--measure); }
    window, where reading ends and the thumb lies; on a touch screen only the buttons move the window -
    it takes no swipe, so a finger on it scrolls the page and the page never gets stuck in the list.
    Without scripts, or when the file does not come, only the link to the releases stays. */
+#whats-new > .wrap { container-name: releases; container-type: inline-size; }
 .releases {
-  /* the field and the buttons are as tall as the heading's line, so the line reads as one; the hit area is wider than the look */
-  --control: 2.4rem;
-  /* the section is as wide as the text, the site's measure: the wheel moves the list only over its text,
-     and the field and the buttons stand at the text's right edge */
-  max-width: var(--measure);
+  /* the field and the buttons stay fixed in px so scaling body text never pushes controls off-screen */
+  --control: 38px;
+  max-width: none;
   position: relative; display: grid; align-items: center; column-gap: 0.5rem;
-  grid-template-columns: 1fr auto auto auto auto;
-  grid-template-areas: "title find up down preview" "list list list list list" "all all all all all";
-}
-.releases:not(:has(.releases__preview-toggle:not([hidden]))) {
   grid-template-columns: 1fr auto auto auto;
   grid-template-areas: "title find up down" "list list list list" "all all all all";
+}
+.releases:has(.releases__preview-toggle:not([hidden])) {
+  grid-template-columns: 1fr auto auto auto auto;
+  grid-template-areas: "title find up down preview" "list list list list list" "all all all all all";
 }
 .releases > h2 { grid-area: title; margin: 0; }
 .releases__find { grid-area: find; z-index: 3; } /* above the window, whose mask makes a layer of its own: the hint under the field lies over the text */
@@ -454,13 +613,13 @@ footer p { max-width: var(--measure); }
 .releases__all { grid-area: all; }
 
 .releases__find {
-  position: relative; display: inline-flex; align-items: center; height: var(--control); padding: 0 0.85rem; box-sizing: border-box;
+  position: relative; display: inline-flex; align-items: center; height: var(--control); padding: 0 12px; box-sizing: border-box;
   border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
-  font-family: "IBM Plex Mono", monospace; font-size: 0.9rem; color: var(--muted);
+  font-family: "IBM Plex Mono", monospace; font-size: 14px; color: var(--muted); white-space: nowrap;
 }
 .releases__find:focus-within { border-color: var(--focus); }
 .releases__find input {
-  width: 3ch; padding: 0; text-align: center; font: inherit; color: var(--text);
+  width: 1.8ch; padding: 0; text-align: center; font: inherit; color: var(--text);
   background: none; border: 0; border-bottom: 1px dashed var(--line); outline: none;
 }
 .releases__find input:focus { border-bottom-color: var(--focus); }
@@ -477,16 +636,16 @@ footer p { max-width: var(--measure); }
 @media (prefers-reduced-motion: reduce) { .releases--refused { animation: none; } }
 
 .releases__up, .releases__down, .releases__preview-toggle {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-  min-width: var(--control); height: var(--control); padding: 0 0.85rem; box-sizing: border-box;
-  cursor: pointer; font: inherit; font-size: 0.86rem; color: var(--muted);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: var(--control); height: var(--control); padding: 0 13px; box-sizing: border-box;
+  cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); white-space: nowrap;
   background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
 }
 .releases__preview-toggle[hidden] { display: none; }
 .releases__up:hover:not(:disabled), .releases__down:hover:not(:disabled), .releases__preview-toggle:hover { color: var(--text); border-color: var(--focus); }
 .releases__preview-toggle[aria-pressed="true"] { color: var(--text); border-color: var(--focus); }
 .releases__preview-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 999px; }
-.releases__up:disabled, .releases__down:disabled { opacity: 0.4; cursor: default; }
+.releases__up:disabled, .releases__down:disabled { opacity: 0.52; cursor: default; }
 .releases__up::after, .releases__down::after, .releases__preview-toggle::after { content: ""; position: absolute; inset: -0.4rem -0.15rem; }
 
 .releases__list {
@@ -525,12 +684,12 @@ footer p { max-width: var(--measure); }
      holds the swipe back from the page */
   .releases__list { overflow-y: hidden; overscroll-behavior: auto; touch-action: pan-y; }
 }
-@media (max-width: 480px) {
+@container releases (max-width: 600px) {
   /* the heading, the field and the newer-button stay on one line; the older-button goes under the window */
-  .releases { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down preview preview" "all all all"; }
-  .releases:not(:has(.releases__preview-toggle:not([hidden]))) { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down down down" "all all all"; }
-  .releases { --control: 2rem; }
-  .releases__find { padding-inline: 0.65rem; font-size: 0.85rem; }
+  .releases { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down down down" "all all all"; }
+  .releases:has(.releases__preview-toggle:not([hidden])) { grid-template-columns: 1fr auto auto; grid-template-areas: "title find up" "list list list" "down preview preview" "all all all"; }
+  .releases { --control: 34px; }
+  .releases__find { padding-inline: 10px; font-size: 13.5px; }
   .releases__up { padding: 0; }
   .releases__up .releases__say { display: none; }
   .releases__list { height: 30rem; margin-bottom: 0.6rem; }
@@ -538,6 +697,11 @@ footer p { max-width: var(--measure); }
   .releases__item:nth-child(1) .releases__headline { font-size: 1.25rem; }
   .releases__item:nth-child(2) .releases__headline { font-size: 1.12rem; }
   .releases__item:nth-child(3) .releases__headline { font-size: 1.04rem; }
+}
+@container releases (max-width: 440px) {
+  .releases { row-gap: 0.45rem; grid-template-columns: auto 1fr; grid-template-areas: "title title" "find up" "list list" "down down" "all all"; }
+  .releases:has(.releases__preview-toggle:not([hidden])) { grid-template-columns: auto 1fr; grid-template-areas: "title title" "find up" "list list" "down preview" "all all"; }
+  .releases__up { justify-self: start; }
 }
 
 /* The veil of a jump (site/jump.js): a layer over what is seen of the scroller, under the bar, that blurs

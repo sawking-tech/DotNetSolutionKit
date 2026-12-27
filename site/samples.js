@@ -27,11 +27,10 @@ const raw = (branch, path) =>
 const DAY_MS = 86400000, WEEK = 7, YEAR_DAYS = 365;
 const ISO_DAY = "YYYY-MM-DD".length;
 const GRID = {
-  fadeDays: 30,        // a pass turns to ice, a failure to dark red, over this many days without a run
-  passStepDays: 2,     // a pass turns a step bluer every this many days, so the steps are told apart
+  fadeDays: 30,        // a pass cools to blue and a failure darkens over this many quiet days
   pastWeeks: 52,       // a year back
-  futureWeeks: 8,      // the weeks after today that fade out
-  aheadInView: 6,      // weeks after today in view when the grid opens on a narrow screen
+  futureWeeks: 0,      // end the calendar strictly at today, no trailing future columns
+  aheadInView: 0,      // scroll right to today on narrow screens
 };
 const CARD = {
   gap: 10,             // px between a day and its card
@@ -52,6 +51,7 @@ const FRAME = {
 
 const el = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 // Days are the reader's own, as on a GitHub profile: a run at 22:53 UTC is the next day in Omsk.
 const pad2 = (n) => String(n).padStart(2, "0");
 const localDay = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
@@ -76,13 +76,102 @@ function plural(n, one, few, many) {
 }
 const days = (n) => T(n === 1 ? "day" : "days", plural(n, "день", "дня", "дней"));
 
+const ABOUT_RU = {
+  single: "Один сервис с настройками по умолчанию: PostgreSQL, Hangfire, Docker Compose и GitHub Actions CI.",
+  gateway: "Два сервиса за YARP API-шлюзом, который проверяет JWT-токен один раз и прокидывает пользователя дальше.",
+  full: "Полный набор флагов (3 сервиса: Orders, Billing, Notifications): шина RabbitMQ с transactional outbox, Infisical, фича-флаги, API-diff, иерархия прав тенантов, S3-хранилище, ClickHouse, MongoDB и почта.",
+  "full-alt": "Альтернативный стек (2 сервиса): SQL Server, xUnit, секреты из HashiCorp Vault, манифесты Kubernetes и журнал аудита поверх outbox.",
+  "full-dev": "Конфигурация full, пересобираемая напрямую из ветки разработки dev при каждом изменении шаблона.",
+  lifecycle: "Проверка обновлений на живом решении: ветка стартует с раннего релиза шаблона (ещё без dotskit), получает коммит с кодом команды в Orders, переходит под dotskit, обновляется до текущей версии и получает новый сервис и флаги. Каждый шаг идёт отдельным коммитом со сборкой и тестами - правки команды остаются на месте.",
+};
+
+const ABOUT_EN = {
+  lifecycle: "Upgrade proof on a live solution: starts from an earlier template release (before dotskit), adds a team commit in Orders, adopts dotskit, upgrades to the current release, and adds a service and flags. Every step is a separate commit that builds and passes tests while keeping the team's code.",
+};
+
+const LIFECYCLE_CMDS = {
+  en: [
+    "# 1. Solution created on an older template release (without dotskit)",
+    "dotnet new DotNetSolutionKit -N ST -P DotNetSolutionKit.Samples -S Orders --solution --github-cicd true --messaging rabbitmq:outbox --storage true",
+    "dotnet new DotNetSolutionKit -N ST -P DotNetSolutionKit.Samples -S Billing --messaging rabbitmq:outbox --storage true",
+    "# 2. Team commits custom code, then dotskit adopts and upgrades the solution to the new version (preserving team edits)",
+    "dotskit init --template-version 3.0.0 --yes",
+    "dotskit upgrade --all-at-once --yes",
+    "# 3. Extend the upgraded solution with a new service and flags",
+    "dotskit new -S Catalog --mongodb true --notify email --yes",
+    "dotskit new -S Orders --clickhouse true --yes",
+    "dotskit new -S Billing --feature-flags true --force --yes",
+    "dotskit new -S Orders --code-style true --yes",
+  ],
+  ru: [
+    "# 1. Исходное решение создано на более старом релизе шаблона (без dotskit)",
+    "dotnet new DotNetSolutionKit -N ST -P DotNetSolutionKit.Samples -S Orders --solution --github-cicd true --messaging rabbitmq:outbox --storage true",
+    "dotnet new DotNetSolutionKit -N ST -P DotNetSolutionKit.Samples -S Billing --messaging rabbitmq:outbox --storage true",
+    "# 2. Команда коммитит свой код; dotskit берёт решение под контроль и обновляет до новой версии (сохраняя правки команды)",
+    "dotskit init --template-version 3.0.0 --yes",
+    "dotskit upgrade --all-at-once --yes",
+    "# 3. Обновлённое решение расширяется новым сервисом и дополнительными флагами",
+    "dotskit new -S Catalog --mongodb true --notify email --yes",
+    "dotskit new -S Orders --clickhouse true --yes",
+    "dotskit new -S Billing --feature-flags true --force --yes",
+    "dotskit new -S Orders --code-style true --yes",
+  ],
+};
+
+const visibleVariants = (list) => (Array.isArray(list) ? list.filter((v) => v && v.branch && v.branch !== "canary") : []);
+
+function localizedAbout(variant) {
+  if (!variant) return "";
+  const en = ABOUT_EN[variant.branch] || variant.about;
+  const ru = ABOUT_RU[variant.branch] || variant.about;
+  return T(esc(en || ""), esc(ru || ""));
+}
+
+function generationCommands(variant) {
+  const gens = variant?.generate;
+  if (!Array.isArray(gens) || !gens.length) return [];
+  const latest = gens[gens.length - 1];
+  if (!Array.isArray(latest?.commands)) return [];
+  return latest.commands.map((cmd) => (cmd.startsWith("dotskit ") ? cmd : `dotnet new DotNetSolutionKit ${cmd}`));
+}
+
+function formatShellLines(lines) {
+  return lines.map((line) => {
+    if (line.startsWith("#")) return `<span class="c">${esc(line)}</span>`;
+    const m = line.match(/^((?:dotnet\s+new\s+\S+|dotskit\s+\S+))(.*)$/);
+    return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : esc(line);
+  }).join("\n");
+}
+
+function renderCommandsBlock(variant) {
+  if (variant?.branch === "lifecycle") {
+    return `<div class="sample-cmds"><p class="sample-cmds__label">${STR.lifecycleSteps}</p>`
+      + `<pre lang="en"><code>${formatShellLines(LIFECYCLE_CMDS.en)}</code></pre>`
+      + `<pre lang="ru"><code>${formatShellLines(LIFECYCLE_CMDS.ru)}</code></pre></div>`;
+  }
+  const cmds = generationCommands(variant);
+  if (!cmds.length) return "";
+  return `<div class="sample-cmds"><p class="sample-cmds__label">${STR.generatedWith}</p><pre><code>${formatShellLines(cmds)}</code></pre></div>`;
+}
+
 const STR = {
   failed: T("The samples did not load. They are on GitHub:", "Примеры не загрузились. Они есть на GitHub:"),
   fileFailed: T("This file did not load. Open it on GitHub:", "Файл не загрузился. Откройте его на GitHub:"),
   title: T("Generated samples", "Сгенерированные примеры"),
   intro: T(
-    `Solutions generated by the template, one per combination of flags, from <a href="${SAMPLES_GH}">${S_CFG.repo.split("/")[1]}</a>. Their files are in the panel.`,
-    `Решения, созданные шаблоном, по одному на сочетание флагов, из <a href="${SAMPLES_GH}">${S_CFG.repo.split("/")[1]}</a>. Их файлы - в панели.`),
+    `Ready-to-run .NET 10 solutions generated by <a href="${TEMPLATE_GH}">DotNetSolutionKit</a> for different flag combinations (<a href="${SAMPLES_GH}">${S_CFG.repo.split("/")[1]}</a>). Pick a configuration below to browse its folder hierarchy, generation commands, and source files.`,
+    `Готовые .NET 10 решения, сгенерированные шаблоном <a href="${TEMPLATE_GH}">DotNetSolutionKit</a> под разные сочетания флагов (репозиторий <a href="${SAMPLES_GH}">${S_CFG.repo.split("/")[1]}</a>). Выберите вариант ниже, чтобы посмотреть структуру папок, команды генерации и исходный код.`),
+  openOnGitHub: T("Open on GitHub ↗", "Открыть на GitHub ↗"),
+  generatedWith: T("Generation commands", "Команды генерации"),
+  lifecycleSteps: T("Steps built and tested in this branch", "Шаги, проверенные сборкой и тестами в этой ветке"),
+  filesTitle: T("Repository files", "Файлы и структура решения"),
+  folderKind: T("folder", "папка"),
+  fileKind: T("file", "файл"),
+  filesCount: (n) => `${n} ${T(n === 1 ? "file" : "files", plural(n, "файл", "файла", "файлов"))}`,
+  ciSection: T("CI verification", "Проверка в CI"),
+  ciNote: T(
+    "Every sample branch builds and runs integration tests in GitHub Actions. Vivid green is a fresh run; while the code stays unchanged, no rerun is needed and the cell gradually cools to blue.",
+    "Каждая ветка примеров собирается и проходит интеграционные тесты в GitHub Actions. Ярко-зелёная клетка - свежий прогон; пока код не меняется, перезапуск не нужен, и клетка постепенно синеет."),
   days: T("CI of the branch by day", "CI ветки по дням"),
   streak: (n) => `${T("green for", "зелёная")} ${n} ${days(n)} ${T("in a row", "подряд")}`,
   sinceRun: (n) => n === 0 ? T("last run today", "последний прогон сегодня")
@@ -90,18 +179,21 @@ const STR = {
   runsYear: (n) => `${n} ${T(n === 1 ? "run" : "runs", plural(n, "прогон", "прогона", "прогонов"))} ${T("in a year", "за год")}`,
   unchanged: (n) => n === 0 ? T("regenerated that day", "пересобрана в этот день")
     : `${n} ${days(n)} ${T("without changes", "без изменений")}`,
-  noRunThatDay: T("no run that day", "в этот день прогона не было"),
+  noRunOk: T("CI green, no rerun needed", "CI зелёный, перезапуск не нужен"),
+  noRunBad: T("CI red, no changes since", "CI красный, правок не было"),
   newRelease: T("regenerated from a new version", "пересобрана из новой версии"),
   run: T("run in Actions", "прогон в Actions"),
   passed: T("passed", "прошёл"),
   failedRun: T("failed", "упал"),
   from: T("generated from", "собрана из"),
   lastRun: T("Last run", "Последний прогон"),
+  coverageTitle: T("Coverage", "Покрытие"),
   testsTitle: T("Tests", "Тесты"),
   linesTitle: T("Line coverage", "Покрытие строк"),
   branchesTitle: T("Branch coverage", "Покрытие ветвей"),
   of: T("of", "из"),
-  failedTests: (n) => `${n} ${T("failed", plural(n, "упал", "упали", "упали"))}`,
+  allPassed: T("100% passed · 0 failed", "100 % прошли · 0 упало"),
+  failedTests: (n) => `${n} ${T("failed", plural(n, "упал", "упали", "упало"))}`,
   sincePrevious: "since the previous release / к прошлому релизу",
   releases: T("By release", "По релизам"),
   release: T("Generated from", "Собрана из"),
@@ -110,7 +202,7 @@ const STR = {
   tests: T("Tests", "Тесты"),
   lines: T("Lines", "Строки"),
   branches: T("Branches", "Ветви"),
-  date: T("Last run", "Последний прогон"),
+  date: T("Date", "Дата"),
   noReports: T("No CI reports in this branch yet.", "В этой ветке ещё нет отчётов CI."),
   onGitHub: T("on GitHub", "на GitHub"),
   rawFile: T("raw", "исходный текст"),
@@ -159,24 +251,35 @@ const state = { variants: [], data: new Map(), branch: null, dir: "", file: null
 async function getJson(url) {
   // revalidated every time: a branch changes on GitHub without this page changing
   const response = await fetch(url, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`${response.status} ${url}`);
+  if (!response.ok) {
+    const err = new Error(`${response.status} ${url}`);
+    err.status = response.status;
+    throw err;
+  }
   return response.json();
 }
 
 const lastRun = (report) => report.runs[report.runs.length - 1];
 
 async function loadBranch(variant) {
-  const out = { variant, reports: [], files: [] };
+  const out = { variant, reports: [], files: [], complete: true };
+  if (!variant?.branch) return out;
   try {
     // each branch keeps its reports in a folder of its own name, so merged branches keep both
     const dir = `reports/${variant.branch}`;
     const index = await getJson(raw(variant.branch, `${dir}/index.json`));
-    out.reports = (await Promise.all(index.map((entry) =>
-      getJson(raw(variant.branch, `${dir}/${entry.file}`)).catch(() => null)))).filter(Boolean);
+    let missed = false;
+    const loaded = await Promise.all(index.map((entry) =>
+      getJson(raw(variant.branch, `${dir}/${entry.file}`)).catch(() => { missed = true; return null; })));
+    out.reports = loaded.filter(Boolean);
+    out.complete = !missed;
     // the newest report lists the files the branch has now
     out.reports.sort((a, b) => lastRun(b).started.localeCompare(lastRun(a).started));
     out.files = out.reports[0]?.files ?? [];
-  } catch { /* a branch without reports yet still shows in the list */ }
+  } catch (err) {
+    // 404 means a branch has no reports yet; any other error marks the snapshot incomplete so cache is kept.
+    out.complete = err?.status === 404;
+  }
   return out;
 }
 
@@ -184,13 +287,14 @@ const loading = new Map();
 function ensureBranch(name) {
   if (!loading.has(name)) {
     const variant = state.variants.find((v) => v.branch === name);
+    if (!variant) return Promise.resolve({ variant: { branch: name, about: "" }, reports: [], files: [], complete: false });
     loading.set(name, loadBranch(variant).then((branch) => { state.data.set(name, branch); return branch; }));
   }
   return loading.get(name);
 }
 
 async function loadVariants() {
-  state.variants = await getJson(raw(S_CFG.home, S_CFG.variants));
+  state.variants = visibleVariants(await getJson(raw(S_CFG.home, S_CFG.variants)));
 }
 
 /* ==== THE COPY IN THE BROWSER ====
@@ -215,8 +319,8 @@ function currentCopy() {
 
 // The copy becomes the page's state; its days are marked filled, so a refresh draws them without the wave.
 function useCache(copy) {
-  state.variants = copy.variants;
-  for (const variant of copy.variants) {
+  state.variants = visibleVariants(copy.variants);
+  for (const variant of state.variants) {
     const reports = copy.branches[variant.branch];
     if (!reports) continue;
     state.data.set(variant.branch, { variant, reports, files: reports[0]?.files ?? [] });
@@ -225,20 +329,32 @@ function useCache(copy) {
   }
 }
 
-// What the network has now, as a copy of the same shape, with the time it was taken.
-async function fetchCopy() {
-  const variants = await getJson(raw(S_CFG.home, S_CFG.variants));
+// What the network has now, as a copy of the same shape, preserving cached branches on partial failures.
+async function fetchCopy(fallback) {
+  const variants = visibleVariants(await getJson(raw(S_CFG.home, S_CFG.variants)));
   const loaded = await Promise.all(variants.map(loadBranch));
-  return { at: Date.now(), variants, branches: Object.fromEntries(loaded.map((b) => [b.variant.branch, b.reports])) };
+  let complete = true;
+  const branches = {};
+  for (const b of loaded) {
+    const name = b.variant.branch;
+    if (b.complete) {
+      branches[name] = b.reports;
+    } else {
+      complete = false;
+      branches[name] = fallback?.branches?.[name] ?? b.reports;
+    }
+  }
+  return { at: Date.now(), variants, branches, complete };
 }
 const sameData = (a, b) => JSON.stringify([a.variants, a.branches]) === JSON.stringify([b.variants, b.branches]);
 
-/* How far a day has gone from its result, 0 to 1, by the days since the run. A pass goes in steps, a
-   step bluer every two days and ice by day 30, so a branch a week without a run looks unlike one run
-   yesterday; a failure rots evenly. The same rule as ci-svg.py of the samples repository. */
+/* How far a day has cooled from its run, 0 to 1, by the days since the run.
+   A day with an actual passing run stays vivid green (0). Quiet days immediately step toward
+   blue (0.30 on day 1) and keep cooling into full blue by day 30 so fresh runs always stand out. */
 function fadeOf(ok, age) {
-  const days = ok ? Math.floor(age / GRID.passStepDays) * GRID.passStepDays : age;
-  return Math.min(days / GRID.fadeDays, 1);
+  if (age <= 0) return 0;
+  if (!ok) return Math.min(age / GRID.fadeDays, 1);
+  return Math.min(1, 0.30 + 0.70 * Math.sqrt((age - 1) / Math.max(1, GRID.fadeDays - 1)));
 }
 
 // The dot has the colour today's cell of the sample's grid has: its last result, faded by the days since.
@@ -324,12 +440,24 @@ function renderExplorer() {
   ).join("");
 }
 
+function setDir(nextDir) {
+  state.dir = nextDir;
+  renderExplorer();
+  const inlineTree = document.getElementById("inline-tree");
+  if (inlineTree) inlineTree.outerHTML = renderInlineTree(state.data.get(state.branch));
+}
+
 el("explorer").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-dir]");
   if (!button) return;
-  state.dir = button.dataset.dir;
-  renderExplorer();
+  setDir(button.dataset.dir);
   el("files").querySelector("button, a")?.focus();
+});
+
+el("doc").addEventListener("click", (event) => {
+  const button = event.target.closest("#inline-tree button[data-dir]");
+  if (!button) return;
+  setDir(button.dataset.dir);
 });
 
 /* ==== THE GRID OF DAYS: THE MODEL ====
@@ -349,13 +477,13 @@ function dayCells(branch) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const todayKey = localDay(today);
   const start = new Date(today); start.setDate(start.getDate() - WEEK * GRID.pastWeeks - mondayIndex(today));
-  const end = new Date(today); end.setDate(end.getDate() + WEEK * GRID.futureWeeks + (WEEK - 1 - mondayIndex(today)));
+  const end = new Date(today); end.setDate(end.getDate() + WEEK * GRID.futureWeeks);
   const cells = [];
   let last = null, lastCi = null, i = 0, n = 0;
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1), n++) {
     const key = localDay(d);
     const cell = { key, week: Math.floor(n / WEEK), weekday: n % WEEK };
-    if (key > todayKey) { cells.push({ ...cell, future: daysBetween(todayKey, key) }); continue; }
+    if (key > todayKey) break;
     const ran = [];
     while (i < runs.length && day(runs[i].started) <= key) {
       last = runs[i];
@@ -399,11 +527,18 @@ const WEEKDAYS = [["Mon", "пн"], null, ["Wed", "ср"], null, ["Fri", "пт"],
 function gridLabels(cells) {
   const labels = [];
   let month = -1;
-  // a month is named over its first whole week
+  let lastWeek = -10;
+  // a month is named over its first whole week, skipping a 1-2 week stub that would collide with the next month
   for (const c of cells) {
     if (c.weekday !== 0) continue;
     const m = Number(c.key.slice(5, 7)) - 1;
-    if (m !== month) { labels.push(`<span class="m" style="grid-column:${c.week + 2}">${T(...MONTHS[m])}</span>`); month = m; }
+    if (m !== month) {
+      if (c.week - lastWeek >= 3) {
+        labels.push(`<span class="m" style="grid-column:${c.week + 2}">${T(...MONTHS[m])}</span>`);
+        lastWeek = c.week;
+      }
+      month = m;
+    }
   }
   WEEKDAYS.forEach((name, w) => { if (name) labels.push(`<span class="w" style="grid-row:${w + 2}">${T(...name)}</span>`); });
   return labels.join("");
@@ -414,7 +549,7 @@ function dayCell(c, idx) {
   if (c.future) return `<i class="day future" style="${place};--far:${Math.min(c.future / (WEEK * GRID.futureWeeks), 1).toFixed(2)}"></i>`;
   if (c.empty) return `<i class="day empty" style="${place}"></i>`;
   const fade = fadeOf(c.ok, c.age);
-  const cls = ["day", c.ok ? "ok" : "bad", c.ran.length ? "ran" : "", c.today ? "today" : ""].filter(Boolean).join(" ");
+  const cls = ["day", c.ok ? "ok" : "bad", c.ran.length ? "ran" : "quiet-day", c.today ? "today" : ""].filter(Boolean).join(" ");
   return `<button type="button" class="${cls}" style="${place};--fade:${(fade * 100).toFixed(0)}%" data-i="${idx}" aria-label="${c.key}"></button>`;
 }
 
@@ -453,7 +588,7 @@ function dayCard(c) {
   const r = c.run;
   const head = c.ran.length
     ? `<b class="result ${c.ok ? "ok" : "bad"}">${c.ok ? STR.passed : STR.failedRun}</b>`
-    : `<b class="quiet">${STR.noRunThatDay}</b>`;
+    : `<b class="quiet">${c.ok ? STR.noRunOk : STR.noRunBad}</b>`;
   // the day the file's last record is a failed Regenerate behind a passed CI, the card speaks for the
   // CI: the grid's colour keeps the failure, the numbers keep the CI's
   const shown = r.tests ? r : c.ci;
@@ -462,9 +597,9 @@ function dayCard(c) {
     <div class="dc-head">${head}</div>
     <dl>
       <dt>${STR.from}</dt><dd>${versionLink(r.version)}${c.release ? ` <span class="dc-new">${STR.newRelease}</span>` : ""}</dd>
-      <dt>${STR.testsTitle}</dt><dd>${r.tests ? `${r.tests.passed} ${STR.of} ${r.tests.total}` : "-"}</dd>
-      <dt>${STR.linesTitle}</dt><dd>${fmtPct(r.coverage?.line)}</dd>
-      <dt>${STR.branchesTitle}</dt><dd>${fmtPct(r.coverage?.branch)}</dd>
+      <dt>${STR.testsTitle}</dt><dd>${tests}</dd>
+      <dt>${STR.linesTitle}</dt><dd>${fmtPct(shown?.coverage?.line)}</dd>
+      <dt>${STR.branchesTitle}</dt><dd>${fmtPct(shown?.coverage?.branch)}</dd>
     </dl>
     <div class="dc-ages"><span>${STR.unchanged(c.unchanged)}</span><span>${STR.sinceRun(c.age)}</span></div>
     <a class="dc-run" href="${esc(r.url)}">${STR.run} · ${fmtDate(r.started)} · ${fmtDuration(r.seconds)}</a>`;
@@ -564,17 +699,98 @@ addEventListener("resize", () => { if (pinned) placeCard(pinned); });
    The overview of a sample before its data: its own headings, the empty grid, the measures with their
    titles and the window of releases with its head. The values are strokes until they come, so nothing
    moves when they do. */
+const ICO_DIR = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 4.2A1.2 1.2 0 0 1 3 3h3l1.4 1.5H13A1.2 1.2 0 0 1 14.2 5.7v6.1A1.2 1.2 0 0 1 13 13H3a1.2 1.2 0 0 1-1.2-1.2z"/></svg>';
+const ICO_FILE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2h5.2L12.5 5.5v8.3H4z"/><path d="M9.2 2.2v3.3h3.3"/></svg>';
+const ICO_UP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 11V7.5a2 2 0 0 0-2-2H4.2"/><path d="M6.8 3 4.2 5.5 6.8 8"/></svg>';
+function renderBranchTabs() {
+  if (!state.variants.length) return "";
+  return `<nav class="sample-tabs" aria-label="Sample configurations">${state.variants.map(({ branch }) => {
+    const last = state.data.get(branch)?.reports[0];
+    const run = last && lastRun(last);
+    const mark = !state.data.has(branch) ? `<i class="dot wait"></i>` : run ? resultDot(run) : `<i class="dot none"></i>`;
+    const current = branch === state.branch ? ' aria-current="page"' : "";
+    return `<a class="sample-tab" href="#${esc(branch)}"${current}>${mark}${esc(branch)}</a>`;
+  }).join("")}</nav>`;
+}
+
+function renderInlineTree(branch) {
+  const name = branch?.variant?.branch || state.branch;
+  if (!branch || !branch.files.length) {
+    return `<div id="inline-tree" class="sample-tree"><div class="sample-tree__head"><span class="sample-tree__crumbs">${esc(name)}</span></div><ul class="sample-tree__list"><li class="sample-tree__row state">${branch ? STR.noReports : ph("45%")}</li></ul></div>`;
+  }
+  const parts = state.dir ? state.dir.split("/") : [];
+  const crumbs = [`<button type="button" class="${parts.length ? "" : "here"}" data-dir="">${esc(name)}</button>`]
+    .concat(parts.map((part, i) => {
+      const dir = parts.slice(0, i + 1).join("/");
+      const cls = i === parts.length - 1 ? "here" : "";
+      return `<button type="button" class="${cls}" data-dir="${esc(dir)}">${esc(part)}</button>`;
+    }))
+    .join('<span class="sep">/</span>');
+  const { folders, files } = entriesOf(branch.files, state.dir);
+  const prefix = state.dir ? state.dir + "/" : "";
+  const up = state.dir
+    ? [`<li><button type="button" class="sample-tree__row sample-tree__row--up" data-dir="${esc(parts.slice(0, -1).join("/"))}"><span class="sample-tree__ico" aria-hidden="true">${ICO_UP}</span><span class="sample-tree__name">..</span><span class="sample-tree__kind">${STR.up}</span></button></li>`]
+    : [];
+  const rows = up.concat(
+    folders.map((folder) => `<li><button type="button" class="sample-tree__row" data-dir="${esc(prefix + folder)}"><span class="sample-tree__ico sample-tree__ico--dir" aria-hidden="true">${ICO_DIR}</span><span class="sample-tree__name">${esc(folder)}/</span><span class="sample-tree__kind">${STR.folderKind}</span></button></li>`),
+    files.map((file) => `<li><a class="sample-tree__row" href="#${esc(name)}/${esc(prefix + file)}"><span class="sample-tree__ico" aria-hidden="true">${ICO_FILE}</span><span class="sample-tree__name">${esc(file)}</span><span class="sample-tree__kind">${STR.fileKind}</span></a></li>`),
+  );
+  return `<div id="inline-tree" class="sample-tree">
+    <div class="sample-tree__head">
+      <div class="sample-tree__crumbs">${crumbs}</div>
+      <span class="sample-tree__count">${STR.filesCount(branch.files.length)}</span>
+    </div>
+    <ul class="sample-tree__list">${rows.join("")}</ul>
+  </div>`;
+}
+
+function renderSampleHero(variant, versionHtml) {
+  const name = variant?.branch || state.branch;
+  const aboutHtml = variant ? localizedAbout(variant) : ph(FRAME.about);
+  const cmdsHtml = renderCommandsBlock(variant);
+  return `<section class="sample-hero">
+    <div class="sample-hero__top">
+      <h2 id="branch">${esc(name)}</h2>
+      ${versionHtml ? `<span class="sample-hero__badge">${STR.from} ${versionHtml}</span>` : ""}
+      <div class="sample-hero__actions">
+        <a class="sample-btn" href="${SAMPLES_GH}/tree/${esc(name)}" target="_blank" rel="noopener">${STR.openOnGitHub}</a>
+      </div>
+    </div>
+    <p class="sample-hero__about">${aboutHtml}</p>
+    ${cmdsHtml}
+  </section>`;
+}
+
 function renderFrame(name) {
   const meterFrame = (title) => `<div class="meter"><div class="meter-title">${title}</div>
     <div class="meter-value">${ph(FRAME.meter)}</div><div class="meter-bar"></div></div>`;
-  const about = state.variants.find((v) => v.branch === name)?.about;
-  return `<h2 id="branch">${esc(name)}</h2><p>${about ? esc(about) : ph(FRAME.about)}</p>
-    <p class="origin">${STR.from} ${ph(FRAME.origin)}</p>
-    ${renderDays(null)}
-    <h3>${STR.lastRun}</h3>
-    <div class="run-head">${ph(FRAME.runHead)}</div>
-    <div class="meters">${meterFrame(STR.testsTitle)}${meterFrame(STR.linesTitle)}${meterFrame(STR.branchesTitle)}</div>
-    ${releaseWindow(`<table class="releases__item"><tbody><tr>${FRAME.row.map((w) => `<td>${ph(w)}</td>`).join("")}</tr></tbody></table>`)}`;
+  const variant = state.variants.find((v) => v.branch === name);
+  return `${renderBranchTabs()}
+    ${renderSampleHero(variant || { branch: name, about: "" }, ph(FRAME.origin))}
+    <h3>${STR.filesTitle}</h3>
+    ${renderInlineTree(null)}
+    <div class="sample-ci-section">
+      <h2>${STR.ciSection}</h2>
+      <p class="sample-ci-note">${STR.ciNote}</p>
+      <div class="sample-ci-grid">
+        <div class="ci-days">${renderDays(null)}</div>
+        <div class="ci-run">
+          <div class="ci-run__meta">
+            <h3>${STR.lastRun}</h3>
+            <div class="run-head">${ph(FRAME.runHead)}</div>
+            <span class="run-link">${ph(FRAME.origin)}</span>
+          </div>
+          ${meterFrame(STR.testsTitle)}
+        </div>
+        <div class="ci-releases">
+          ${releaseWindow(`<table class="releases__item"><tbody><tr>${FRAME.row.map((w) => `<td>${ph(w)}</td>`).join("")}</tr></tbody></table>`)}
+        </div>
+        <div class="ci-coverage">
+          <h3 class="ci-coverage__title">${STR.coverageTitle}</h3>
+          <div class="ci-coverage__cards">${meterFrame(STR.linesTitle)}${meterFrame(STR.branchesTitle)}</div>
+        </div>
+      </div>
+    </div>`;
 }
 
 /* ==== THE OVERVIEW: THE MEASURES ====
@@ -589,28 +805,30 @@ function sparkline(values) {
   return `<svg class="spark" viewBox="0 0 ${SPARK.w} ${SPARK.h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 }
 
-function meter(title, value, share, delta, history, failed = 0) {
+function meter(title, value, share, delta, history, failed = 0, sub = "", okBar = false) {
   const bar = failed
     ? `<i class="ok" style="width:${(share * 100).toFixed(1)}%"></i><i class="bad" style="width:${(failed * 100).toFixed(1)}%"></i>`
-    : `<i class="fill" style="width:${(share * 100).toFixed(1)}%"></i>`;
+    : `<i class="${okBar ? "ok" : "fill"}" style="width:${(share * 100).toFixed(1)}%"></i>`;
   const change = delta == null ? "" : `<span class="delta ${delta > 0 ? "up" : delta < 0 ? "down" : ""}" title="${STR.sincePrevious}">${fmtDelta(delta)}</span>`;
+  const foot = history.length >= 2 ? sparkline(history) : sub ? `<div class="meter-sub">${sub}</div>` : "";
   return `<div class="meter"><div class="meter-title">${title}</div>
     <div class="meter-value">${value}${change}</div>
-    <div class="meter-bar">${bar}</div>${sparkline(history)}</div>`;
+    <div class="meter-bar">${bar}</div>${foot}</div>`;
 }
 
-function renderMeters(reports) {
+function buildMeters(reports) {
   const run = lastRun(reports[0]), before = reports[1] && lastRun(reports[1]);
   const history = [...reports].reverse().map(lastRun);
   const delta = (pick) => (before && pick(run) != null && pick(before) != null ? pick(run) - pick(before) : null);
   // a failed Regenerate or Secret scan of old reports has no tests or coverage, only its red conclusion
   const t = run.tests ?? { passed: 0, total: 0, failed: 0 };
   const tests = `${t.passed} <small>${STR.of} ${t.total}</small>${t.failed ? ` <small class="bad">${STR.failedTests(t.failed)}</small>` : ""}`;
-  return `<div class="meters">
-      ${meter(STR.testsTitle, tests, t.total ? t.passed / t.total : 0, null, [], t.total ? t.failed / t.total : 0)}
-      ${meter(STR.linesTitle, fmtPct(run.coverage?.line), (run.coverage?.line ?? 0) / 100, delta((r) => r.coverage?.line), history.map((r) => r.coverage?.line))}
-      ${meter(STR.branchesTitle, fmtPct(run.coverage?.branch), (run.coverage?.branch ?? 0) / 100, delta((r) => r.coverage?.branch), history.map((r) => r.coverage?.branch))}
-    </div>`;
+  const testSub = t.total ? (t.failed ? STR.failedTests(t.failed) : STR.allPassed) : "";
+  return {
+    testsCard: meter(STR.testsTitle, tests, t.total ? t.passed / t.total : 0, null, [], t.total ? t.failed / t.total : 0, testSub, t.total > 0 && !t.failed),
+    linesCard: meter(STR.linesTitle, fmtPct(run.coverage?.line), (run.coverage?.line ?? 0) / 100, delta((r) => r.coverage?.line), history.map((r) => r.coverage?.line)),
+    branchesCard: meter(STR.branchesTitle, fmtPct(run.coverage?.branch), (run.coverage?.branch ?? 0) / 100, delta((r) => r.coverage?.branch), history.map((r) => r.coverage?.branch)),
+  };
 }
 
 /* ==== THE OVERVIEW: THE WINDOW OF RELEASES ====
@@ -635,7 +853,7 @@ function releaseWindow(body, hashes = null) {
       <span aria-hidden="true">#</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="7" aria-label="Commit" disabled>
     </div>` : "";
   return `<div class="releases">
-    <h2>${STR.releases}</h2>
+    <h3>${STR.releases}</h3>
     <div class="releases__find" role="group" aria-label="Version">
       <p class="releases__hint" role="status"></p>
       <span aria-hidden="true">v</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Major" disabled><span aria-hidden="true">.</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Minor" disabled><span aria-hidden="true">.</span><input type="text" inputmode="decimal" autocomplete="off" aria-label="Patch" disabled>
@@ -660,11 +878,19 @@ function releaseItem(report) {
   // the commit a release's tag was cut from, resolved by the samples' report; the field's form is 7 hex
   const from = SHA_KEY.test(report.templateCommit ?? "") ? report.templateCommit.slice(0, 7) : "";
   const tests = r.tests ? `${r.tests.passed} / ${r.tests.total}` : "-";
+  const cols = releaseColumns();
+  const values = [
+    versionLink(report.version),
+    result(r),
+    tests,
+    fmtPct(r.coverage?.line),
+    fmtPct(r.coverage?.branch),
+    String(report.runs.length),
+    `<a href="${esc(r.url)}">${fmtDate(r.started)}</a>`,
+  ];
   return `<table class="releases__item" data-version="${esc(key)}"${from ? ` data-commit="${esc(from)}"` : ""}>
-      <thead><tr>${releaseColumns().map((title) => `<th>${title}</th>`).join("")}</tr></thead>
-      <tbody><tr><td>${versionLink(report.version)}</td><td>${result(r)}</td><td>${tests}</td>
-        <td>${fmtPct(r.coverage?.line)}</td><td>${fmtPct(r.coverage?.branch)}</td><td>${report.runs.length}</td>
-        <td><a href="${esc(r.url)}">${fmtDate(r.started)}</a></td></tr></tbody>
+      <thead><tr>${cols.map((title) => `<th>${title}</th>`).join("")}</tr></thead>
+      <tbody><tr>${values.map((val, i) => `<td><span class="cell-label">${cols[i]}</span><span>${val}</span></td>`).join("")}</tr></tbody>
     </table>`;
 }
 
@@ -710,7 +936,7 @@ function mountReleases(root, reports) {
       commit.show(item?.dataset.commit ?? "");
     }
   });
-  field = versionField(fieldParts, list, typed, releaseView.to);
+  field = versionField(fieldParts, list, typed, releaseView.to, { cut: (key) => key.split("-")[0].split(".") });
   commit = hashes.length
     ? versionField([...box.querySelectorAll(".releases__commit input")], list, hashes, releaseView.to,
         { strip: /[^0-9a-f]/g, cut: (key) => [key.slice(0, 7)], spell: (key) => key[0].slice(0, 7) })
@@ -720,17 +946,35 @@ function mountReleases(root, reports) {
 
 function renderBranch(branch) {
   const { variant, reports } = branch;
-  const head = `<h2 id="branch">${esc(variant.branch)}</h2><p>${esc(variant.about)}
-    <a href="${SAMPLES_GH}/tree/${esc(variant.branch)}">${STR.onGitHub}</a></p>`;
-  if (!reports.length) return head + `<p class="state">${STR.noReports}</p>`;
+  const versionHtml = reports.length ? versionLink(reports[0].version) : "";
+  const top = `${renderBranchTabs()}
+    ${renderSampleHero(variant, versionHtml)}
+    <h3>${STR.filesTitle}</h3>
+    ${renderInlineTree(branch)}`;
+  if (!reports.length) return top + `<p class="state">${STR.noReports}</p>`;
   const run = lastRun(reports[0]);
-  return `${head}<p class="origin">${STR.from} ${versionLink(reports[0].version)}</p>
-    ${renderDays(branch)}
-    <h3>${STR.lastRun}</h3>
-    <div class="run-head">${result(run)}<span>${fmtDate(run.started)}</span><span>${fmtDuration(run.seconds)}</span>
-      <a href="${esc(run.url)}">${STR.run}</a></div>
-    ${renderMeters(reports)}
-    ${renderReleases(reports)}`;
+  const { testsCard, linesCard, branchesCard } = buildMeters(reports);
+  return `${top}
+    <div class="sample-ci-section">
+      <h2>${STR.ciSection}</h2>
+      <p class="sample-ci-note">${STR.ciNote}</p>
+      <div class="sample-ci-grid">
+        <div class="ci-days">${renderDays(branch)}</div>
+        <div class="ci-run">
+          <div class="ci-run__meta">
+            <h3>${STR.lastRun}</h3>
+            <div class="run-head">${result(run)}<span>${fmtDate(run.started)}</span><span>${fmtDuration(run.seconds)}</span></div>
+            <a class="run-link" href="${esc(run.url)}">${STR.run}</a>
+          </div>
+          ${testsCard}
+        </div>
+        <div class="ci-releases">${renderReleases(reports)}</div>
+        <div class="ci-coverage">
+          <h3 class="ci-coverage__title">${STR.coverageTitle}</h3>
+          <div class="ci-coverage__cards">${linesCard}${branchesCard}</div>
+        </div>
+      </div>
+    </div>`;
 }
 
 function renderOverview() {
@@ -738,6 +982,7 @@ function renderOverview() {
   doc.classList.remove("busy");
   hideCard();
   doc.innerHTML = `<h1>${STR.title}</h1><p>${STR.intro}</p>${branch ? renderBranch(branch) : renderFrame(state.branch)}`;
+  window.DOTSKIT_COPY?.enhance(doc);
   mountReleases(doc, branch?.reports ?? []);
   scrollDaysToToday(doc);
   document.title = `${state.branch} - samples - ${window.SITE.name}`;
@@ -780,7 +1025,10 @@ function highlight(code, text, path) {
 
 async function showFile() {
   const doc = el("doc"), path = state.file, branch = state.branch;
-  const github = `${SAMPLES_GH}/blob/${encodeURIComponent(branch)}/${path}`;
+  hideCard();
+  releaseView = null;
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  const github = `${SAMPLES_GH}/blob/${encodeURIComponent(branch)}/${encodedPath}`;
   // The sheet keeps what it shows until the file is here, dimmed: replacing it with one line would
   // collapse the page for a moment and jump it back.
   doc.classList.add("busy");
@@ -790,15 +1038,16 @@ async function showFile() {
     if (!response.ok) throw new Error(String(response.status));
     text = await response.text();
   } catch {
+    if (state.file !== path || state.branch !== branch) return;
     doc.classList.remove("busy");
-    doc.innerHTML = `<p class="state">${STR.fileFailed} <a href="${github}">${esc(path)}</a></p>`;
+    doc.innerHTML = `<p class="state">${STR.fileFailed} <a href="${esc(github)}">${esc(path)}</a></p>`;
     return;
   }
   if (state.file !== path || state.branch !== branch) return;   // the reader moved on while it loaded
   doc.classList.remove("busy");
   doc.innerHTML = `<p class="meta"><a href="#${esc(branch)}">← ${STR.back}</a>
       <span>${esc(branch)}/${esc(path)}</span>
-      <a href="${github}">${STR.onGitHub}</a> <a href="${raw(branch, path)}">${STR.rawFile}</a></p>
+      <a href="${esc(github)}">${STR.onGitHub}</a> <a href="${esc(raw(branch, path))}">${STR.rawFile}</a></p>
     <pre class="code"><code></code></pre>`;
   highlight(doc.querySelector("pre.code code"), text, path);
   document.title = `${path.split("/").pop()} - ${branch} - ${window.SITE.name}`;
@@ -820,14 +1069,20 @@ syncCodeTheme();
    The address decides the sample, the folder and the file; a sample not loaded yet gets its frame and
    is drawn again when it comes. */
 function readAddress() {
-  const hash = decodeURIComponent(location.hash.slice(1));
+  const hash = safeDecode(location.hash.slice(1));
   const slash = hash.indexOf("/");
   const name = slash >= 0 ? hash.slice(0, slash) : hash;
   const known = state.variants.some((v) => v.branch === name);
   return { branch: known ? name : S_CFG.home, path: known && slash >= 0 ? hash.slice(slash + 1) : null };
 }
 
+function updateBranchTabs() {
+  const nav = el("doc").querySelector(".sample-tabs");
+  if (nav) nav.outerHTML = renderBranchTabs();
+}
+
 function route() {
+  if (!state.variants.length) return;
   const { branch, path } = readAddress();
   state.branch = branch;
   const data = state.data.get(branch);
@@ -848,23 +1103,15 @@ function route() {
   else renderOverview();
 }
 
-/* ==== THE START ====
-   With a copy in the browser the page is drawn from it at once, and checked behind it when the copy is
-   old. Without one, the frame of the sample the address names is on the sheet before anything is
-   fetched; the list of samples, the first and smallest file, writes its description into the paragraph
-   that waits for it; the sample's own data fills the rest; the other samples follow for the dots in the
-   panel, and everything is kept for the next visit. */
 async function start() {
-  addEventListener("hashchange", route);
   const copy = readCache();
   if (copy) {
     useCache(copy);
+    addEventListener("hashchange", route);
     route();
-    // the copy is a first paint and an offline fallback, not what the page stands on: fresh data is
-    // always asked for behind it and redraws the page on its own when it differs
     try {
-      const fresh = await fetchCopy();
-      writeCache(fresh);
+      const fresh = await fetchCopy(copy);
+      if (fresh.complete) writeCache({ at: fresh.at, variants: fresh.variants, branches: fresh.branches });
       if (!sameData(fresh, copy)) {
         state.data.clear(); loading.clear(); state.filled.clear();
         useCache(fresh);
@@ -873,7 +1120,7 @@ async function start() {
     } catch { /* offline: the copy stays on the page */ }
     return;
   }
-  const first = decodeURIComponent(location.hash.slice(1)).split("/")[0] || S_CFG.home;
+  const first = safeDecode(location.hash.slice(1)).split("/")[0] || S_CFG.home;
   el("doc").innerHTML = `<h1>${STR.title}</h1><p>${STR.intro}</p>${renderFrame(first)}`;
   try {
     await loadVariants();
@@ -881,15 +1128,15 @@ async function start() {
     el("doc").insertAdjacentHTML("afterbegin", `<p class="state">${STR.failed} <a href="${SAMPLES_GH}">${S_CFG.repo}</a></p>`);
     return;
   }
+  addEventListener("hashchange", route);
   const open = readAddress().branch;
-  const about = state.variants.find((v) => v.branch === open)?.about;
-  if (open === first && about) el("branch").nextElementSibling.textContent = about;
-  else el("doc").innerHTML = `<h1>${STR.title}</h1><p>${STR.intro}</p>${renderFrame(open)}`;
+  el("doc").innerHTML = `<h1>${STR.title}</h1><p>${STR.intro}</p>${renderFrame(open)}`;
   await ensureBranch(open);
   route();
   await Promise.all(state.variants.map((v) => ensureBranch(v.branch)));
   renderBranches();
-  writeCache(currentCopy());
+  updateBranchTabs();
+  if ([...state.data.values()].every((b) => b.complete)) writeCache(currentCopy());
 }
 start();
 

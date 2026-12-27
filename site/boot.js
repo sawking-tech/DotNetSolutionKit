@@ -14,9 +14,28 @@
   setTimeout(() => root.classList.remove("unlaid"), REVEAL_CAP_MS);
   try {
     root.setAttribute("data-theme", localStorage.getItem(key + ".theme") || "auto");
-    root.setAttribute("data-lang", lang || localStorage.getItem(key + ".lang") || "en");
+    const chosenLang = lang || localStorage.getItem(key + ".lang") || "en";
+    root.setAttribute("data-lang", chosenLang);
+    root.lang = chosenLang;
+    const rawScale = parseFloat(localStorage.getItem(key + ".fontScale"));
+    if (!isNaN(rawScale)) {
+      const presets = (window.SITE && Array.isArray(SITE.fontScales) && SITE.fontScales.length)
+        ? SITE.fontScales : [1, 1.15, 1.25];
+      let best = 1, dist = Infinity;
+      for (let i = 0; i < presets.length; i++) {
+        const d = Math.abs(rawScale - presets[i]);
+        if (d < dist) { best = presets[i]; dist = d; }
+      }
+      root.style.setProperty("--font-scale", String(best));
+    }
+    const fontBody = localStorage.getItem(key + ".fontBody");
+    if (fontBody === "system" || fontBody === "serif") root.setAttribute("data-font-body", fontBody);
+    const fontMono = localStorage.getItem(key + ".fontMono");
+    if (fontMono === "system") root.setAttribute("data-font-mono", fontMono);
   } catch (e) {
     root.setAttribute("data-theme", "auto");
-    root.setAttribute("data-lang", lang || "en");
+    const chosenLang = lang || "en";
+    root.setAttribute("data-lang", chosenLang);
+    root.lang = chosenLang;
   }
 })();

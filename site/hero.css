@@ -6,7 +6,7 @@
   --net: #512bd4;            /* .NET */
   --brand: #ffd600;          /* the yellow of the SawKing Tech mark: the hand, who gives */
   --hero-from: #0f2a14;      /* a deep shade of the C# green, #178600 */
-  --hero-to: var(--ground-deep);
+  --hero-to: var(--ground);
   /* the disc blends three colours as a triangle - the .NET purple, with the C# purple (#9b4f96) and the Microsoft green (#7fba00) glowing in at its edges - in light tones on the dark
      ground and deep ones on the light, so the cut-outs (the ground) read on it; the name in the band
      is in the disc's colour */
@@ -23,8 +23,9 @@
    from what it holds. */
 body .hero.hero--kit {
   aspect-ratio: auto; display: block; overflow: hidden; isolation: isolate;
-  padding: clamp(2rem, 6vw, 4rem) var(--gut) clamp(2rem, 5vw, 3.5rem);
-  background: radial-gradient(90% 80% at 50% 38%, var(--hero-from), var(--hero-to) 75%);
+  padding: clamp(1.5rem, 4.5vw, 3rem) var(--gut) clamp(1.8rem, 4.5vw, 3rem);
+  background: radial-gradient(90% 80% at 50% 34%, var(--hero-from), var(--hero-to) 75%);
+  border-bottom: 1px solid var(--line);
   user-select: text; -webkit-user-select: text;
 }
 .hero--kit .hero__inner { display: grid; grid-template-rows: none; gap: clamp(1rem, 2.5vw, 1.6rem); padding: 0; pointer-events: auto; }
@@ -32,7 +33,7 @@ body .hero.hero--kit {
 .hero--kit .logo-head, .hero--kit .hero__line { grid-row: auto; }
 
 /* no shadow: it would fall into the cut-outs and grey them, and a cut-out must show the ground as it is */
-.emblem { display: block; width: min(380px, 78vw); height: auto; margin: 0 auto; }
+.emblem { display: block; width: min(220px, 54vw); height: auto; margin: 0 auto; }
 .emblem circle.disc-a { fill: var(--disc-a); }
 .emblem stop.disc-b { stop-color: var(--disc-b); }
 .emblem stop.disc-c { stop-color: var(--disc-c); }
@@ -52,26 +53,70 @@ body .hero.hero--kit {
    mark's face where the reader has it; a longer name takes a smaller size and a narrower gap. */
 .emblem .name { fill: var(--band-ink); font: 300 25px "Segoe UI Light", "Segoe UI", "IBM Plex Sans", sans-serif; }
 
-.hero--kit .hero__line { max-width: 52ch; text-shadow: none; }
+.hero__subtitle {
+  margin: 0; max-width: 34ch; font-size: clamp(1.25rem, 1rem + 1.1vw, 1.65rem);
+  font-weight: 600; line-height: 1.28; letter-spacing: -0.015em; color: var(--text);
+  text-wrap: balance;
+}
+.hero__cards {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;
+  width: 100%; text-align: left;
+}
+.hero__card {
+  display: flex; flex-direction: column;
+  border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.hero__card-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 14px; text-decoration: none;
+  background: var(--ground-deep);
+  border-bottom: 1px solid var(--line);
+  font: 500 13px/1.2 var(--font-mono); color: var(--text);
+  transition: background 0.15s;
+}
+.hero__card-bar:hover { background: var(--panel-2); color: var(--text); }
+.hero__card-where {
+  flex: none; padding: 3px 7px; border-radius: 5px;
+  background: var(--net); color: #fff; font-size: 11.5px; font-weight: 600;
+}
+.hero__card-pkg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hero__card-ext { margin-left: auto; flex: none; color: var(--muted); font-family: var(--font-sans); font-size: 13px; }
+.hero__card-bar:hover .hero__card-ext { color: var(--link); }
+.hero__card-body { display: flex; flex-direction: column; gap: 0.55rem; padding: 1rem 1.25rem 1.2rem; }
+.hero__card-title {
+  margin: 0; font-size: 1.02rem; font-weight: 600; color: var(--focus-text);
+}
+.hero__card-body p {
+  margin: 0; font-size: 0.95rem; line-height: 1.55; color: var(--text); max-width: none;
+}
+.hero__star { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 1.25rem; font-size: 0.94rem; }
+@media (max-width: 680px) {
+  .hero__cards { grid-template-columns: 1fr; }
+}
+.hero--kit .hero__line { max-width: 58ch; text-shadow: none; }
 .hero--kit .hero__line b { color: var(--focus-text); }
 /* the packages as pills, the template and its tool: where each is published, then its id; written in the
    page, so they take their place with the first paint and nothing below them moves. On a narrow screen the
    second goes under the first. */
 .hero__pkg { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
-.pkg { display: inline-flex; max-width: 100%; border-radius: 6px; overflow: hidden; text-decoration: none;
-  font: 500 0.85rem/1 "IBM Plex Mono", monospace; border: 1px solid var(--line); }
-.pkg__where { padding: 0.4rem 0.6rem; background: var(--net); color: #fff; }
-.pkg__id { padding: 0.4rem 0.6rem; background: var(--panel); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkg { display: inline-flex; max-width: 100%; min-width: 0; border-radius: 6px; overflow: hidden; text-decoration: none;
+  font: 500 12.5px/1 "IBM Plex Mono", monospace; border: 1px solid var(--line); }
+.pkg__where { flex: none; padding: 6px 9px; background: var(--net); color: #fff; }
+.pkg__id { min-width: 0; padding: 6px 9px; background: var(--panel); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pkg:hover .pkg__id { background: var(--panel-2); }
 .hero__cmd { margin: 0; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
-.hero__cmd code { display: inline-block; font: 0.95rem "IBM Plex Mono", monospace; color: var(--text);
-                  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.9rem; white-space: nowrap;
+.hero__cmd > code { display: inline-block; font: 400 clamp(12.5px, var(--code-size), 15.5px)/1.5 var(--font-mono); color: #eeeeec;
+                  background: #300a24; border: 1px solid #4a193a; border-radius: 8px; padding: 0.55rem 0.95rem; white-space: nowrap;
                   max-width: 100%; box-sizing: border-box; overflow-x: auto; }
-.hero__cmd code::before { content: "$ "; color: var(--muted); }
-/* the template alone, under the recommended way by dotskit */
+.hero__cmd > code::before { content: "$ "; color: #8ae234; }
+main .hero__cmd { align-items: flex-start; margin: 0.4rem 0 1rem; }
 .install__alone { margin-top: 1.4rem; }
-.install__alone > summary { cursor: pointer; color: var(--muted); }
+.install__alone > summary { cursor: pointer; color: var(--muted); margin-bottom: 0.6rem; }
 .install__alone > summary:hover { color: var(--text); }
+#install pre.rules { margin: 0.45rem 0 0.9rem; }
 
 /* On load the arm swings up from the shoulder in one movement; the graph lies on the band, tilted, and
    is picked up on the way, without a stop, the moment the hand reaches it; from then on both turn
@@ -193,5 +238,5 @@ body .hero.hero--kit {
 }
 
 @media (max-width: 520px) {
-  .hero__cmd code { font-size: 0.78rem; }
+  .hero__cmd > code { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 }

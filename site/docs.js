@@ -124,7 +124,24 @@ async function renderDiagrams(root) {
   } catch { /* the CDN is down: the source stays readable */ }
 }
 
-/* ==== ANCHORS ==== */
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+async function rerenderDiagrams() {
+  const nodes = [...doc.querySelectorAll(".mermaid[data-source]")];
+  if (!nodes.length) return;
+  for (const node of nodes) {
+    node.removeAttribute("data-processed");
+    node.textContent = node.dataset.source;
+  }
+  try {
+    mermaidLib ??= (await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")).default;
+    mermaidLib.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "default", fontFamily: "IBM Plex Sans, sans-serif" });
+    await mermaidLib.run({ nodes });
+  } catch { /* keep source visible */ }
+}
+
+new MutationObserver(rerenderDiagrams).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerenderDiagrams);
 // A heading gets the id GitHub gives it, so the same "#section" link works in the repository and here;
 // on this page the hash names the document, so a link to a section scrolls instead of navigating, and the
 // address becomes #<document>:<section>, which opens the document on that section again.
@@ -156,7 +173,7 @@ function holdSection(section) {
 function anchorSections(body, docId) {
   for (const heading of body.querySelectorAll("h1, h2, h3, h4, h5, h6")) heading.id = slug(heading.textContent);
   for (const link of body.querySelectorAll('a[href^="#"]')) {
-    const section = decodeURIComponent(link.getAttribute("href").slice(1));
+    const section = safeDecode(link.getAttribute("href").slice(1));
     link.addEventListener("click", (event) => {
       event.preventDefault();
       history.replaceState(null, "", `#${docId}:${encodeURIComponent(section)}`);
@@ -165,7 +182,10 @@ function anchorSections(body, docId) {
   }
 }
 
+let navSeq = 0;
+
 async function show(address) {
+  const seq = ++navSeq;
   const [id, section = ""] = address.split(/:(.*)/s);
   const entry = BY_ID.get(ALIASES[id] ?? id) ?? BY_ID.get(DEFAULT_DOC);
   const path = fileOf(entry);
@@ -179,9 +199,11 @@ async function show(address) {
     if (!response.ok) throw new Error(String(response.status));
     text = await response.text();
   } catch {
+    if (seq !== navSeq) return;
     doc.innerHTML = `<p class="state">${STR.failed} <a href="${REPO}${path}">${path}</a></p>`;
     return;
   }
+  if (seq !== navSeq) return;
   const body = document.createElement("div");
   const { text: markdown, formulas } = extractMath(stripFrontMatter(text));
   body.innerHTML = renderMath(marked.parse(markdown), formulas);
@@ -199,20 +221,20 @@ async function show(address) {
   // A document with diagrams is drawn off screen at the sheet's width first: put on the sheet with the
   // sources of its diagrams, it would jump when they turn into pictures of another height.
   if (body.querySelector("pre > code.language-mermaid")) {
-    const shown = location.hash;
     body.className = "doc doc-stage";
     body.style.width = doc.clientWidth + "px";
     document.body.append(body);
     await renderDiagrams(body);
     body.remove();
     body.className = ""; body.style.width = "";
-    if (location.hash !== shown) return;   // the reader moved on while it was drawn
+    if (seq !== navSeq) return;
   }
   doc.innerHTML = `<p class="meta"><span>${path}</span> <a href="${REPO}${path}">${STR.source}</a></p>`;
   doc.append(...body.childNodes);
+  window.DOTSKIT_COPY?.enhance(doc);
   document.title = `${entry.title[langIndex()]} - ${SITE_CFG.name}`;
   doc.focus?.();
-  if (section) holdSection(decodeURIComponent(section));
+  if (section) holdSection(safeDecode(section));
 }
 
 addEventListener("hashchange", () => show(location.hash.slice(1)));

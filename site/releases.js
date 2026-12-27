@@ -180,8 +180,9 @@ const { scrollWindow, versionField } = window.VersionWindow;
   // refresh trunk pre-release entries live without blocking first paint
   fetchLivePreviews().then((res) => {
     if (!res.ok) return;
+    const wasShowing = showPreview;
     previewList = res.previews;
     syncPreviewButton();
-    if (showPreview) draw();
+    if (wasShowing || showPreview) draw();
   });
 })();
